@@ -18,6 +18,7 @@ class AdminAction extends Model
         'rename' => '改暱稱',
         'role' => '改管理員權限',
         'phone_verify' => '手動通過手機認證',
+        'delete' => '代為註銷',
     ];
 
     public const ROLE_CHANGES = [
