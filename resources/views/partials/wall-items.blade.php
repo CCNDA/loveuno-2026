@@ -10,13 +10,11 @@
                         </div>
                     </header>
                     <h3 id="wall-d{{ $d->id }}" class="wall-title"><a href="{{ route('diaries.show', $d) }}">{{ $d->title }}</a></h3>
-                    {{-- 2026-11-30 熊叔叔 TG「文字可以多一點，也可以直接展開」：先顯示 400 字（原本 120），超過的同一段藏起來，按「展開全文」就地展開、不用跳頁。
-                         中文用 mb_substr（記憶：Str::limit 是位元組／字元混算）；換行照原文（.wall-body white-space: pre-line）。 --}}
-                    @php $wallCut = 400; $wallLong = mb_strlen($d->body) > $wallCut; @endphp
-                    <p class="excerpt wall-body" id="wall-body-{{ $d->id }}">{{ $wallLong ? mb_substr($d->body, 0, $wallCut) : $d->body }}@if ($wallLong)<span class="wall-ellipsis">…</span><span class="wall-more-text" hidden>{{ mb_substr($d->body, $wallCut) }}</span>@endif</p>
-                    @if ($wallLong)
-                        <p class="wall-expand"><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden">：{{ $d->title }}</span></button></p>
-                    @endif
+                    {{-- 2026-11-30 熊叔叔 TG：先「文字多一點、可以直接展開」，21:0x 再改「字太多了，應該只有三行就好，需要再展開」。
+                         全文都在頁面上（讀屏軟體、搜尋都看得到），CSS 只露 3 行（.wall-body-clamp）；
+                         「展開全文」先 hidden，js/wall-expand.js 量到真的超過 3 行才露出（短的不出現按鈕），按了就地展開／收起。換行照原文。 --}}
+                    <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{{ $d->body }}</p>
+                    <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden">：{{ $d->title }}</span></button></p>
                     @if ($d->imageVisibleTo(auth()->user()))
                         <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}" alt="{{ $d->user->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
                     @endif

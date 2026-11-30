@@ -7,7 +7,8 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-// 生活日記牆：文字多一點、可以就地展開（熊叔叔 2026-11-30 TG）
+// 生活日記牆：內文只露 3 行，可以就地展開（熊叔叔 2026-11-30 TG「字太多了，應該只有三行就好，需要再展開」）
+// 是否超過 3 行要看瀏覽器排版，伺服器端只驗：全文都在、套了 3 行的 class、展開鈕先藏著、有載入量測用的 JS
 class WallExpandTest extends TestCase
 {
     use RefreshDatabase;
@@ -20,31 +21,17 @@ class WallExpandTest extends TestCase
         return $u;
     }
 
-    public function test_long_diary_shows_400_chars_and_expand_button(): void
+    public function test_wall_body_is_full_text_clamped_with_hidden_expand_button(): void
     {
         $me = $this->member('我');
         $other = $this->member('寫長文的人');
-        // 前 400 字是「甲」，後面接一段只在展開後才看得到的「隱藏的結尾」
-        $body = str_repeat('甲', 400) . "第二段\n隱藏的結尾";
+        $body = str_repeat('甲', 300) . "第二段\n最後一句話";
         $d = $other->diaries()->create(['title' => '很長的日記', 'body' => $body, 'visibility' => 'public', 'published_on' => now()->toDateString()]);
 
         $html = $this->actingAs($me)->get('/')->assertOk()->getContent();
-        $this->assertStringContainsString(str_repeat('甲', 400) . '<span class="wall-ellipsis">…</span>', $html);
-        $this->assertMatchesRegularExpression('#<span class="wall-more-text" hidden>第二段\s*隱藏的結尾</span>#u', $html);
-        $this->assertStringContainsString('data-wall-expand aria-controls="wall-body-' . $d->id . '" aria-expanded="false">展開全文', $html);
+        $this->assertMatchesRegularExpression('#<p class="excerpt wall-body wall-body-clamp" id="wall-body-' . $d->id . '">' . str_repeat('甲', 300) . '第二段\s*最後一句話</p>#u', $html);
+        $this->assertStringContainsString('<p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-' . $d->id . '" aria-expanded="false">展開全文', $html);
         $this->assertStringContainsString('js/wall-expand.js', $html);
         $this->assertStringNotContainsString('查看更多', $html);
-    }
-
-    public function test_short_diary_has_no_expand_button(): void
-    {
-        $me = $this->member('我');
-        $other = $this->member('寫短文的人');
-        $other->diaries()->create(['title' => '短日記', 'body' => str_repeat('乙', 400), 'visibility' => 'public', 'published_on' => now()->toDateString()]);
-
-        $html = $this->actingAs($me)->get('/')->assertOk()->getContent();
-        $this->assertStringContainsString(str_repeat('乙', 400) . '</p>', $html);
-        $this->assertStringNotContainsString('data-wall-expand', $html);
-        $this->assertStringNotContainsString('wall-more-text', $html);
     }
 }

@@ -517,6 +517,7 @@ html.fs-large { font-size: 118.75%; }
 .read-more { white-space: nowrap; }
 /* 2026-11-30 日記牆就地展開（熊叔叔 TG）：照原文換行；展開鈕長得像文字連結 */
 .wall-body { white-space: pre-line; }
+.wall-body-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .wall-expand { margin: 4px 0 0; }
 .wall-expand-btn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ad-slot { width: 300px; max-width: 100%; margin: 0 auto; }
