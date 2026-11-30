@@ -28,9 +28,6 @@
 @endif
 
 @if (! $isMe)
-    <ul class="danger-zone danger-links">
-        <li><a href="{{ route('blocks.confirm', $member) }}" data-dialog="block">封鎖這位會員…</a></li>
-    </ul>
     {{-- 2026-11-30 熊叔叔 TG：封鎖跟送禮物一樣在這頁跳出對話框（Figma 沒有封鎖的設計稿，照送禮對話框的樣式；內容同 blocks/confirm）。
          沒 JS、瀏覽器沒有 <dialog> 就照舊連到確認頁。 --}}
     <dialog id="dlg-block" class="member-dialog airmail" aria-labelledby="dlg-block-title">
