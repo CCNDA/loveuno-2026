@@ -66,6 +66,31 @@ class OccasionTest extends TestCase
         $this->assertStringContainsString(route('gifts.create', $soon), $html);
     }
 
+    // 熊叔叔 11/30「關閉的帳號不用顯示」：停用、信箱沒驗證、手機沒認證（別人點不開）的好友不提醒生日
+    public function test_unreachable_friends_not_shown(): void
+    {
+        Carbon::setTestNow('2026-10-29 10:00:00');
+        $me = $this->member('我');
+        $ok = $this->member('正常的好友', ['birth_month' => 10, 'birth_day' => 30]);
+        $off = $this->member('停用的好友', ['birth_month' => 10, 'birth_day' => 30]);
+        $noMail = $this->member('信箱沒驗證', ['birth_month' => 10, 'birth_day' => 30]);
+        $noPhone = $this->member('手機沒認證', ['birth_month' => 10, 'birth_day' => 30]);
+        foreach ([$ok, $off, $noMail, $noPhone] as $f) {
+            Friendship::raise($me, $f, 1);
+        }
+        $off->forceFill(['is_active' => false])->save();
+        $noMail->forceFill(['email_verified_at' => null])->save();
+        $noPhone->forceFill(['phone_verified_at' => null])->save();
+
+        $page = $this->actingAs($me)->get('/')->getContent();
+        $start = strpos($page, 'id="occasion-title"');
+        $html = substr($page, $start, strpos($page, '</section>', $start) - $start);
+        $this->assertStringContainsString('正常的好友', $html);
+        $this->assertStringNotContainsString('停用的好友', $html);
+        $this->assertStringNotContainsString('信箱沒驗證', $html);
+        $this->assertStringNotContainsString('手機沒認證', $html);
+    }
+
     public function test_anniversary_and_year_wrap(): void
     {
         Carbon::setTestNow('2026-12-29 10:00:00');

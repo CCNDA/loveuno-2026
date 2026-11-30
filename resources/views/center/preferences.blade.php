@@ -56,6 +56,11 @@
             @include('center.partials.pref-range', compact('k', 'label', 'unit', 'lo', 'hi'))
         @endif
     @endforeach
+    {{-- 熊叔叔 2026-11-30 TG：可以設定要不要有頭像。勾了，好友推薦和認識朋友只列出有大頭照（已通過審核）的人 --}}
+    <div class="field field-check">
+        <input id="pref_has_photo" name="pref_has_photo" type="checkbox" value="1" @checked($errors->any() ? old('pref_has_photo') : $profile->pref_has_photo)>
+        <label for="pref_has_photo">只認識有大頭照的人</label>
+    </div>
 
     <button type="submit" class="button">存檔</button>
 </form>

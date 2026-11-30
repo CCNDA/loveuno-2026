@@ -26,6 +26,7 @@
     $pref?->pref_faith ?: null,
     ($h = $cm($pref?->pref_height_min, $pref?->pref_height_max, '公分')) ? '身高 ' . $h : null,
     ($w = $cm($pref?->pref_weight_min, $pref?->pref_weight_max, '公斤')) ? '體重 ' . $w : null,
+    $pref?->pref_has_photo ? '有大頭照' : null,
 ])->filter())
 @if ($members === null)
     {{-- 還沒設交友條件：先請他設定（熊叔叔 11/4 TG），不列人、不給搜尋 --}}

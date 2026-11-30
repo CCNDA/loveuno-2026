@@ -28,12 +28,32 @@ use Throwable;
 // 不印 email、密碼，只印編號與筆數。
 class ImportLegacyExport extends Command
 {
-    protected $signature = 'legacy:import-export {dir : legacy_export.php 的輸出目錄} {--dry-run : 只檢查，不寫入} {--refresh : 已經搬過的也照匯出檔重寫（只在正式切換前演練用）}';
+    protected $signature = 'legacy:import-export {dir : legacy_export.php 的輸出目錄} {--dry-run : 只檢查，不寫入} {--refresh : 已經搬過的也照匯出檔重寫（只在正式切換前演練用）} {--update-from-legacy : 公測增量：已經搬過的，用舊站的值更新新版沒改過的欄位}';
 
     protected $description = '匯入在舊站匯出的指定會員（帳號、個人檔案、主照）';
 
+    /** @var int[] 新版編號已被占用、只好用自動編號的舊站會員 */
+    private array $idTaken = [];
+
     public function handle(): int
     {
+        // 從舊站匯入：標成 sync → 照樣記 audit、不排回寫（防兩邊來回打轉；11/21 發現原本沒標。Asana 1220564106252789）
+        \App\Support\BetaChangeRecorder::$importing = true;
+        try {
+            return $this->runImport();
+        } finally {
+            \App\Support\BetaChangeRecorder::$importing = false;
+        }
+    }
+
+    private function runImport(): int
+    {
+        if ($this->option('update-from-legacy') && ! config('loveuno.beta_audit')) {
+            // 分辨「會員在新版改過」靠 beta_audits；沒開就會把新版的修改蓋掉
+            $this->error('--update-from-legacy 要在 BETA_AUDIT=true 的站才能用（靠寫入紀錄分辨新版改過的）。');
+
+            return self::FAILURE;
+        }
         $dir = rtrim($this->argument('dir'), '/');
         $json = @file_get_contents("{$dir}/export.json");
         $data = $json ? json_decode($json, true) : null;
@@ -47,6 +67,7 @@ class ImportLegacyExport extends Command
         $skipped = [];
         $phoneSkipped = [];
         $existing = 0;
+        $updated = 0;
         $placeholder = \Illuminate\Support\Facades\Hash::make(Str::random(40));
         foreach ($data['members'] as $m) {
             $id = (int) ($m['legacy_id'] ?? 0);
@@ -63,8 +84,15 @@ class ImportLegacyExport extends Command
                 continue;
             }
             // 已經搬過的：會員可能在新版改過名字、email、密碼，不要蓋回舊站的（審查 10/30）
-            if (! $this->option('refresh') && User::withoutGlobalScopes()->where('legacy_id', $id)->exists()) {
+            if (! $this->option('refresh') && ($had = User::withoutGlobalScopes()->where('legacy_id', $id)->first())) {
                 $existing++;
+                if ($this->option('update-from-legacy') && ! $this->option('dry-run') && DB::transaction(fn () => $this->updateFromLegacy($had, $m))) {
+                    $updated++;
+                }
+                // 積點每次都照舊站餘額更新結轉那一筆（熊叔叔 11/22「點數也一樣」）
+                if ($this->option('update-from-legacy') && ! $this->option('dry-run') && $had->deleted_at === null && array_key_exists('coin', $m)) {
+                    self::syncLegacyPoints($had->id, (int) $m['coin']);
+                }
 
                 continue;
             }
@@ -84,6 +112,16 @@ class ImportLegacyExport extends Command
                 $user->email = $email;
                 $user->is_demo = false;
                 if (! $user->exists) {
+                    // 註冊日期沿用舊站（熊叔叔 11/24 TG 甲；舊站是台北時間字串，新版 app.timezone 也是台北）
+                    if (preg_match('/^(199\d|20\d\d)-\d\d-\d\d \d\d:\d\d:\d\d$/', (string) ($m['join_date'] ?? ''))) {
+                        $user->created_at = $m['join_date'];
+                    }
+                    // 會員編號沿用舊站（熊叔叔 11/22 TG「會員編號應該要沿用吧」）：新版的編號已經被別人用掉才退回自動編號，並記下來
+                    if (! User::whereKey($id)->exists()) {
+                        $user->id = $id;
+                    } else {
+                        $this->idTaken[] = $id;
+                    }
                     // 欄位不能空，先放一個佔位的雜湊，下一行換成匯出的雜湊。佔位雜湊整批只算一次：
                     // 原本每位都 Hash::make(亂數)，bcrypt 一位 0.2 秒，演練 1,203 位要 242 秒、2 萬位要一個多小時（10/31 演練發現）
                     $user->password = $placeholder;
@@ -120,37 +158,106 @@ class ImportLegacyExport extends Command
                     'church_visible' => (bool) ($m['church_visible'] ?? false),
                     'job' => mb_substr((string) ($m['job'] ?? ''), 0, 20),
                     'intro' => \App\Support\LegacyText::plain($m['intro'] ?? null), // 舊站存 <br>（熊叔叔 11/6）
-                ]);
+                ] + self::legacyProfileFields($m['legacy_profile'] ?? []));
 
                 $photo = (string) ($m['photo'] ?? '');
-                if ($photo !== '' && preg_match('#^photos/\d{7}\.img$#', $photo) && is_file("{$dir}/{$photo}")) {
+                // 舊站審核過的直接通過（熊叔叔 11/22 TG 選甲「舊站通過的直接通過」）；舊匯出檔沒有這欄 → 照舊待審
+                $photoStatus = ($m['photo_approved'] ?? false) === true ? 'approved' : 'pending';
+                if (\App\Support\PhotoStore::isLegacy($photo)) {
+                    // 舊站 R2 原檔直接用（熊叔叔 11/22 選甲）：路徑要合規才收
+                    $ref = \App\Support\PhotoStore::legacyRef('member_photo/image', substr($photo, strlen('legacy:member_photo/image/')));
+                    if ($ref !== null && $ref === $photo && $profile->photo_path !== $ref) {
+                        $old = $profile->photo_path;
+                        $profile->forceFill(['photo_path' => $ref, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
+                        \App\Support\PhotoStore::delete($old);
+                    }
+                } elseif ($photo !== '' && preg_match('#^photos/\d{7}\.img$#', $photo) && is_file("{$dir}/{$photo}")) {
                     try {
                         $jpeg = AvatarImage::fromUpload("{$dir}/{$photo}");
                         $old = $profile->photo_path;
                         $path = Str::random(40) . '.jpg';
                         Storage::disk('avatars')->put($path, $jpeg);
-                        $profile->forceFill(['photo_path' => $path, 'photo_status' => 'pending', 'photo_updated_at' => now()])->save();
+                        $profile->forceFill(['photo_path' => $path, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
                         if ($old && $old !== $path) {
-                            Storage::disk('avatars')->delete($old);
+                            \App\Support\PhotoStore::delete($old);
                         }
                     } catch (RuntimeException) {
                         $this->warn("{$id} 的照片讀不出來，略過照片");
                     }
                 }
+                if (array_key_exists('coin', $m)) {
+                    self::syncLegacyPoints($user->id, (int) $m['coin']);
+                }
             });
             $done[] = $id;
         }
 
-        $this->info(sprintf('%s %d 位%s；已經搬過、沒動 %d 位', $this->option('dry-run') ? '可以匯入' : '已匯入', count($done),
-            count($done) <= 50 ? '：' . implode(', ', $done) : '', $existing));
+        $this->info(sprintf('%s %d 位%s；%s', $this->option('dry-run') ? '可以匯入' : '已匯入', count($done),
+            count($done) <= 50 ? '：' . implode(', ', $done) : '',
+            $this->option('update-from-legacy') ? "已經搬過 {$existing} 位（其中 {$updated} 位用舊站的新資料更新）" : "已經搬過、沒動 {$existing} 位"));
         if ($skipped) {
             $this->warn(sprintf('略過 %d 位：%s', count($skipped), implode('；', $skipped)));
+        }
+        if ($this->idTaken) {
+            $this->warn(sprintf('新版編號已經被占用、沒辦法沿用舊站編號的 %d 位：%s', count($this->idTaken), implode(', ', $this->idTaken)));
         }
         if ($phoneSkipped) {
             $this->warn(sprintf('手機已經在別的帳號、沒有搬的 %d 位（要在新版重新認證）：%s', count($phoneSkipped), implode(', ', $phoneSkipped)));
         }
 
         return self::SUCCESS;
+    }
+
+    // 公測增量同步（Asana 1220564106252789）：已經搬過的會員，用舊站的新值更新新版。
+    // - 會員在新版自己改過的欄位（beta_audits 有 actor=user:… 的紀錄）以新版為準，不蓋
+    // - 不動 email、密碼、手機（安全相關；新版改密碼不會留內容紀錄，分不出誰新）、照片（要重新審核，另外處理）
+    // - 舊站停權（status 負數）→ 新版也停權；新版註銷的不動
+    // 回傳有沒有改到東西
+    private function updateFromLegacy(User $user, array $m): bool
+    {
+        if ($user->deleted_at !== null) {
+            return false;
+        }
+        $owned = fn (string $table, $recordId) => DB::table('beta_audits')->where('table_name', $table)->where('record_id', (string) $recordId)
+            ->where('actor', 'like', 'user:%')->pluck('after')
+            ->flatMap(fn ($a) => array_keys(json_decode((string) $a, true) ?: []))->unique()->all();
+        $changed = false;
+
+        $nick = trim((string) ($m['nickname'] ?? ''));
+        if ($nick !== '' && ! in_array('name', $owned($user->getTable(), $user->getKey()), true) && $user->name !== mb_substr($nick, 0, 50)) {
+            $user->name = mb_substr($nick, 0, 50);
+            $user->save();
+            $changed = true;
+        }
+        $status = (int) ($m['status'] ?? 2);
+        if (self::statusKind($status) === 'suspended' && $user->suspended_at === null) {
+            DB::table('users')->where('id', $user->id)->update(['suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status]);
+            $changed = true;
+        }
+
+        $profile = $user->profile;
+        if ($profile !== null) {
+            $mine = $owned($profile->getTable(), $profile->getKey());
+            $want = [
+                'gender' => in_array($m['gender'] ?? '', ['男', '女'], true) ? $m['gender'] : $profile->gender,
+                'live_place' => mb_substr((string) ($m['live_place'] ?? ''), 0, 20),
+                'church' => mb_substr((string) ($m['church'] ?? ''), 0, 100),
+                'church_visible' => (bool) ($m['church_visible'] ?? false),
+                'job' => mb_substr((string) ($m['job'] ?? ''), 0, 20),
+                'intro' => \App\Support\LegacyText::plain($m['intro'] ?? null),
+            ] + self::legacyProfileFields($m['legacy_profile'] ?? []);
+            foreach ($want as $k => $v) {
+                if (! in_array($k, $mine, true)) {
+                    $profile->{$k} = $v;
+                }
+            }
+            if ($profile->isDirty()) {
+                $profile->save();
+                $changed = true;
+            }
+        }
+
+        return $changed;
     }
 
     // 舊站的號碼 → [新版的寫法, 認證時間]；格式不對、沒有認證時間就 [null, null]（要在新版認證）
@@ -169,6 +276,107 @@ class ImportLegacyExport extends Command
         } catch (Throwable) {
             return [null, null];
         }
+    }
+
+    // 舊站積點（熊叔叔 11/22 TG「點數也一樣，測試站需要跟舊站資料同步」）：
+    // 舊站的餘額結轉成一筆「舊站積點結轉」（type legacy_carry、ref legacy-coin），每次同步把這一筆改成舊站最新的餘額，
+    // 新版自己的加點／花點照留著；users.points ＝ 全部加總。紀錄 153 萬筆不搬（docs/legacy-migration.md 第一節）
+    public static function syncLegacyPoints(int $userId, int $coin): void
+    {
+        DB::transaction(function () use ($userId, $coin) {
+            DB::table('users')->where('id', $userId)->lockForUpdate()->value('id');
+            $key = ['user_id' => $userId, 'type' => 'legacy_carry', 'ref' => 'legacy-coin'];
+            // 建立時間只在第一次給（小布 11/22 21:43 第 3 項）；之後只改點數
+            if (DB::table('point_transactions')->where($key)->exists()) {
+                DB::table('point_transactions')->where($key)->where('amount', '<>', $coin)->update(['amount' => $coin, 'updated_at' => now()]);
+            } else {
+                DB::table('point_transactions')->insert($key + ['amount' => $coin, 'label' => '舊站積點結轉', 'created_at' => now(), 'updated_at' => now()]);
+            }
+            DB::table('users')->where('id', $userId)->update([
+                'points' => (int) DB::table('point_transactions')->where('user_id', $userId)->sum('amount'),
+            ]);
+        });
+    }
+
+    // 舊站 profile 其他欄位 → 新版（熊叔叔 11/22：「直接切換，舊資料都要在」「規則改變很小，只是改變名稱」）
+    // 新版的選項就是照舊站做的（ProfileOptions、LoveHistory 的 key 沿用舊站欄位名），所以多半一對一；
+    // 不在新版選項裡的值不收（留空，會員自己再選）；交友條件的「不拘」／空白＝沒設定；數字超出新版允許範圍的不收。
+    // 沒帶 legacy_profile（11/22 以前的匯出檔）就回空陣列，什麼都不動。
+    public static function legacyProfileFields(array $p): array
+    {
+        if ($p === []) {
+            return [];
+        }
+        $O = \App\Support\ProfileOptions::class;
+        $pick = fn ($v, array $allowed) => in_array(trim((string) $v), $allowed, true) ? trim((string) $v) : null;
+        $num = fn ($v, int $lo, int $hi) => (is_numeric($v) && (int) $v >= $lo && (int) $v <= $hi) ? (int) $v : null;
+        $many = function (array $vals, array $allowed) {
+            $vals = array_map(fn ($v) => str_replace('中文/普通话', '中文/普通話', trim((string) $v)), $vals);
+            return array_values(array_unique(array_filter($vals, fn ($v) => in_array($v, $allowed, true))));
+        };
+        $any = fn ($v) => in_array(trim((string) $v), ['', '不拘'], true) ? null : trim((string) $v);
+        $out = [
+            'real_name' => mb_substr(trim((string) ($p['realname'] ?? '')), 0, 30),
+            'home_phone' => (function ($v) {   // 跟 ProfileController 同一個 regex；「分機」、中文字這類不符就留空（小布 11/22）
+                $v = trim(strtr((string) $v, ['（' => '(', '）' => ')', '－' => '-', '＃' => '#', '＋' => '+']));
+                return (mb_strlen($v) <= 20 && preg_match('/^[0-9+\-() #]*$/', $v)) ? $v : '';
+            })($p['homephone'] ?? ''),
+            'marital' => $pick($p['marriage'] ?? '', array_merge($O::MARITAL, $O::MARITAL_ADMIN)),
+            'children' => $pick($p['kids'] ?? '', $O::CHILDREN),
+            'faith' => $pick($p['religion'] ?? '', $O::FAITH),
+            'education' => $pick($p['education'] ?? '', $O::EDUCATION),
+            'blood_type' => $pick($p['blood'] ?? '', $O::BLOOD),
+            'smoking' => $pick($p['smoke'] ?? '', $O::SMOKING),
+            'drinking' => $pick($p['drink'] ?? '', $O::DRINKING),
+            'height' => $num($p['height'] ?? null, 120, 230),   // 跟 ProfileController 驗證一致（小布 11/22：90～119 匯進來之後改資料會被擋）
+            'weight' => $num($p['weight'] ?? null, 30, 200),
+            'languages' => $many([$p['language1'] ?? '', $p['language2'] ?? '', $p['language3'] ?? ''], $O::LANGUAGES),
+            'hobbies' => $many([$p['hobby1'] ?? '', $p['hobby2'] ?? '', $p['hobby3'] ?? ''], $O::HOBBIES),
+            'sports' => $many([$p['sports1'] ?? '', $p['sports2'] ?? '', $p['sports3'] ?? ''], $O::SPORTS),
+            'pref_gender' => $pick($p['hope_sex'] ?? '', ['男', '女']),
+            'pref_place' => ($v = $any($p['hope_live_place'] ?? '')) === null ? null : mb_substr($v, 0, 20),
+            'pref_marital' => $pick($any($p['hope_marriage'] ?? '') ?? '', $O::MARITAL),
+            'pref_faith' => $pick($any($p['hope_religion'] ?? '') ?? '', $O::FAITH),
+        ];
+        // 年齡／身高／體重區間：兩端都在新版範圍內、而且小的在前才收（舊站有 10 歲這種值）
+        foreach ([['age', 18, 99], ['height', 120, 230], ['weight', 30, 200]] as [$k, $lo, $hi]) {
+            $a = $num($p["hope_{$k}1"] ?? null, $lo, $hi);
+            $b = $num($p["hope_{$k}2"] ?? null, $lo, $hi);
+            [$out["pref_{$k}_min"], $out["pref_{$k}_max"]] = ($a !== null && $b !== null && $a > $b) ? [null, null] : [$a, $b];
+            // 剛好是舊站表單的上下限＝那一端不限 → 空白（跟回寫對稱；小布 11/24 審查 c）
+            [$oldLo, $oldHi] = \App\Console\Commands\PushLegacyOutbox::HOPE_RANGE[$k];
+            if ($out["pref_{$k}_min"] === $oldLo) $out["pref_{$k}_min"] = null;
+            if ($out["pref_{$k}_max"] === $oldHi) $out["pref_{$k}_max"] = null;
+        }
+        if (preg_match('/^\d{4}-(\d{2})-(\d{2})/', (string) ($p['birthday'] ?? ''), $d) && checkdate((int) $d[1], (int) $d[2], 2000)) {   // 跟表單一樣（小布 11/22）
+            $out['birth_month'] = (int) $d[1];
+            $out['birth_day'] = (int) $d[2];
+        }
+        $verse = trim(\App\Support\LegacyText::plain($p['bible'] ?? null));
+        if ($verse !== '' && $verse !== '沒有選擇最愛經句') {
+            $out['verse_text'] = mb_substr($verse, 0, 300);
+        }
+        $love = [];
+        foreach (\App\Support\LoveHistory::QUESTIONS as $k => [, $opts]) {
+            if (($v = $pick($p[$k] ?? '', $opts)) !== null) {
+                $love[$k] = $v;
+            }
+        }
+        foreach (\App\Support\LoveHistory::TEXTS as $k => [, $max]) {
+            $v = trim(\App\Support\LegacyText::plain($p[$k] ?? null));
+            if ($v !== '') {
+                $love[$k] = mb_substr($v, 0, $max);
+            }
+        }
+        if ($love !== []) {
+            $out['love_history'] = $love;
+        }
+        // 這些文字欄位資料表是 NOT NULL、預設空字串：沒對到就存空字串
+        foreach (['marital', 'children', 'faith', 'education', 'blood_type', 'smoking', 'drinking', 'pref_gender', 'pref_place', 'pref_marital', 'pref_faith'] as $k) {
+            $out[$k] = $out[$k] ?? '';
+        }
+
+        return $out;
     }
 
     // 舊站 basic.status → active（一般會員）／unverified（還沒啟用）／suspended（停權，或不明的值）

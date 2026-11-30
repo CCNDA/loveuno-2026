@@ -19,7 +19,10 @@ class Occasions
         if ($rows->isEmpty()) {
             return [];
         }
-        $friends = User::with('profile')->active()->whereIn('id', $rows->map->otherThan($me))
+        // 2026-11-30 熊叔叔 TG「關閉的帳號不用顯示」→ 按 oc:open：別人點不開的都不列。
+        // 跟會員頁（MemberController@show）同一套：停用（is_active）、信箱沒驗證、手機認證不在 12 個月內的，一般會員點進去是 404，這裡也不提醒。
+        $friends = User::with('profile')->active()->whereNotNull('email_verified_at')->phoneVerified()
+            ->whereIn('id', $rows->map->otherThan($me))
             ->whereNotIn('id', $me->blockRelatedIds())->get()->keyBy('id');
         $today = now()->startOfDay();
         $out = [];

@@ -501,6 +501,13 @@ html.fs-large { font-size: 118.75%; }
 .home-grid .card h2 { margin-top: 0; }
 .home-grid .occasions, .home-grid .welcome-new { margin-top: 0; }
 .home-suggest .suggest-row { padding-bottom: 0; }
+.suggest-head { margin-top: 0; margin-bottom: 8px; }
+.suggest-head h2 { margin: 0; }
+.suggest-more { white-space: nowrap; }
+/* 會員頁心情日記分頁：日記牆卡片（熊叔叔 11/30） */
+.member-diary-list { list-style: none; margin: 0; padding: 0; }
+.member-diary-list .wall-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 0; }
+.member-diary-more { margin: 8px 0 0; }
 .home-wall .wall-head { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .home-wall .wall-head h2 { color: var(--button); }
 .wall-write a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
@@ -515,6 +522,11 @@ html.fs-large { font-size: 118.75%; }
 .wall-empty { margin: 16px 0 0; }
 .wall-more { margin: 12px 0 0; }
 .read-more { white-space: nowrap; }
+/* 2026-11-30 日記牆就地展開（熊叔叔 TG）：照原文換行；展開鈕長得像文字連結 */
+.wall-body { white-space: pre-line; }
+.wall-body-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.wall-expand { margin: 4px 0 0; }
+.wall-expand-btn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ad-slot { width: 300px; max-width: 100%; margin: 0 auto; }
 .ad-label { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
 .ad-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 300px; max-width: 100%; height: 250px; box-sizing: border-box; padding: 16px;
@@ -560,7 +572,11 @@ html.fs-large { font-size: 118.75%; }
 .landing-stories h2 { color: var(--button); font-size: 2rem; margin: 48px 0 24px; }
 .landing-story-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; }
 .landing-story { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); background: #fffdf4; border: 2px solid #ffcdaf; border-radius: 8px; overflow: hidden; color: var(--plum); }
-.landing-story img { width: 100%; height: 100%; min-height: 160px; object-fit: cover; }
+/* 2026-11-27 小芯（熊叔叔 TG：愛的見證會切到人）：原本 height:100% 跟著右邊文字撐高，變成細長框把合照兩側裁掉。 照片照原比例、完全不裁（小布 11/27：現有四張有直有橫，固定比例一定會裁到某些張）；窄螢幕改上下排、照片滿版。 */
+/* 2026-11-29 小芯（熊叔叔 TG：要讓圖片整齊美觀）：照片高度不一很亂，但 11/27 說過不能切到人 → 改成一樣大的方框（電腦版正方形、手機 4:3），
+   整張照片放進去不裁（contain）、多出來的地方補淡底色；置中擺放（蓋掉後台設的焦點，焦點是給裁切用的）。 */
+.landing-story img { width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: contain; object-position: 50% 50% !important; background: #f6eee4; align-self: start; }
+@media (max-width: 40rem) { .landing-story { grid-template-columns: 1fr; } .landing-story img { aspect-ratio: 4 / 3; } }
 .landing-story-text { padding: 16px; }
 .landing-story h3 { margin: 0 0 8px; font-size: 1.25rem; }
 .landing-story p { margin: 0 0 12px; font-size: .95rem; line-height: 1.6; }

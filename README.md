@@ -40,3 +40,19 @@ php artisan view:clear && php artisan route:clear
 所有機密（DB、Cloudflare R2、郵件等）一律放在 `.env`（已於 `.gitignore` 排除），不進版控；範本見 `.env.example`。
 
 版本號見 `VERSION`。
+
+## 公測站（beta.loveuno.com）專用設定
+
+| .env | 作用 |
+|---|---|
+| `BETA_INVITE_ONLY=true` | 只有名單上的人（`php artisan beta:invite`）和管理員能登入 |
+| `BETA_READONLY=true` | 停寫：會改資料的請求都擋（含驗證信連結、每日登入給點），只能瀏覽 |
+| `BETA_AUDIT=true` | 每筆寫入記進 `beta_audits`，要回寫舊站的排進 `legacy_outbox`（`php artisan legacy:push-outbox` 送出） |
+| `BETA_AUDIT_KEEP_DAYS=60` | `beta_audits` 存整筆欄位（含 email、手機），每天 03:40 `php artisan beta:prune-audits` 只留這麼多天；公測結束後整張清掉 |
+
+回寫的已知限制（小布 11/21 審查提醒）：
+- `legacy_outbox` 某一筆變成 `failed` 後，同一筆後面的會一直「等前一筆」；要人看過 `last_error`、處理完把它改成 `skipped` 才會放行。排程包裝會在 failed 筆數大於 0 時通知。
+- 日記新增重送時用「同作者＋標題＋日期＋內容」找舊站已有的那篇；同一位作者同一天寫兩篇一模一樣的，會共用同一個舊站編號。
+- 停權只同步一個方向：舊站停權 → 新版停權；舊站解除停權不會自動解除，要在新版後台手動解除。
+- `tools/beta-sync.sh` 從 `.env` 的 `LEGACY_DB_*` 臨時產生 MySQL 設定檔：密碼含 `"` 會直接拒絕，含 `\` 會被當跳脫字元而連線失敗（換密碼時避開這兩個字元）。
+- 同步順序：每輪先回寫（新版 → 舊站）再匯入（舊站 → 新版），最後再回寫一次；會員在新版刪掉的日記、解除的好友，匯入時不會再加回來。
