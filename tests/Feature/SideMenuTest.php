@@ -39,7 +39,7 @@ class SideMenuTest extends TestCase
         $this->assertStringContainsString('點<span class="visually-hidden">（愛積點）</span>', $menu);
         $this->assertStringNotContainsString('會員管理', $menu); // 一般會員看不到管理
         $this->assertStringNotContainsString('>會員條款', $menu); // Nien Chen：下面已有服務條款連結，這行刪掉
-        $this->assertStringContainsString('https://go.nien.co/3VJaTYk', $menu); // LINE
+        $this->assertStringContainsString(e(config('loveuno.links.line')), $menu); // LINE
     }
 
     public function test_admin_section_only_for_admins_and_guest_has_no_menu(): void
