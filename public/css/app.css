@@ -508,6 +508,13 @@ html.fs-large { font-size: 118.75%; }
 .member-diary-list { list-style: none; margin: 0; padding: 0; }
 .member-diary-list .wall-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 0; }
 .member-diary-more { margin: 8px 0 0; }
+/* 會員頁關係列：照 Figma Profile 216:5942（間距 9px、品牌棕、圖示 20px＋2px 間距），熊叔叔 11/30 */
+.rel-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 9px; }
+.rel-row .rel-level { margin: 0; }
+.rel-actions { display: flex; flex-wrap: wrap; gap: 0 9px; list-style: none; margin: 0; padding: 0; }
+.rel-actions a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--button); text-decoration: none; }
+.rel-actions a:hover span, .rel-actions a:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
+.rel-actions svg { flex: none; }
 .home-wall .wall-head { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .home-wall .wall-head h2 { color: var(--button); }
 .wall-write a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }

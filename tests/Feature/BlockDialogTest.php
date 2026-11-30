@@ -27,6 +27,9 @@ class BlockDialogTest extends TestCase
         $html = $this->actingAs($me)->get(route('members.show', $other))->assertOk()->getContent();
 
         $this->assertStringContainsString('href="' . route('blocks.confirm', $other) . '" data-dialog="block"', $html);
+        // 關係列：檢舉、封鎖都是圖示＋文字的按鈕（熊叔叔 11/30「要符合畫面一致性」）；頁底不再有「封鎖這位會員…」
+        $this->assertMatchesRegularExpression('#<ul class="rel-actions">.*?<span>檢舉</span>.*?<span>封鎖</span>.*?</ul>#s', $html);
+        $this->assertStringNotContainsString('封鎖這位會員…', $html);
         $this->assertStringContainsString('<dialog id="dlg-block" class="member-dialog airmail"', $html);
         $this->assertStringContainsString('action="' . route('blocks.store', $other) . '"', $html);
         $this->assertSame(1, substr_count($html, 'js/member-dialogs.js')); // 不重複載入
