@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable(['user_id', 'gender', 'birth_year', 'birth_month', 'birth_day', 'live_place', 'church', 'church_visible', 'church_country', 'church_oid', 'job', 'intro', 'hope',
     'pref_gender', 'pref_age_min', 'pref_age_max', 'pref_place',
-    'pref_marital', 'pref_faith', 'pref_height_min', 'pref_height_max', 'pref_weight_min', 'pref_weight_max',
+    'pref_marital', 'pref_faith', 'pref_height_min', 'pref_height_max', 'pref_weight_min', 'pref_weight_max', 'pref_has_photo',
     'real_name', 'home_phone', 'faith', 'marital', 'children', 'education', 'blood_type', 'height', 'weight', 'smoking', 'drinking',
     'family_planning', 'headline', 'verse_book', 'verse_chapter', 'verse_verse', 'verse_text', 'languages', 'hobbies', 'sports', 'love_history'])]
 // 轉成陣列／JSON 時不輸出：生日月日（只拿來算「生日快到了」，10/29「3A」）、真實姓名與住家電話（只有管理員看得到，10/29「1B」）
@@ -63,6 +63,7 @@ class Profile extends Model
     {
         return [
             'preferences_saved_at' => 'datetime',
+            'pref_has_photo' => 'boolean',
             'church_visible' => 'boolean',
             'church_oid' => 'integer',
             'birth_year' => 'integer',
@@ -183,6 +184,7 @@ class Profile extends Model
             'height_max' => $up($p?->pref_height_max),
             'weight_min' => $down($p?->pref_weight_min),
             'weight_max' => $up($p?->pref_weight_max),
+            'has_photo' => (bool) $p?->pref_has_photo,
         ];
     }
 
@@ -198,6 +200,9 @@ class Profile extends Model
             if ($this->{$k} !== null) {
                 return true;
             }
+        }
+        if ($this->pref_has_photo) {
+            return true;
         }
 
         return false;
@@ -223,6 +228,8 @@ class Profile extends Model
             ->when($f['height_max'], fn ($w, $v) => $w->where('height', '<=', $v))
             ->when($f['weight_min'], fn ($w, $v) => $w->where('weight', '>=', $v))
             ->when($f['weight_max'], fn ($w, $v) => $w->where('weight', '<=', $v))
+            // 只認識有大頭照的人（熊叔叔 11/30）：要「通過審核」的大頭照，審核中、被退的別人也看不到，不算
+            ->when($f['has_photo'], fn ($w) => $w->whereNotNull('photo_path')->where('photo_path', '<>', '')->where('photo_status', 'approved'))
             ->ageBetween($f['age_min'], $f['age_max']);
     }
 
