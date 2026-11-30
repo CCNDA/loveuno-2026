@@ -10,7 +10,13 @@
                         </div>
                     </header>
                     <h3 id="wall-d{{ $d->id }}" class="wall-title"><a href="{{ route('diaries.show', $d) }}">{{ $d->title }}</a></h3>
-                    <p class="excerpt">{{ \Illuminate\Support\Str::limit($d->body, 120) }}@if (mb_strlen($d->body) > 120) <a href="{{ route('diaries.show', $d) }}" class="read-more">查看更多<span class="visually-hidden">：{{ $d->title }}</span></a>@endif</p>
+                    {{-- 2026-11-30 熊叔叔 TG「文字可以多一點，也可以直接展開」：先顯示 400 字（原本 120），超過的同一段藏起來，按「展開全文」就地展開、不用跳頁。
+                         中文用 mb_substr（記憶：Str::limit 是位元組／字元混算）；換行照原文（.wall-body white-space: pre-line）。 --}}
+                    @php $wallCut = 400; $wallLong = mb_strlen($d->body) > $wallCut; @endphp
+                    <p class="excerpt wall-body" id="wall-body-{{ $d->id }}">{{ $wallLong ? mb_substr($d->body, 0, $wallCut) : $d->body }}@if ($wallLong)<span class="wall-ellipsis">…</span><span class="wall-more-text" hidden>{{ mb_substr($d->body, $wallCut) }}</span>@endif</p>
+                    @if ($wallLong)
+                        <p class="wall-expand"><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden">：{{ $d->title }}</span></button></p>
+                    @endif
                     @if ($d->imageVisibleTo(auth()->user()))
                         <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}" alt="{{ $d->user->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
                     @endif
