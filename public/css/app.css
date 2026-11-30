@@ -504,6 +504,10 @@ html.fs-large { font-size: 118.75%; }
 .suggest-head { margin-top: 0; margin-bottom: 8px; }
 .suggest-head h2 { margin: 0; }
 .suggest-more { white-space: nowrap; }
+/* 會員頁心情日記分頁：日記牆卡片（熊叔叔 11/30） */
+.member-diary-list { list-style: none; margin: 0; padding: 0; }
+.member-diary-list .wall-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 0; }
+.member-diary-more { margin: 8px 0 0; }
 .home-wall .wall-head { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .home-wall .wall-head h2 { color: var(--button); }
 .wall-write a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }

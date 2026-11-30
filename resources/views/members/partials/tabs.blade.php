@@ -71,15 +71,26 @@
     @if ($diaries->isEmpty())
         <p>還沒有日記。</p>
     @else
-        <ul class="plain-list">
-            @foreach ($diaries as $diary)
+        {{-- 2026-11-30 熊叔叔 TG：改成日記牆的樣子，不用點進去才看得到內容。內文只露 3 行＋「展開全文」（同 js/wall-expand.js），有附圖就顯示；
+             阿們、留言還是到日記內頁（標題、「看留言、說阿們」都連過去）。 --}}
+        <ol class="wall-list member-diary-list">
+            @foreach ($diaries as $d)
                 <li>
-                    <a href="{{ route('diaries.show', $diary) }}">{{ $diary->title }}</a>
-                    <span class="meta">・<time datetime="{{ $diary->published_on->toDateString() }}">{{ $diary->published_on->format('Y/n/j') }}</time>@if ($diary->is_prayer)・<span class="tag tag-prayer">代禱</span>@endif</span>
+                    <article class="wall-card" id="d{{ $d->id }}" aria-labelledby="mdiary-{{ $d->id }}">
+                        <p class="meta"><time datetime="{{ $d->published_on->toDateString() }}">{{ $d->published_on->format('Y-m-d') }}</time>・<span class="tag {{ $d->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $d->is_prayer ? '代禱事項' : '心情日記' }}</span>@if ($d->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif</p>
+                        <h3 id="mdiary-{{ $d->id }}" class="wall-title"><a href="{{ route('diaries.show', $d) }}">{{ $d->title }}</a></h3>
+                        <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{{ $d->body }}</p>
+                        <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden">：{{ $d->title }}</span></button></p>
+                        @if ($d->imageVisibleTo(auth()->user()))
+                            <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}" alt="{{ $member->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
+                        @endif
+                        <p class="member-diary-more"><a href="{{ route('diaries.show', $d) }}">看留言、說阿們<span class="visually-hidden">：{{ $d->title }}</span></a></p>
+                    </article>
                 </li>
             @endforeach
-        </ul>
+        </ol>
         {{ $diaries->links('partials.pagination') }}
+        <script src="{{ asset('js/wall-expand.js') }}?v={{ $appVersion }}" defer></script>
     @endif
 </div>
 @else
