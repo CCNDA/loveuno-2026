@@ -2,17 +2,18 @@
 
 return [
     // 對外連結：Nien Chen 2023-12-23 在 Figma（Index2、menu、Register）留的轉址短網址，轉到正確網址、帶 loveuno 來源追蹤（熊叔叔 2026-11-05 TG）
+    // 2026-11-30 熊叔叔 TG：短網址都換成正式網址（小芯逐一展開；utm 參數照原短網址保留）
     'links' => [
-        'devote' => 'https://go.nien.co/3LUoTeH',      // 協會奉獻頁
-        'ccnda' => 'https://go.nien.co/3pbaRwa',       // 網路發展協會
-        'church' => 'https://go.nien.co/46Lofrx',      // 教會名錄
-        'oursweb' => 'https://bit.ly/3GXGAqx',         // Oursweb
-        'taiwanbible' => 'https://go.nien.co/3LVa7o7', // 台灣聖經網
-        'facebook' => 'https://go.hearty.me/ccnda-fb',
-        'line' => 'https://go.nien.co/3VJaTYk',        // LINE 官方帳號
-        'telegram' => 'https://go.nien.co/42yZOeN',
-        'google_review' => 'https://go.hearty.me/ccnda-gb', // 設計稿的星星：協會 Google 評論
-        'instagram' => 'https://go.hearty.me/ccnda-ig',     // Nien Chen「少了 IG 和 Messenger」（熊叔叔 11/5「要加，都是用協會的」）
+        'devote' => 'https://www.ccnda.org/devote?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno&utm_id=loveuno',      // 協會奉獻頁
+        'ccnda' => 'https://www.ccnda.org/?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno&utm_id=loveuno',       // 網路發展協會
+        'church' => 'https://church.oursweb.net/',      // 教會名錄
+        'oursweb' => 'https://oursweb.net/?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno',         // Oursweb
+        'taiwanbible' => 'https://taiwanbible.com/web/first.jsp', // 台灣聖經網
+        'facebook' => 'https://www.facebook.com/100064814103255',
+        'line' => 'https://page.line.me/qxj8321b',        // LINE 官方帳號
+        'telegram' => 'https://t.me/ccnda',
+        'google_review' => 'https://www.google.com/search?q=%E4%B8%AD%E8%8F%AF%E5%9F%BA%E7%9D%A3%E6%95%99%E7%B6%B2%E8%B7%AF%E7%99%BC%E5%B1%95%E5%8D%94%E6%9C%83&ludocid=8520962989889011800#lrd=0x3442a99eac48e7bd:0x76408ab17c95c058,3', // 設計稿的星星：協會 Google 評論
+        'instagram' => 'https://www.instagram.com/ccndaorg/',     // Nien Chen「少了 IG 和 Messenger」（熊叔叔 11/5「要加，都是用協會的」）
         'messenger' => 'https://m.me/100064814103255',
     ],
 

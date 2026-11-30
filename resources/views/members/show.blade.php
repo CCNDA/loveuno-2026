@@ -29,8 +29,30 @@
 
 @if (! $isMe)
     <ul class="danger-zone danger-links">
-        <li><a href="{{ route('blocks.confirm', $member) }}">封鎖這位會員…</a></li>
+        <li><a href="{{ route('blocks.confirm', $member) }}" data-dialog="block">封鎖這位會員…</a></li>
     </ul>
+    {{-- 2026-11-30 熊叔叔 TG：封鎖跟送禮物一樣在這頁跳出對話框（Figma 沒有封鎖的設計稿，照送禮對話框的樣式；內容同 blocks/confirm）。
+         沒 JS、瀏覽器沒有 <dialog> 就照舊連到確認頁。 --}}
+    <dialog id="dlg-block" class="member-dialog airmail" aria-labelledby="dlg-block-title">
+        <div class="member-dialog-head">
+            <h2 id="dlg-block-title">確定要封鎖 {{ $member->name }} 嗎？</h2>
+            <button type="button" class="dialog-close" data-close aria-label="關閉">×</button>
+        </div>
+        <ul class="member-dialog-notes">
+            <li>對方不能再傳紙條給您。您們以前的紙條您還看得到（可以當作檢舉的證據），對方看不到。</li>
+            <li>對方看不到您的個人檔案、日記和大頭照，您也看不到對方的。</li>
+            <li>對方不會收到通知。之後可以在「會員中心 → 帳號管理」解除封鎖。</li>
+        </ul>
+        <p>如果對方有騷擾、詐騙等行為，也請<a href="{{ route('reports.create', $member) }}">檢舉這位會員</a>，讓管理員處理。</p>
+        <div class="review-actions">
+            <form method="POST" action="{{ route('blocks.store', $member) }}">
+                @csrf
+                <button type="submit" class="button button-secondary">確定封鎖</button>
+            </form>
+            <form method="dialog"><button type="submit" class="button">不要封鎖</button></form>
+        </div>
+    </dialog>
+    @if (empty($dialogs))<script src="{{ asset('js/member-dialogs.js') }}?v={{ $appVersion }}" defer></script>@endif
 @endif
 @endif
 @endsection
