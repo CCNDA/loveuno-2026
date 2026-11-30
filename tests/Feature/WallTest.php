@@ -19,6 +19,16 @@ class WallTest extends TestCase
         return $u;
     }
 
+    // 熊叔叔 11/30：好友推薦旁「認識更多」連到認識朋友頁
+    public function test_suggest_has_more_link_to_members(): void
+    {
+        $me = $this->member('我');
+        $html = $this->actingAs($me)->get('/')->assertOk()->getContent();
+        $start = strpos($html, 'id="suggest-title"');
+        $this->assertNotFalse($start);
+        $this->assertStringContainsString('class="suggest-more" href="' . route('members.index') . '">認識更多', substr($html, $start, 400));
+    }
+
     public function test_guest_sees_intro_member_sees_wall(): void
     {
         $this->get('/')->assertOk()->assertSee('我們需要您的支持')->assertDontSee('好友推薦');

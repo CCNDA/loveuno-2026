@@ -18,7 +18,11 @@
 
 <div class="home-grid">
     <section aria-labelledby="suggest-title" class="card home-suggest">
-        <h2 id="suggest-title">好友推薦</h2>
+        {{-- 2026-11-30 熊叔叔 TG：標題旁加「認識更多」直接到認識朋友頁（手機沒打開選單也進得去） --}}
+        <div class="wall-head suggest-head">
+            <h2 id="suggest-title">好友推薦</h2>
+            <a class="suggest-more" href="{{ route('members.index') }}">認識更多<span class="visually-hidden">朋友</span></a>
+        </div>
         @if ($suggestions->isEmpty())
             <p class="hint">目前沒有符合您<a href="{{ route('center.preferences') }}">交友條件</a>的會員，可以把條件放寬一點。</p>
         @else
