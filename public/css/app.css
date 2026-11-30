@@ -729,7 +729,14 @@ html.fs-large { font-size: 118.75%; }
     /* 戀愛履歷問題長：手機改成問題在上、答案在下 */
     .profile-list-qa { grid-template-columns: minmax(0, 1fr); gap: 2px; }
     .profile-list-qa dd { margin-bottom: 12px; }
+    /* 11/30 熊叔叔「這樣排版不好看」：自我介紹在手機上一律標題在上、內容在下（原本短標題左右排、長標題上下排混在一起，簡介擠在窄欄裡） */
+    #member-intro .profile-list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    #member-intro .profile-list dt, #member-intro .profile-list dt.is-long { margin: 0; font-size: .9rem; }
+    #member-intro .profile-list dd { margin-bottom: 14px; }
 }
+/* 興趣、語言、運動：每一項連同「｜」一起，不會把「｜」換到下一行開頭 */
+.tag-line .tag-item { white-space: nowrap; }
+.tag-line .tag-sep { color: var(--muted); padding: 0 2px; }
 
 /* 手機：登入後頁首只留 ☰、Logo、鈴、頭像（简体移到側邊選單），不換行；大頭照小一點、少疊一點在輪播上 */
 .side-menu-script { display: none; margin: 8px 0 0; text-align: center; }

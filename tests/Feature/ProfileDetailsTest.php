@@ -11,6 +11,18 @@ class ProfileDetailsTest extends TestCase
 {
     use RefreshDatabase;
 
+    // 11/30：只有經文、沒有書卷（舊站搬來的），章數是 0 也不能印出「（0）」
+    public function test_verse_text_without_book_has_no_zero_reference(): void
+    {
+        $me = \App\Models\User::factory()->create(['name' => '看的人']);
+        \App\Models\Profile::create(['user_id' => $me->id, 'gender' => '男', 'birth_year' => 1990, 'live_place' => '台北市']);
+        $o = \App\Models\User::factory()->create(['name' => '只有經文']);
+        $p = \App\Models\Profile::create(['user_id' => $o->id, 'gender' => '女', 'birth_year' => 1990, 'live_place' => '台北市']);
+        $p->forceFill(['verse_text' => '我靠著那加給我力量的，凡事都能做。', 'verse_book' => '', 'verse_chapter' => 0, 'verse_verse' => 0])->save();
+
+        $this->actingAs($me)->get(route('members.show', $o))->assertOk()->assertSee('凡事都能做')->assertDontSee('（0）');
+    }
+
     private function member(string $name = '會員', array $over = []): User
     {
         $u = User::factory()->create(['name' => $name] + $over);
@@ -72,7 +84,7 @@ class ProfileDetailsTest extends TestCase
         $this->assertMatchesRegularExpression('#aria-current="page"\s*>個人資料#u', $info);
         $this->assertDoesNotMatchRegularExpression('#aria-current="page"\s*>自我介紹#u', $info);
         $this->actingAs($other)->get("/members/{$u->id}?tab=intro")->assertOk()
-            ->assertSee('愛爬山的老師')->assertSee('耶利米書 29:11')->assertSeeInOrder(['慣用語言', '中文/普通話', '興趣嗜好', '看書寫作｜各地旅遊', '喜愛的運動', '登山']); // 11/11 照設計稿 Profile 的順序、用「｜」分隔（熊叔叔「盡可能先按Figma設計」）
+            ->assertSee('愛爬山的老師')->assertSee('耶利米書 29:11')->assertSeeInOrder(['慣用語言', '中文/普通話', '興趣嗜好', '看書寫作', '｜', '各地旅遊', '喜愛的運動', '登山']); // 11/11 照設計稿 Profile 的順序、用「｜」分隔（熊叔叔「盡可能先按Figma設計」）；11/30 每項連同「｜」包成不斷行的一段
         $this->actingAs($u)->put('/me/intro', $this->introForm(['verse_book' => '耶利米書']))->assertSessionHasErrors('verse_chapter');
         // 經文自己帶出來（熊叔叔 11/5）：存的是和合本、不是使用者打的字；章節不存在就擋
         $this->assertSame('耶和華說：我知道我向你們所懷的意念是賜平安的意念，不是降災禍的意念，要叫你們末後有指望。', $u->profile->fresh()->verse_text);
