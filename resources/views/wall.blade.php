@@ -79,15 +79,20 @@
     </section>
 
     <div class="home-side">
+        @include('partials.ad-slot', ['unit' => config('loveuno.gam.units.0')])
         @include('partials.occasions')
         @include('partials.welcome-new')
-        @include('partials.ad-slot')
+        @include('partials.ad-slot', ['unit' => config('loveuno.gam.units.1')])
     </div>
 </div>
 
 <p class="visually-hidden" aria-live="polite" id="wall-status"></p>
 <script src="{{ asset('js/wall-scroll.js') }}?v={{ $appVersion }}" defer></script>
 <script src="{{ asset('js/wall-expand.js') }}?v={{ $appVersion }}" defer></script>
+@if (config('loveuno.gam.enabled'))
+<script async src="https://securepubads.g.doubleclick.net/tag/js/gpt.js" crossorigin="anonymous"></script>
+<script src="{{ asset('js/ads.js') }}?v={{ $appVersion }}" defer></script>
+@endif
 
 {{-- 設計稿電腦版右下角浮動的寫日記按鈕（手機版用底部選單的「寫日記」，所以 640px 以下不顯示） --}}
 <a class="fab-write" href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="28" height="28"><span class="visually-hidden">寫日記</span></a>

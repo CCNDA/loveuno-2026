@@ -2,58 +2,93 @@
 
 namespace Tests\Feature;
 
+use App\Models\Profile;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-// 廣告位換成真的廣告圖（熊叔叔 2026-12-01 TG，Asana 1221042962143694）
+// 廣告位接 Google Ad Manager、動態牆右欄放兩個 300x250（熊叔叔 2026-12-01 TG，Asana 1221042962143694）
 class AdSlotTest extends TestCase
 {
-    private function render(): string
+    use RefreshDatabase;
+
+    private function slot(?string $unit = null): string
     {
-        return view('partials.ad-slot')->render();
+        return view('partials.ad-slot', $unit === null ? [] : ['unit' => $unit])->render();
     }
 
-    public function test_without_config_it_keeps_the_association_devote_box(): void
+    private function gam(bool $on): void
     {
-        config(['loveuno.ad' => ['image' => '', 'link' => '', 'alt' => '']]);
-
-        $html = $this->render();
-
-        $this->assertStringContainsString('class="ad-box"', $html);
-        $this->assertStringContainsString('支持愛諾園', $html);
-        $this->assertStringNotContainsString('class="ad-img"', $html);
+        config(['loveuno.gam' => ['enabled' => $on, 'network' => '1002710', 'units' => ['LoveunoA', 'LoveunoB']]]);
     }
 
-    public function test_with_image_and_link_it_shows_the_ad_image(): void
+    public function test_gam_off_first_slot_keeps_devote_box_and_second_slot_is_empty(): void
     {
-        config(['loveuno.ad' => ['image' => 'images/ads/demo-300x250.png', 'image_2x' => 'images/ads/demo-600x500.png', 'link' => 'https://example.org/event?a=1&b=2', 'alt' => '某某特會 <報名>']]);
+        $this->gam(false);
 
-        $html = $this->render();
-
-        $this->assertStringContainsString('class="ad-img"', $html);
-        $this->assertStringContainsString('href="https://example.org/event?a=1&amp;b=2"', $html);
-        $this->assertStringContainsString('target="_blank" rel="noopener sponsored"', $html);
-        $this->assertStringContainsString('images/ads/demo-300x250.png', $html);
-        $this->assertStringContainsString('images/ads/demo-600x500.png 2x', $html);
-        $this->assertStringContainsString('alt="某某特會 &lt;報名&gt;"', $html);
-        $this->assertStringContainsString('width="300" height="250"', $html);
-        $this->assertStringNotContainsString('支持愛諾園', $html);
-        $this->assertStringContainsString('<p class="ad-label">廣告</p>', $html);
+        $a = $this->slot('LoveunoA');
+        $this->assertStringContainsString('class="ad-box"', $a);
+        $this->assertStringContainsString('支持愛諾園', $a);
+        $this->assertStringNotContainsString('data-gpt-unit', $a);
+        $this->assertSame('', trim($this->slot('LoveunoB')));
+        $this->assertStringContainsString('支持愛諾園', $this->slot());   // 沒指定版位＝第一個
     }
 
-    public function test_link_must_be_https_otherwise_falls_back(): void
+    public function test_gam_on_outputs_gpt_containers_with_unit_paths(): void
     {
-        foreach (['javascript:alert(1)', 'http://example.org/', '//example.org/', ''] as $bad) {
-            config(['loveuno.ad' => ['image' => 'images/ads/demo-300x250.png', 'link' => $bad, 'alt' => 'x']]);
-            $html = $this->render();
-            $this->assertStringContainsString('class="ad-box"', $html, "link={$bad}");
-            $this->assertStringNotContainsString('class="ad-img"', $html, "link={$bad}");
-        }
+        $this->gam(true);
+
+        $a = $this->slot('LoveunoA');
+        $this->assertStringContainsString('id="div-gpt-ad-LoveunoA"', $a);
+        $this->assertStringContainsString('data-gpt-unit="/1002710/LoveunoA"', $a);
+        $this->assertStringContainsString('<p class="ad-label">廣告</p>', $a);
+        $this->assertStringNotContainsString('支持愛諾園', $a);
+        $this->assertStringNotContainsString('<script', $a);   // 不寫行內 script，交給 js/ads.js
+
+        $b = $this->slot('LoveunoB');
+        $this->assertStringContainsString('id="div-gpt-ad-LoveunoB"', $b);
+        $this->assertStringContainsString('data-gpt-unit="/1002710/LoveunoB"', $b);
+        $this->assertStringContainsString('ad-slot-b', $b);
     }
 
-    public function test_image_only_without_2x_has_no_srcset(): void
+    public function test_unknown_unit_outputs_nothing_and_bad_network_falls_back(): void
     {
-        config(['loveuno.ad' => ['image' => 'images/ads/demo-300x250.png', 'link' => 'https://example.org/', 'alt' => 'x']]);
+        $this->gam(true);
+        $this->assertSame('', trim($this->slot('Evil"><script>alert(1)</script>')));
+        $this->assertSame('', trim($this->slot('LoveunoC')));
 
-        $this->assertStringNotContainsString('srcset', $this->render());
+        config(['loveuno.gam.network' => '1002710/x']);
+        $this->assertStringContainsString('支持愛諾園', $this->slot('LoveunoA'));
+        $this->assertStringNotContainsString('data-gpt-unit', $this->slot('LoveunoA'));
+    }
+
+    private function wall(): string
+    {
+        $u = User::factory()->create();
+        Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990]);
+
+        return $this->actingAs($u)->get('/')->assertOk()->getContent();
+    }
+
+    public function test_wall_with_gam_on_has_two_slots_and_loads_gpt_once(): void
+    {
+        $this->gam(true);
+        $html = $this->wall();
+
+        $this->assertSame(1, substr_count($html, 'id="div-gpt-ad-LoveunoA"'));
+        $this->assertSame(1, substr_count($html, 'id="div-gpt-ad-LoveunoB"'));
+        $this->assertSame(1, substr_count($html, 'https://securepubads.g.doubleclick.net/tag/js/gpt.js'));
+        $this->assertSame(1, substr_count($html, 'js/ads.js'));
+        $this->assertLessThan(strpos($html, 'div-gpt-ad-LoveunoB'), strpos($html, 'div-gpt-ad-LoveunoA'));   // A 在上、B 在下
+    }
+
+    public function test_wall_with_gam_off_does_not_load_google_scripts(): void
+    {
+        $this->gam(false);
+        $html = $this->wall();
+
+        $this->assertStringNotContainsString('doubleclick.net', $html);
+        $this->assertStringNotContainsString('js/ads.js', $html);
+        $this->assertSame(1, substr_count($html, 'class="ad-box"'));
     }
 }

@@ -76,12 +76,12 @@ return [
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
     'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),
 
-    // 廣告位（partials/ad-slot，300x250）。image＋link（一定要 https://）都有值才放廣告圖，不然放協會的奉獻支持。
-    // image、image_2x 是 public/ 底下的路徑（例如 images/ads/xxx-300x250.png、xxx-600x500.png）。熊叔叔 2026-12-01。
-    'ad' => [
-        'image' => env('LOVEUNO_AD_IMAGE', ''),
-        'image_2x' => env('LOVEUNO_AD_IMAGE_2X', ''),
-        'link' => env('LOVEUNO_AD_LINK', ''),
-        'alt' => env('LOVEUNO_AD_ALT', ''),
+    // 廣告位（partials/ad-slot，300x250）接 Google Ad Manager（熊叔叔 2026-12-01；版位語法小秘 12/1 從 Ad Manager 回讀）。
+    // enabled 沒開：第一個版位放協會的奉獻支持、其他不顯示，也不會載入 Google 的 script。
+    // units 的順序＝頁面上由上到下；同一個版位同一頁只能放一次。改這裡之後公測站要跑 config:cache。
+    'gam' => [
+        'enabled' => (bool) env('LOVEUNO_GAM_ENABLED', false),
+        'network' => env('LOVEUNO_GAM_NETWORK', '1002710'),
+        'units' => ['LoveunoA', 'LoveunoB'],
     ],
 ];
