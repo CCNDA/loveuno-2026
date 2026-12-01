@@ -55,7 +55,7 @@ class NoteLetterTest extends TestCase
         $other = $this->note($b, $c, '乙寫給丙', '別人的');
 
         $this->actingAs($a)->post(route('notes.destroy'), ['ids' => [$n1->id, $n2->id, $other->id]])->assertRedirect('/notes')
-            ->assertSessionHas('status', '刪掉了 2 封信。');
+            ->assertSessionHas('status', '刪掉了 2 張紙條。');
         $this->assertNotNull($n1->fresh()->recipient_deleted_at);
         $this->assertNotNull($n2->fresh()->sender_deleted_at);
         $this->assertNull($other->fresh()->recipient_deleted_at); // 不是我的不能刪

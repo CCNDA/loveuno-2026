@@ -95,4 +95,32 @@ class NoteWordingAvatarTest extends TestCase
         $this->assertStringNotContainsString('https://oursweb.net/', $html);
         $this->assertNull(config('loveuno.links.oursweb'));
     }
+
+    // 12/1 23:3x 補：「往來信件，應該是往來紙條」；對方的頭像＋名字要能點到對方的檔案
+    public function test_thread_says_notes_and_their_avatar_links_to_profile(): void
+    {
+        $me = $this->member('我自己');
+        $other = $this->member('布雷克');
+        $this->befriend($me, $other);
+        $this->note($other, $me, '他寄的');
+        $this->note($me, $other, '我寄的');
+
+        $html = $this->actingAs($me)->get(route('notes.show', $other))->assertOk()->getContent();
+
+        $this->assertStringContainsString('的往來紙條</h2>', $html);
+        $this->assertStringContainsString('>回覆紙條</button>', $html);
+        foreach (['往來信件', '信件內容', '選一封信', '>回信</button>'] as $old) {
+            $this->assertStringNotContainsString($old, $html);
+        }
+        // 對方寄的那張：頭像和名字包在連到對方檔案的連結裡；我寄的那張沒有這個連結
+        $profile = route('members.show', $other);
+        $this->assertSame(1, substr_count($html, 'class="note-person" href="' . $profile . '"'));
+        $i = strpos($html, 'class="note-person"');
+        $link = substr($html, $i, strpos($html, '</a>', $i) - $i);
+        $this->assertStringContainsString('aria-hidden="true">布</span>', $link, '頭像要在連結裡面');
+        $this->assertStringContainsString('布雷克', $link);
+        $this->assertStringNotContainsString('class="note-person" href="' . route('members.show', $me), $html);
+
+        $this->actingAs($me)->get(route('notes.index'))->assertOk()->assertSee('請在左邊選一張紙條')->assertDontSee('選一封信');
+    }
 }

@@ -47,10 +47,10 @@
 
     <section class="notes-thread" aria-labelledby="thread-title">
         @if (! $other)
-            <h2 id="thread-title" class="visually-hidden">信件內容</h2>
-            <p class="hint">請在左邊選一封信。</p>
+            <h2 id="thread-title" class="visually-hidden">紙條內容</h2>
+            <p class="hint">請在左邊選一張紙條。</p>
         @else
-            <h2 id="thread-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的往來信件</h2>
+            <h2 id="thread-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的往來紙條</h2>
             <p class="notes-back"><a href="{{ route('notes.index') }}">← 回紙條清單</a></p>
 
             @if ($notes->isEmpty())
@@ -61,8 +61,16 @@
                         @php($mine = $n->sender_id === auth()->id())
                         <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }}" id="note-{{ $n->id }}">
                             <div class="note-head">
-                                @include('partials.avatar', ['user' => $mine ? auth()->user() : $other, 'size' => 'sm'])
-                                <p class="note-who">{{ $mine ? '我' : $other->name }}<span class="visually-hidden">：</span></p>
+                                @if ($mine)
+                                    @include('partials.avatar', ['user' => auth()->user(), 'size' => 'sm'])
+                                    <p class="note-who">我<span class="visually-hidden">：</span></p>
+                                @else
+                                    {{-- 頭像＋名字整塊連到對方的檔案（熊叔叔 12/1：有人反映想看是誰時不能直覺點頭像） --}}
+                                    <a class="note-person" href="{{ route('members.show', $other) }}" title="看 {{ $other->name }} 的檔案">
+                                        @include('partials.avatar', ['user' => $other, 'size' => 'sm'])
+                                        <span class="note-who">{{ $other->name }}<span class="visually-hidden">（看檔案）：</span></span>
+                                    </a>
+                                @endif
                                 <p class="note-title">{{ $n->displayTitle() }}</p>
                                 <p class="note-time"><time datetime="{{ $n->created_at->toIso8601String() }}">{{ $n->created_at->shown()->format('Y-m-d H:i') }}</time>@if($mine && $n->read_at)・已讀@endif</p>
                             </div>
@@ -99,7 +107,7 @@
                     <p id="body-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('body', '')) }}</span>/1000</p>
                     @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
                 </div>
-                <button type="submit" class="button note-send">回信</button>
+                <button type="submit" class="button note-send">回覆紙條</button>
             </form>
             @endif
         @endif

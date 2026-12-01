@@ -785,6 +785,11 @@ main { min-height: calc(100vh - 160px); box-sizing: border-box; }
 .notes-thread .note { max-width: none; padding: 0; border: 0; border-radius: 4px; overflow: hidden; align-self: stretch; }
 .note-head { display: flex; align-items: center; gap: 10px; padding: 10px 16px; }
 .note-head .note-who { margin: 0; font-weight: 700; flex: 1; }
+/* 對方的頭像＋名字整塊是連結（連到對方的檔案）：可點範圍至少 44px 高 */
+.note-head .note-person { display: flex; align-items: center; gap: 10px; flex: 1; min-height: 44px; color: inherit; text-decoration: none; border-radius: 8px; }
+.note-head .note-person .note-who { flex: none; text-decoration: underline; text-underline-offset: 3px; }
+.note-head .note-person:hover .note-who { color: var(--brand-dark); }
+.note-head .note-person:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .note-head .note-time { margin: 0; }
 .note-theirs .note-head { background: #d9deea; }
 .note-theirs .note-body { background: #eef0f5; }
