@@ -8,7 +8,7 @@
 
 @include('partials.errors', ['title' => '暱稱有問題，先顯示全部'])
 
-{{-- 照交友條件列出（熊叔叔 11/4）：顯示會員自己填的條件；實際年齡以 5 歲一格計（Profile::preferenceFilter），註明一句 --}}
+{{-- 照交友條件列出（熊叔叔 11/4）：顯示會員自己填的條件；年齡照實際年齡（12/1 熊叔叔：不要 5 歲一格） --}}
 @php($min = $pref?->pref_age_min)
 @php($max = $pref?->pref_age_max)
 @php($f = \App\Models\Profile::preferenceFilter($pref))
@@ -36,7 +36,7 @@
 {{-- 設計稿：一張大白卡裡兩欄會員卡（蜜桃框、大頭照、♂／♀ 居住地／年齡、關係、一句話、看完整資料） --}}
 <div class="card friends-panel">
 <p class="pref-summary">
-    依您的交友條件列出：<strong>{{ $prefParts->isNotEmpty() ? $prefParts->implode('・') : '不限' }}</strong>@if ($min || $max)（年齡以 5 歲一格計）@endif
+    依您的交友條件列出：<strong>{{ $prefParts->isNotEmpty() ? $prefParts->implode('・') : '不限' }}</strong>
     <a href="{{ route('center.preferences') }}">修改交友條件</a>
     @if (! $f['gender'])<br>填好<a href="{{ route('profile.edit') }}">個人資料</a>的性別，就會自動幫您列出異性。@endif
 </p>

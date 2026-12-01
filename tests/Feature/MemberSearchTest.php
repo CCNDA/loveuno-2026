@@ -41,8 +41,8 @@ class MemberSearchTest extends TestCase
         $this->member('台中三十歲姊妹', ['birth_year' => $y - 30, 'live_place' => '台中市']);
 
         $this->list($me)->assertOk()
-            ->assertSee('依您的交友條件列出')->assertSee('姊妹・27～31 歲・台北市')->assertSee('年齡以 5 歲一格計')->assertSee('修改交友條件')
-            ->assertSee('台北三十歲姊妹')->assertSee('二十六歲姊妹')->assertSee('三十四歲姊妹')
+            ->assertSee('依您的交友條件列出')->assertSee('姊妹・27～31 歲・台北市')->assertDontSee('5 歲一格')->assertSee('修改交友條件')
+            ->assertSee('台北三十歲姊妹')->assertDontSee('二十六歲姊妹')->assertDontSee('三十四歲姊妹')   // 12/1 起照實際年齡 27～31，不再放寬
             ->assertDontSee('三十五歲姊妹')->assertDontSee('二十四歲姊妹')
             ->assertDontSee('台北三十歲弟兄')->assertDontSee('台中三十歲姊妹')
             ->assertDontSee('更多條件'); // 條件搜尋拿掉了
@@ -55,14 +55,15 @@ class MemberSearchTest extends TestCase
     {
         $y = (int) now()->format('Y');
         $me = $this->member('我', ['gender' => '男', 'pref_age_min' => 41]);
+        // 12/1 起照實際年齡（熊叔叔：不要 5 歲一格）：41 歲以上就是 41 以上，40 不出現
+        $this->member('四十一歲', ['birth_year' => $y - 41]);
         $this->member('四十歲', ['birth_year' => $y - 40]);
-        $this->member('三十九歲', ['birth_year' => $y - 39]);
-        $this->list($me)->assertSee('41 歲以上')->assertSee('四十歲')->assertDontSee('三十九歲');
+        $this->list($me)->assertSee('41 歲以上')->assertSee('四十一歲')->assertDontSee('四十歲');
 
         $me2 = $this->member('我二', ['gender' => '男', 'pref_age_max' => 18]);
+        $this->member('十八歲', ['birth_year' => $y - 18]);
         $this->member('十九歲', ['birth_year' => $y - 19]);
-        $this->member('二十歲', ['birth_year' => $y - 20]);
-        $this->list($me2)->assertSee('18 歲以下')->assertSee('十九歲')->assertDontSee('二十歲');
+        $this->list($me2)->assertSee('18 歲以下')->assertSee('十八歲')->assertDontSee('十九歲');
     }
 
     public function test_no_preferences_asks_to_set_them_first(): void
