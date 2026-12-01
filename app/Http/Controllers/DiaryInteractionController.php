@@ -6,6 +6,7 @@ use App\Models\Diary;
 use App\Models\DiaryComment;
 use App\Models\DiaryPrayer;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -18,7 +19,9 @@ class DiaryInteractionController extends Controller
 {
     // 按一次是「為你禱告」（代禱事項）／「阿們」（心情日記），再按一次取消
     // 熊叔叔 2026-11-24 TG 甲「心情日記也加回阿們，全部搬」：心情日記也能按（11/5 原本只有代禱事項）
-    public function pray(Request $request, Diary $diary): RedirectResponse
+    // 頁面上的 pray-inline.js 用 fetch 送（Accept: application/json）時回 JSON，當場換按鈕、不重整（熊叔叔 2026-12-02）；
+    // 沒有 JS 照舊轉回原頁。
+    public function pray(Request $request, Diary $diary): RedirectResponse|JsonResponse
     {
         $this->authorizeReach($request, $diary);
         $me = $request->user();
@@ -38,6 +41,10 @@ class DiaryInteractionController extends Controller
         $msg = $diary->is_prayer
             ? ($deleted ? '已經取消禱告。' : '謝謝您為這篇日記禱告。')
             : ($deleted ? '已經取消阿們。' : '阿們！謝謝您的回應。');
+
+        if ($request->expectsJson()) {
+            return response()->json(['on' => ! $deleted, 'count' => $diary->prayers()->count(), 'message' => $msg]);
+        }
 
         return $this->backToDiary($request, $diary, $msg);
     }

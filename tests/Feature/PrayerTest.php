@@ -58,7 +58,7 @@ class PrayerTest extends TestCase
         $v = $this->member('讀者');
 
         $this->actingAs($v)->post("/diaries/{$d->id}/pray", ['from' => 'wall'])->assertRedirect('/#d' . $d->id)->assertSessionHas('status', '謝謝您為這篇日記禱告。');
-        $this->actingAs($v)->get('/')->assertSee('aria-pressed="true"', false)->assertSee('1<span class="visually-hidden"> 人禱告</span>', false);
+        $this->actingAs($v)->get('/')->assertSee('aria-pressed="true"', false)->assertSee('<span data-pray-count>1</span><span class="visually-hidden"> 人禱告</span>', false);
 
         $this->actingAs($v)->post("/diaries/{$d->id}/pray", ['from' => 'list', 'page' => 2])->assertRedirect('/diaries?mine=1&page=2#d' . $d->id);
         $this->assertSame(0, DB::table('diary_prayers')->count());
