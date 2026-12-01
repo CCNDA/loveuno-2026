@@ -759,7 +759,9 @@ html.fs-large { font-size: 118.75%; }
 .member-card-main { min-width: 0; }
 .member-card-main p { margin: 0 0 4px; }
 .member-where { font-size: .92rem; color: var(--plum); }
-.gender-icon { font-weight: 700; margin-right: 2px; }
+/* 性別圖示用自己畫的 SVG（文字符號 ♂♀ 在 iPhone 會變小、往下掉；熊叔叔 2026-12-02）。跟著字的大小、對齊字的中線 */
+.gender-icon { width: 1.05em; height: 1.05em; vertical-align: -0.16em; margin-right: 2px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.wall-author .gender-icon { margin: 0 0 0 2px; }
 .gender-m { color: #1a7f9c; }
 .gender-f { color: #b5452f; }
 .member-level { margin-left: 6px; color: #b5452f; } /* 設計稿珊瑚色字太淡，加深到 5.34:1 */
