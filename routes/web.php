@@ -255,3 +255,13 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
         Route::get('/reports/{report}/screenshot', [ReportReviewController::class, 'screenshot'])->whereNumber('report')->name('admin.reports.screenshot');
     });
 });
+
+// 沒有任何路由對得上的網址：照樣走 web 中介層（session、登入狀態）再回 404。
+// 不加這條的話，Laravel 對「找不到路由」不會跑 session，404 頁拿不到登入狀態，
+// 已登入的人會看到「登入／註冊」的頁首，像被登出（小布 2026-11-14 回報）。一定要放在最後。
+// 用 any：POST 等其他方法打到不存在的網址也要是 404（只寫 Route::fallback 只收 GET，POST 會變 405）。
+// 拿掉 CSRF 檢查：這條什麼都不做只回 404，不拿掉的話沒帶 token 的 POST 會變 419「頁面過期」。
+Route::any('{fallbackPlaceholder}', fn () => abort(404))
+    ->where('fallbackPlaceholder', '.*')
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
+    ->fallback();
