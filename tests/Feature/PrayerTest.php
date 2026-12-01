@@ -229,9 +229,9 @@ class PrayerTest extends TestCase
             $c->forceFill(['diary_id' => $d->id, 'user_id' => $v->id, 'created_at' => now()->subMinutes(10 - $i)])->save();
         }
 
-        // 熊叔叔 11/6：先顯示最新 2 則，其餘收在「更多」裡（原本是最新 3 則＋看全部連結）
+        // 熊叔叔 12/2：留言預設收起來，點「看 N 則留言」展開（11/6 是先顯示最新 2 則＋「更多」）
         $html = $this->actingAs($v)->get('/')->getContent();
-        $this->assertStringContainsString('更多 2 則留言', $html);
+        $this->assertStringContainsString('看 4 則留言', $html);
         $this->assertStringContainsString('第四則', $html);
         $this->assertStringNotContainsString('看全部', $html);
     }
