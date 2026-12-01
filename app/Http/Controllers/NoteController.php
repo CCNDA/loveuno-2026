@@ -91,7 +91,7 @@ class NoteController extends Controller
         $n = Note::whereIn('id', $ids)->where('sender_id', $me->id)->whereNull('sender_deleted_at')->update(['sender_deleted_at' => now()])
             + Note::whereIn('id', $ids)->where('recipient_id', $me->id)->whereNull('recipient_deleted_at')->update(['recipient_deleted_at' => now()]);
 
-        return redirect()->route('notes.index')->with('status', "刪掉了 {$n} 封信。");
+        return redirect()->route('notes.index')->with('status', "刪掉了 {$n} 張紙條。");
     }
 
     // 信件清單（情書樣式）：我看得到的每一封，新的在前；封鎖我的人寄的不列
