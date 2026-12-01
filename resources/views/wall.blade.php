@@ -79,9 +79,10 @@
     </section>
 
     <div class="home-side">
-        @include('partials.ad-slot', ['unit' => config('loveuno.gam.units.0')])
         @include('partials.occasions')
         @include('partials.welcome-new')
+        {{-- 廣告都放右欄最下面（熊叔叔 12/1「右邊都在下方好了，廣告不要干擾主要功能」） --}}
+        @include('partials.ad-slot', ['unit' => config('loveuno.gam.units.0')])
         @include('partials.ad-slot', ['unit' => config('loveuno.gam.units.1')])
     </div>
 </div>
