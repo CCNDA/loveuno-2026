@@ -118,7 +118,7 @@
             <ul>
                 <li><a href="{{ config('loveuno.links.ccnda') }}" rel="noopener">網路發展協會</a></li>
                 <li><a href="{{ config('loveuno.links.church') }}" rel="noopener">教會名錄</a></li>
-                <li><a href="{{ config('loveuno.links.oursweb') }}" rel="noopener">Oursweb</a></li>
+                <li><a href="{{ config('loveuno.links.books') }}" rel="noopener">屬靈共同書目</a></li>
                 <li><a href="{{ config('loveuno.links.taiwanbible') }}" rel="noopener">台灣聖經網</a></li>
             </ul>
         </nav>

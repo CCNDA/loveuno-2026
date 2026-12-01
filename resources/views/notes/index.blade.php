@@ -14,13 +14,13 @@
         <form method="POST" action="{{ route('notes.destroy') }}" id="letters-form">
             @csrf
             <h2 id="threads-title" class="letters-head"><img src="{{ asset('images/brand/nav-notes.svg') }}" alt="" width="28" height="28">
-                @if ($unreadTotal > 0)<span>您有 <span class="threads-count">{{ $unreadTotal }}</span> 封新情書未讀</span>@else<span>情書清單</span>@endif
+                @if ($unreadTotal > 0)<span>您有 <span class="threads-count">{{ $unreadTotal }}</span> 封新紙條未讀</span>@else<span>紙條清單</span>@endif
                 @if ($letters->isNotEmpty())
                     <button type="submit" class="letters-del" aria-label="刪除勾選的信（只刪除您這邊）"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h2v-8h-2zm4 0v8h2v-8h-2z" fill="currentColor"/></svg></button>
                 @endif
             </h2>
             @if ($letters->isEmpty())
-                <p class="hint" style="padding: 12px 14px">還沒有信。到「認識朋友」找一位，在他的檔案頁按「傳紙條」。</p>
+                <p class="hint" style="padding: 12px 14px">還沒有紙條。到「認識朋友」找一位，在他的檔案頁按「傳紙條」。</p>
             @else
                 <ul class="letter-list">
                     @foreach ($letters as $l)
@@ -29,7 +29,8 @@
                             <input type="checkbox" name="ids[]" value="{{ $n->id }}" id="del-{{ $n->id }}" aria-label="勾選：{{ $n->displayTitle() }}（{{ $l->mine ? '寄給' : '來自' }} {{ $l->other->name }}）">
                             <a href="{{ route('notes.show', $l->other) }}#note-{{ $n->id }}" class="letter-link">
                                 <span class="letter-top">
-                                    @include('partials.avatar', ['user' => $l->other, 'size' => 'sm'])
+                                    {{-- 頭像是「寫這張紙條的人」：自己寄的放自己（熊叔叔 12/1：原本都放對方，寄出去的看起來像對方寄的） --}}
+                                    @include('partials.avatar', ['user' => $l->mine ? auth()->user() : $l->other, 'size' => 'sm'])
                                     <span class="letter-who">{{ $l->mine ? '寄給 ' : '' }}{{ $l->other->name }}@if($l->blocked) <span class="tag">已封鎖</span>@endif</span>
                                     <time class="letter-date" datetime="{{ $n->created_at->toIso8601String() }}">{{ $n->created_at->shown()->format('Y/m/d') }}</time>
                                     @if ($l->unread)<span class="letter-dot" aria-hidden="true"></span><span class="visually-hidden">（未讀）</span>@endif
@@ -50,10 +51,10 @@
             <p class="hint">請在左邊選一封信。</p>
         @else
             <h2 id="thread-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的往來信件</h2>
-            <p class="notes-back"><a href="{{ route('notes.index') }}">← 回信件清單</a></p>
+            <p class="notes-back"><a href="{{ route('notes.index') }}">← 回紙條清單</a></p>
 
             @if ($notes->isEmpty())
-                <p class="hint">還沒有信，寫第一封吧。</p>
+                <p class="hint">還沒有紙條，寫第一張吧。</p>
             @else
                 <ol class="note-list">
                     @foreach ($notes as $n)
