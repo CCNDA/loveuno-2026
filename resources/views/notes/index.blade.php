@@ -92,8 +92,9 @@
                 @csrf
                 @include('partials.errors', ['title' => '紙條沒有送出'])
                 <div class="field">
-                    <label for="title">標題</label>
-                    <input id="title" name="title" type="text" maxlength="20" value="{{ old('title') }}" data-count
+                    {{-- 新紙條標題必填；回覆可以不填，不填會自動帶「Re: 上一張的標題」（熊叔叔 12/2） --}}
+                    <label for="title">標題@unless ($firstNote ?? false)<span class="hint">（回覆可以不填，會自動帶「Re: 上一張的標題」）</span>@endunless</label>
+                    <input id="title" name="title" type="text" maxlength="20" value="{{ old('title') }}" data-count @if ($firstNote ?? false) required @endif
                            aria-describedby="title-count @error('title') title-error @enderror" @error('title') aria-invalid="true" @enderror>
                     <p id="title-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('title', '')) }}</span>/20</p>
                     @error('title')<p id="title-error" class="field-error">{{ $message }}</p>@enderror

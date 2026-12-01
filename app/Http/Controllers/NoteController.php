@@ -49,7 +49,8 @@ class NoteController extends Controller
 
         $needGifts = ! $readOnly && ! self::canSendNote($me, $user);
 
-        return view('notes.index', ['letters' => $this->letters($me), 'other' => $user, 'notes' => $notes, 'readOnly' => $readOnly, 'needGifts' => $needGifts]);
+        return view('notes.index', ['letters' => $this->letters($me), 'other' => $user, 'notes' => $notes, 'readOnly' => $readOnly, 'needGifts' => $needGifts,
+            'firstNote' => self::isFirstNote($me, $user)]);
     }
 
     public function store(Request $request, User $user): RedirectResponse
@@ -60,13 +61,20 @@ class NoteController extends Controller
             return redirect()->route('notes.show', $user)->with('status', '要先互送禮物成為「普通好友」，才能傳紙條。');
         }
 
+        // 新紙條（兩人之間還沒有任何紙條）標題必填；回覆可以不填，不填就帶「Re: 上一張的標題」
+        // （熊叔叔 2026-12-01「紙條回覆就不一定要打標題，新紙條才要」，12/2 按鈕定案）
+        $isFirst = self::isFirstNote($me, $user);
         $data = $request->validate(
-            ['title' => ['nullable', 'string', 'max:20'], 'body' => ['required', 'string', 'max:1000']],
-            ['body.max' => '內文長度不可超過 1000 個字。', 'body.required' => '請輸入內容。', 'title.max' => '標題最多 20 個字。'],
+            ['title' => [$isFirst ? 'required' : 'nullable', 'string', 'max:20'], 'body' => ['required', 'string', 'max:1000']],
+            ['body.max' => '內文長度不可超過 1000 個字。', 'body.required' => '請輸入內容。', 'title.max' => '標題最多 20 個字。',
+                'title.required' => '第一張紙條請寫個標題。'],
             ['body' => '內容', 'title' => '標題'],
         );
 
         $title = trim((string) ($data['title'] ?? ''));
+        if ($title === '' && ! $isFirst) {
+            $title = self::replyTitle($me, $user);
+        }
         $note = new Note(['body' => trim($data['body']), 'title' => $title !== '' ? $title : null]);
         $note->sender_id = $me->id;
         $note->recipient_id = $user->id;
@@ -78,6 +86,21 @@ class NoteController extends Controller
         }
 
         return redirect()->route('notes.show', $user)->with('status', '紙條送出了。');
+    }
+
+    // 兩人之間還沒有任何紙條（不管誰寄的、也不管有沒有被其中一邊刪掉）＝這一張是新紙條
+    public static function isFirstNote(User $me, User $other): bool
+    {
+        return ! Note::query()->between($me, $other)->exists();
+    }
+
+    // 回覆沒填標題：帶「Re: 上一張的標題」。上一張本來就是 Re: 開頭的不重複加；標題欄最多 20 字
+    private static function replyTitle(User $me, User $other): string
+    {
+        $prev = Note::query()->between($me, $other)->latest('id')->first();
+        $base = trim((string) preg_replace('/^(?:\s*Re[:：]\s*)+/iu', '', $prev ? $prev->displayTitle() : ''));
+
+        return $base === '' ? '' : mb_substr('Re: ' . $base, 0, 20);
     }
 
     // 勾選刪除（熊叔叔 11/6 照設計）：只把「我這邊」標成刪掉，對方那邊還在；只能刪自己寄的或寄給自己的

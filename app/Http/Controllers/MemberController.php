@@ -103,6 +103,7 @@ class MemberController extends Controller
             'level' => $me->friendLevelWith($user),
             'sentToday' => Gift::where('sender_id', $me->id)->where('recipient_id', $user->id)->whereDate('sent_on', now()->toDateString())->exists(),
             'canNote' => NoteController::canSendNote($me, $user),
+            'firstNote' => NoteController::isFirstNote($me, $user), // 新紙條標題必填、回覆可不填（12/2）
         ];
     }
 
