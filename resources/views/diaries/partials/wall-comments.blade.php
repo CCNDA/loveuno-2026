@@ -20,11 +20,11 @@
     <p class="hint">成為 {{ $d->user->name }} 的朋友以後才能留言。</p>
     @endif
 
-    {{-- 留言預設收起來，點「看 N 則留言」展開、同一個地方再點一次「收起留言」（熊叔叔 2026-12-02；原本 11/6 是先露出最新 2 則＋「更多」）。
-         用原生 <details>：不用 JS、鍵盤和螢幕閱讀器都會報展開／收合狀態。剛留言被擋（有錯誤）時保持展開。 --}}
+    {{-- 留言預設收起來；卡片上那顆「留言 N」就是開關：按一下展開、再按一下收起（熊叔叔 2026-12-02「留言本身就是一個按鈕才對」）。
+         開關在 diaries/partials/interact（data-comments-toggle），動作在 public/js/wall-expand.js。
+         沒有 JS 時那顆是連到單篇日記頁的連結，照樣看得到留言。剛留言被擋（有錯誤）時保持展開。 --}}
     @if ($d->comments->isNotEmpty())
-        <details class="comment-more" @if ($bag->has('body')) open @endif>
-            <summary><span class="when-closed">看 {{ $d->comments->count() }} 則留言</span><span class="when-open">收起留言</span><span class="visually-hidden">（〈{{ $d->title }}〉）</span></summary>
+        <div id="wall-comments-list-{{ $d->id }}" class="comment-all" @unless ($bag->has('body')) hidden @endunless>
             <ol class="comment-list">
                 @foreach ($d->comments as $c)
                     <li class="comment-item">
@@ -39,6 +39,6 @@
                     </li>
                 @endforeach
             </ol>
-        </details>
+        </div>
     @endif
 </div>

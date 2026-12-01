@@ -14,7 +14,11 @@
             <span class="action-count">{{ $d->prayers_count }}<span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}</span></span>
         </button>
     </form>
-    <a class="action-button" href="{{ route('diaries.show', $d) }}#comments-title">
+    {{-- 日記牆上有留言時，這顆是開關（展開／收起卡片上的留言）；沒有 JS 或不在日記牆時，是連到單篇日記頁的連結 --}}
+    @php($toggle = $from === 'wall' && $d->relationLoaded('comments') && $d->comments->isNotEmpty())
+    @php($opened = $toggle && $errors->getBag('comment' . $d->id)->has('body'))
+    <a class="action-button{{ $opened ? ' is-on' : '' }}" href="{{ route('diaries.show', $d) }}#comments-title"
+       @if ($toggle) role="button" data-comments-toggle aria-controls="wall-comments-list-{{ $d->id }}" aria-expanded="{{ $opened ? 'true' : 'false' }}" @endif>
         <img src="{{ asset('images/brand/comment.svg') }}" alt="" width="24" height="24">
         <span>留言</span>
         <span class="action-count">{{ $d->comments_count }}<span class="visually-hidden"> 則</span></span>

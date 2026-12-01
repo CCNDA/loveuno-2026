@@ -266,16 +266,17 @@ class WallTest extends TestCase
             $c->forceFill(['diary_id' => $d->id, 'user_id' => $me->id, 'body' => $body, 'created_at' => now()->subMinutes(10 - $i)])->save();
         }
         $html = $this->actingAs($me)->get('/')->assertOk()->getContent();
-        $this->assertStringContainsString('看 4 則留言', $html);
-        $this->assertStringContainsString('收起留言', $html);
         $this->assertStringNotContainsString('更多 2 則留言', $html);
-        $this->assertStringContainsString('<details class="comment-more" >', $html, '預設不帶 open（收起來）');
-        $i = strpos($html, 'class="comment-more"');
-        $more = substr($html, $i, strpos($html, '</details>', $i) - $i);
+        $this->assertStringNotContainsString('看 4 則留言', $html, '不要另外多一行，開關就是「留言 N」那顆');
+        // 「留言 4」那顆本身是開關：指到這張卡片的留言區塊，一開始是收起的
+        $this->assertMatchesRegularExpression('/<a class="action-button"[^>]*role="button" data-comments-toggle aria-controls="wall-comments-list-' . $d->id . '" aria-expanded="false"/', $html);
+        $this->assertMatchesRegularExpression('/<div id="wall-comments-list-' . $d->id . '" class="comment-all"\s+hidden\s*>/', $html, '預設 hidden（收起來）');
+        $i = strpos($html, 'id="wall-comments-list-' . $d->id . '"');
+        $more = substr($html, $i, strpos($html, '</ol>', $i) - $i);
         foreach (['第一則', '第二則', '第三則', '第四則'] as $c) {
             $this->assertStringContainsString($c, $more, '全部留言都收在同一個可以開關的區塊裡');
         }
         // 區塊外面沒有露出任何留言
-        $this->assertStringNotContainsString('第四則', substr($html, 0, $i) . substr($html, strpos($html, '</details>', $i)));
+        $this->assertStringNotContainsString('第四則', substr($html, 0, $i) . substr($html, strpos($html, '</ol>', $i)));
     }
 }

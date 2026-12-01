@@ -21,6 +21,25 @@
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
         btn.firstChild.nodeValue = open ? '收起' : '展開全文';
     });
+    // 「留言 N」那顆當開關：展開／收起這張卡片的留言（熊叔叔 2026-12-02）。空白鍵也要能按（它是連結扮成按鈕）
+    function toggleComments(btn, e) {
+        var box = document.getElementById(btn.getAttribute('aria-controls'));
+        if (!box) { return; } // 找不到就照連結原本的行為去單篇頁
+        e.preventDefault();
+        var open = box.hidden;
+        box.hidden = !open;
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        btn.classList.toggle('is-on', open);
+    }
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('[data-comments-toggle]') : null;
+        if (btn) { toggleComments(btn, e); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== ' ' && e.key !== 'Spacebar') { return; }
+        var btn = e.target.closest ? e.target.closest('[data-comments-toggle]') : null;
+        if (btn) { toggleComments(btn, e); }
+    });
     function start() {
         measure(document);
         var list = document.querySelector('.home-wall .wall-list');
