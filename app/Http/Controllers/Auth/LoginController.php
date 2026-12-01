@@ -52,8 +52,9 @@ class LoginController extends Controller
         // 停權的帳號不能登入：舊站搬來的停權會員（feat/migrate）和後台停權（D-02，熊叔叔 11/2 TG「只做停權」）都是 suspended_at。
         // 只在密碼對的時候才說，不會被拿來試帳號；訊息跟中途被停權登出（LogoutSuspended）同一句
         if ($request->user()->suspended_at !== null) {
+            $suspendedMessage = LogoutSuspended::messageFor($request->user()); // 停用／停權兩種文字
             Auth::logout();
-            throw ValidationException::withMessages(['email' => LogoutSuspended::MESSAGE]);
+            throw ValidationException::withMessages(['email' => $suspendedMessage]);
         }
 
         // 公測邀請制：名單外的帳號密碼對也不能登入（只在密碼對時才說，不會被拿來試帳號；訊息跟中途登出同一句）

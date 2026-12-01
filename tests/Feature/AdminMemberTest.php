@@ -319,6 +319,7 @@ class AdminMemberTest extends TestCase
         $html = $this->actingAs($admin)->get("/admin/members/{$m->id}")->assertOk()->getContent();
         // confirm() 裡只有固定文字
         $this->assertSame(0, preg_match('/confirm\([^)]*alert/', $html));
-        $this->assertStringContainsString("confirm('確定要停權這位會員嗎？')", $html);
+        // 2026-12-01 停用／停權擇一之後，確認文字改成依選的種類組出來，仍然只有固定文字、沒有暱稱
+        $this->assertStringContainsString("return confirm('確定要' + (k.value === 'hold' ? '停用' : '停權') + '這位會員嗎？')", $html);
     }
 }

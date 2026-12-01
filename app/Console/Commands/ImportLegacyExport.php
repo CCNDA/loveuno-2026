@@ -137,7 +137,10 @@ class ImportLegacyExport extends Command
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
                 if ($kind === 'suspended') {
-                    DB::table('users')->where('id', $user->id)->whereNull('suspended_at')->update(['suspended_at' => now(), 'is_active' => false]);
+                    DB::table('users')->where('id', $user->id)->whereNull('suspended_at')->update([
+                        'suspended_at' => now(), 'is_active' => false,
+                        'suspend_kind' => self::suspendKind($status), 'suspended_reason' => self::legacyReason($m),
+                    ]);
                 }
                 if (! array_key_exists('phone', $m)) {
                     DB::table('users')->where('id', $user->id)->whereNull('phone_verified_at')->update(['phone_verified_at' => now()]);
@@ -230,8 +233,32 @@ class ImportLegacyExport extends Command
             $changed = true;
         }
         $status = (int) ($m['status'] ?? 2);
+        $wasLegacySuspended = (int) $user->legacy_status < 0; // 上次同步時舊站是不是停著
         if (self::statusKind($status) === 'suspended' && $user->suspended_at === null) {
-            DB::table('users')->where('id', $user->id)->update(['suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status]);
+            DB::table('users')->where('id', $user->id)->update([
+                'suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status,
+                'suspend_prev_active' => (bool) $user->is_active,
+                'suspend_kind' => self::suspendKind($status), 'suspended_reason' => self::legacyReason($m),
+            ]);
+            $changed = true;
+        } elseif (self::statusKind($status) === 'suspended' && $wasLegacySuspended
+            && ($user->suspend_kind !== self::suspendKind($status) || (string) $user->suspended_reason !== self::legacyReason($m) || (int) $user->legacy_status !== $status)) {
+            // 舊站那邊換了種類或原因（例如封鎖 → 恢復 → 停用，或補寫原因）：跟著改。只動「上次就是舊站停的」那種
+            DB::table('users')->where('id', $user->id)->update([
+                'legacy_status' => $status, 'suspend_kind' => self::suspendKind($status), 'suspended_reason' => self::legacyReason($m),
+            ]);
+            $changed = true;
+        } elseif (self::statusKind($status) !== 'suspended' && $wasLegacySuspended) {
+            // 舊站解除了（熊叔叔 12/1：新舊站都要一樣）。只在「上次同步時舊站是停著的」才解除：
+            // 新版後台自己停的（舊站狀態一直是正的）不會走到這裡，不會被同步解掉
+            if ($user->suspended_at !== null) {
+                DB::table('users')->where('id', $user->id)->update([
+                    'suspended_at' => null, 'suspended_reason' => '', 'suspend_kind' => null,
+                    'is_active' => $user->suspend_prev_active ?? true, 'suspend_prev_active' => null, 'legacy_status' => $status,
+                ]);
+            } else {
+                DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status]);
+            }
             $changed = true;
         }
 
@@ -380,6 +407,18 @@ class ImportLegacyExport extends Command
     }
 
     // 舊站 basic.status → active（一般會員）／unverified（還沒啟用）／suspended（停權，或不明的值）
+    // 舊站停著的是哪一種：-11～-16＝停用（帳號有問題，2026-12-01 舊站 v1.3.11 加的）→ hold；其他負數（封鎖、兩年沒登入關閉…）→ ban
+    public static function suspendKind(int $status): string
+    {
+        return $status <= -11 && $status >= -16 ? 'hold' : 'ban';
+    }
+
+    // 舊站的停用原因（匯出檔有帶才有；只有停用那種才有原因）
+    private static function legacyReason(array $m): string
+    {
+        return mb_substr(trim((string) ($m['suspend_reason'] ?? '')), 0, 200);
+    }
+
     public static function statusKind(int $status): string
     {
         return match (true) {

@@ -54,6 +54,12 @@ class User extends Authenticatable implements MustVerifyEmail
         ];
     }
 
+    // 停用（帳號有問題）中：熊叔叔 12/1。停權（suspended_at）分 hold／ban 兩種，欄位是 null 的舊資料當 ban
+    public function isOnHold(): bool
+    {
+        return $this->suspended_at !== null && $this->suspend_kind === 'hold';
+    }
+
     // 別人看得到的會員：沒暫停、沒註銷（註銷的 is_active 也是 false）。暫停／註銷要擋的地方都用這個，免得漏掉
     // 管理員權限的說法（後台列表、會員頁、user:admin 指令共用）
     public function roleLabel(): string
