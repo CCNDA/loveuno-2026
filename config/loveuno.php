@@ -75,4 +75,13 @@ return [
     // 收不到手機認證碼的人，把會員編號傳簡訊到這支協會手機，由同工人工驗證（熊叔叔 2026-12-01）。
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
     'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),
+
+    // 廣告位（partials/ad-slot，300x250）接 Google Ad Manager（熊叔叔 2026-12-01；版位語法小秘 12/1 從 Ad Manager 回讀）。
+    // enabled 沒開：第一個版位放協會的奉獻支持、其他不顯示，也不會載入 Google 的 script。
+    // units 的順序＝頁面上由上到下；同一個版位同一頁只能放一次。改這裡之後公測站要跑 config:cache。
+    'gam' => [
+        'enabled' => (bool) env('LOVEUNO_GAM_ENABLED', false),
+        'network' => env('LOVEUNO_GAM_NETWORK', '1002710'),
+        'units' => ['LoveunoA', 'LoveunoB'],
+    ],
 ];

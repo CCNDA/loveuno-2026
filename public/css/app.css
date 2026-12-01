@@ -497,7 +497,7 @@ html.fs-large { font-size: 118.75%; }
 .header-badge { position: absolute; top: 2px; right: 0; }
 .home-grid { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .home-side { display: contents; }
-.home-suggest { order: 1; } .home-side .occasions { order: 2; } .home-wall { order: 3; } .ad-slot { order: 4; } .home-side .welcome-new { order: 5; }
+.home-suggest { order: 1; } .home-side .occasions { order: 2; } .home-wall { order: 3; } .ad-slot { order: 4; } .home-side .welcome-new { order: 5; } .home-side .ad-slot-b { order: 6; }
 .home-grid .card h2 { margin-top: 0; }
 .home-grid .occasions, .home-grid .welcome-new { margin-top: 0; }
 .home-suggest .suggest-row { padding-bottom: 0; }
@@ -536,6 +536,7 @@ html.fs-large { font-size: 118.75%; }
 .wall-expand-btn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ad-slot { width: 300px; max-width: 100%; margin: 0 auto; }
 .ad-label { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
+.ad-gpt { width: 300px; max-width: 100%; min-height: 250px; margin: 0 auto; background: #f3efe9; border-radius: 8px; overflow: hidden; }
 .ad-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 300px; max-width: 100%; height: 250px; box-sizing: border-box; padding: 16px;
     border-radius: var(--radius); background: var(--header); color: var(--header-text); text-align: center; text-decoration: none; }
 .ad-box strong { font-size: 1.3rem; }
@@ -547,7 +548,7 @@ html.fs-large { font-size: 118.75%; }
     .home-suggest { grid-column: 1; grid-row: 1; }
     .home-wall { grid-column: 1; grid-row: 2; }
     .home-side { display: flex; flex-direction: column; gap: 16px; grid-column: 2; grid-row: 1 / span 2; }
-    .home-grid .home-side > * { order: 0; } /* 右欄照設計稿順序：特殊節日、歡迎新朋友、廣告（要蓋過手機版的 order） */
+    .home-grid .home-side > * { order: 0; } /* 右欄照畫面順序：廣告 A、特殊節日、歡迎新朋友、廣告 B（熊叔叔 12/1「一上一下」；要蓋過手機版的 order） */
     .home-side .welcome-new { font-size: .92rem; }
     .home-side .welcome-item { flex-wrap: wrap; }
 }
