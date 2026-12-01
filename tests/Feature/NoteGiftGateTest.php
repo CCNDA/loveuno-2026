@@ -28,7 +28,7 @@ class NoteGiftGateTest extends TestCase
         // 還不是普通好友：頁面說明要先互送禮物、沒有寄紙條的表單；直接送也不會寄出
         $this->actingAs($a)->get("/notes/{$b->id}")->assertOk()->assertSee('要先互送禮物成為「普通好友」')
             ->assertSee(route('gifts.create', $b), false)->assertDontSee('name="body"', false);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '還不是好友'])->assertRedirect("/notes/{$b->id}")
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '還不是好友'])->assertRedirect("/notes/{$b->id}")
             ->assertSessionHas('status', '要先互送禮物成為「普通好友」，才能傳紙條。');
         $this->assertSame(0, Note::count());
 
@@ -42,7 +42,7 @@ class NoteGiftGateTest extends TestCase
         // 互送禮物以後（普通好友）就可以寄
         $this->befriend($a, $b);
         $this->actingAs($a)->get("/notes/{$b->id}")->assertSee('name="body"', false)->assertDontSee('要先互送禮物成為「普通好友」');
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '現在可以了'])->assertSessionHas('status', '紙條送出了。');
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '現在可以了'])->assertSessionHas('status', '紙條送出了。');
         $this->assertSame(2, Note::count());
     }
 }

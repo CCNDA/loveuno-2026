@@ -27,14 +27,14 @@ class BlockTest extends TestCase
         $b = $this->member('乙');
         $d = $b->diaries()->create(['title' => '乙的日記', 'body' => 'x', 'visibility' => 'public', 'published_on' => now()->toDateString()]);
         $this->befriend($b, $a);
-        $this->actingAs($b)->post("/notes/{$a->id}", ['body' => '乙給甲的紙條']);
+        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '乙給甲的紙條']);
 
         $this->actingAs($a)->get("/members/{$b->id}/block")->assertOk()->assertSee('確定要封鎖 乙 嗎');
         $this->actingAs($a)->post("/members/{$b->id}/block")->assertRedirect('/center/account');
 
         // 乙那邊：看不到甲、傳不了紙條
         $this->actingAs($b)->get("/members/{$a->id}")->assertNotFound();
-        $this->actingAs($b)->post("/notes/{$a->id}", ['body' => '還想寄'])->assertNotFound();
+        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '還想寄'])->assertNotFound();
         $this->actingAs($b)->get('/members')->assertDontSee('甲');
         $this->assertSame(1, Note::count());
 
@@ -45,7 +45,7 @@ class BlockTest extends TestCase
         // 封鎖的人還看得到以前的紙條（留證據），但不能再寄
         $this->actingAs($a)->get('/notes')->assertSee('乙給甲的紙條')->assertSee('已封鎖');
         $this->actingAs($a)->get("/notes/{$b->id}")->assertOk()->assertSee('乙給甲的紙條')->assertSee('只能看以前的紙條')->assertDontSee('寫給 乙');
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '甲還想回'])->assertNotFound();
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '甲還想回'])->assertNotFound();
         // 被封鎖的乙：紙條清單看不到甲、打不開
         $this->actingAs($b)->get('/notes')->assertDontSee('甲</span>', false);
         $this->actingAs($b)->get("/notes/{$a->id}")->assertNotFound();
@@ -86,8 +86,8 @@ class BlockTest extends TestCase
         $a = $this->member('甲');
         $b = $this->member('乙');
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '甲先寄給乙']);
-        $this->actingAs($b)->post("/notes/{$a->id}", ['body' => '乙寄給甲']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '甲先寄給乙']);
+        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '乙寄給甲']);
         // 甲封鎖乙：乙打不開甲的對話，所以甲寄的那張不再算乙的未讀
         $this->actingAs($a)->post("/members/{$b->id}/block");
         $this->assertSame(0, \App\Models\Note::unreadCountFor($b->fresh()));
@@ -105,7 +105,7 @@ class BlockTest extends TestCase
         $this->actingAs($a)->delete("/members/{$b->id}/block")->assertRedirect();
         $this->actingAs($b)->get("/members/{$a->id}")->assertOk();
         $this->befriend($b, $a);
-        $this->actingAs($b)->post("/notes/{$a->id}", ['body' => '和好'])->assertRedirect("/notes/{$a->id}");
+        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '和好'])->assertRedirect("/notes/{$a->id}");
     }
 
     public function test_cannot_block_self_and_double_block_is_harmless(): void

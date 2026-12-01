@@ -62,7 +62,7 @@ class EmailChangeTimezoneTest extends TestCase
         $b = $this->member();
         \Illuminate\Support\Carbon::setTestNow('2026-10-29 21:30:00'); // 台北
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '你好']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '你好']);
 
         $this->actingAs($b)->withUnencryptedCookie('tz', 'Asia/Tokyo')->get("/notes/{$a->id}")->assertSee('22:30');
         $this->actingAs($b)->withUnencryptedCookie('tz', 'Not/AZone')->get("/notes/{$a->id}")->assertSee('21:30'); // 不認得的時區：台北
