@@ -26,7 +26,7 @@ class NoteTest extends TestCase
         $b = $this->member('乙');
 
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => "你好\n第二行"])->assertRedirect("/notes/{$b->id}");
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "你好\n第二行"])->assertRedirect("/notes/{$b->id}");
         $n = Note::firstOrFail();
         $this->assertSame([$a->id, $b->id, null], [$n->sender_id, $n->recipient_id, $n->read_at]);
 
@@ -45,7 +45,7 @@ class NoteTest extends TestCase
         $b = $this->member('乙');
         $c = $this->member('丙');
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '甲給乙的祕密']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '甲給乙的祕密']);
 
         // 丙看自己跟甲的對話，看不到甲給乙的
         $this->actingAs($c)->get("/notes/{$a->id}")->assertOk()->assertDontSee('甲給乙的祕密');
@@ -59,15 +59,15 @@ class NoteTest extends TestCase
         $a = $this->member('甲');
         $pending = User::factory()->unverified()->create();
         $this->actingAs($a)->get("/notes/{$a->id}")->assertNotFound();
-        $this->actingAs($a)->post("/notes/{$a->id}", ['body' => 'x'])->assertNotFound();
-        $this->actingAs($a)->post("/notes/{$pending->id}", ['body' => 'x'])->assertNotFound();
+        $this->actingAs($a)->post("/notes/{$a->id}", ['title' => '標題', 'body' => 'x'])->assertNotFound();
+        $this->actingAs($a)->post("/notes/{$pending->id}", ['title' => '標題', 'body' => 'x'])->assertNotFound();
 
         $b = $this->member('乙');
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => ''])->assertSessionHasErrors('body');
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => str_repeat('字', 1001)])->assertSessionHasErrors('body');
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => ''])->assertSessionHasErrors('body');
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => str_repeat('字', 1001)])->assertSessionHasErrors('body');
         // sender／recipient 不能從表單偽造
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => 'ok', 'sender_id' => $b->id, 'recipient_id' => $a->id]);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => 'ok', 'sender_id' => $b->id, 'recipient_id' => $a->id]);
         $this->assertSame([$a->id, $b->id], [Note::first()->sender_id, Note::first()->recipient_id]);
         $this->assertSame(1, Note::count());
     }
@@ -77,12 +77,12 @@ class NoteTest extends TestCase
         $a = $this->member('甲');
         $b = $this->member('乙');
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '<script>alert(1)</script>']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '<script>alert(1)</script>']);
         $this->actingAs($b)->get("/notes/{$a->id}")->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
 
         auth()->logout();
         $this->get('/notes')->assertRedirect('/login');
-        $this->post("/notes/{$b->id}", ['body' => 'x'])->assertRedirect('/login');
+        $this->post("/notes/{$b->id}", ['title' => '標題', 'body' => 'x'])->assertRedirect('/login');
     }
 
     public function test_cannot_open_or_send_to_missing_unverified_or_profileless(): void
@@ -93,7 +93,7 @@ class NoteTest extends TestCase
         $this->actingAs($a)->get('/notes/999999')->assertNotFound();
         $this->actingAs($a)->get("/notes/{$pending->id}")->assertNotFound();
         $this->actingAs($a)->get("/notes/{$noProfile->id}")->assertNotFound();
-        $this->actingAs($a)->post("/notes/{$noProfile->id}", ['body' => 'x'])->assertNotFound();
+        $this->actingAs($a)->post("/notes/{$noProfile->id}", ['title' => '標題', 'body' => 'x'])->assertNotFound();
         // 檔案頁不出現按鈕
         $this->actingAs($a)->get("/members/{$noProfile->id}")->assertDontSee('pill-note', false);
         $b = $this->member('乙');
@@ -110,13 +110,13 @@ class NoteTest extends TestCase
         $c = $this->member('丙');
         $this->befriend($a, $b);
         $this->befriend($c, $a);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '給乙']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '給乙']);
         $this->actingAs($a)->get("/notes/{$b->id}");
         $this->assertNull(\App\Models\Note::first()->read_at); // 自己打開自己寄的，不算對方讀過
 
-        $this->actingAs($b)->post("/notes/{$a->id}", ['body' => '乙回甲']);
-        $this->actingAs($c)->post("/notes/{$a->id}", ['body' => '丙給甲1']);
-        $this->actingAs($c)->post("/notes/{$a->id}", ['body' => '丙給甲2']);
+        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '乙回甲']);
+        $this->actingAs($c)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '丙給甲1']);
+        $this->actingAs($c)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '丙給甲2']);
         $html = $this->actingAs($a)->get('/notes')->getContent();
         // 丙最新、排第一；丙 2 則未讀、乙 1 則
         $this->assertLessThan(strpos($html, '乙回甲'), strpos($html, '丙給甲2'));
@@ -130,7 +130,7 @@ class NoteTest extends TestCase
         // 寄 30 張紙條（用完傳紙條的額度）之後，換密碼、存檔還是可以
         $this->befriend($a, $b);
         for ($i = 0; $i < 30; $i++) {
-            $this->actingAs($a)->post("/notes/{$b->id}", ['body' => "第{$i}張"]);
+            $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "第{$i}張"]);
         }
         $this->actingAs($a)->put('/me', $this->profileForm(['name' => '甲']))->assertRedirect("/members/{$a->id}");
         $this->actingAs($a)->put('/center/preferences', [])->assertRedirect('/center/preferences');
@@ -142,9 +142,9 @@ class NoteTest extends TestCase
         $b = $this->member('乙');
         $this->befriend($a, $b);
         for ($i = 0; $i < 30; $i++) {
-            $this->actingAs($a)->post("/notes/{$b->id}", ['body' => "第{$i}張"]);
+            $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "第{$i}張"]);
         }
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '第31張'])->assertStatus(429);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '第31張'])->assertStatus(429);
         $this->assertSame(30, Note::count());
     }
 
@@ -153,7 +153,7 @@ class NoteTest extends TestCase
         $a = $this->member('甲');
         $b = $this->member('乙');
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => 'hi']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => 'hi']);
         $html = $this->actingAs($b)->get('/')->assertSee('傳紙條')->getContent();
         // 底部選單、側邊選單各一次；頁首鈴 11/5 起是「通知」總數（念「有 1 則新通知」）。數字本身 aria-hidden
         $this->assertSame(2, substr_count($html, '，有 1 則未讀'));

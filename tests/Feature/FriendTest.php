@@ -51,11 +51,11 @@ class FriendTest extends TestCase
         $b = $this->member('乙');
         Friendship::raise($a, $b, 1);
         for ($i = 0; $i < Friendship::CHAT_NOTES; $i++) {
-            $this->actingAs($a)->post("/notes/{$b->id}", ['body' => "甲的第{$i}則"]);
+            $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "甲的第{$i}則"]);
         }
         $this->assertSame(1, Friendship::between($a, $b)->level); // 只有一邊傳：不升
         for ($i = 0; $i < Friendship::CHAT_NOTES; $i++) {
-            $this->actingAs($b)->post("/notes/{$a->id}", ['body' => "乙的第{$i}則"]);
+            $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => "乙的第{$i}則"]);
         }
         $this->assertSame(2, Friendship::between($a, $b)->level);
     }
@@ -65,8 +65,8 @@ class FriendTest extends TestCase
         $a = $this->member('甲');
         $b = $this->member('乙');
         for ($i = 0; $i < Friendship::CHAT_NOTES; $i++) {
-            $this->actingAs($a)->post("/notes/{$b->id}", ['body' => "a{$i}"]);
-            $this->actingAs($b)->post("/notes/{$a->id}", ['body' => "b{$i}"]);
+            $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "a{$i}"]);
+            $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => "b{$i}"]);
         }
         $this->assertNull(Friendship::between($a, $b));
     }
