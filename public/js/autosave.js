@@ -9,13 +9,33 @@
     var stored = null;
     try { stored = sessionStorage.getItem('lu-toast'); sessionStorage.removeItem('lu-toast'); } catch (e) { /* 私密視窗 */ }
 
+    // 右下角的卡片（熊叔叔 2026-12-01：顯示大一點、像 Meta 那樣）：圓形圖示＋標題＋說明＋關閉鈕。
+    // text 用「：」分成標題和說明（「已儲存：身高」→ 標題「已儲存」、說明「身高」）；字都用 textContent 放，不當 HTML。
     function showToast(text, isError, long) {
         if (!toast) { return; }
-        toast.textContent = text;
+        var clean = String(text).replace(/^✓\s*/, '');
+        var cut = clean.indexOf('：');
+        var title = cut > 0 ? clean.slice(0, cut) : clean;
+        var detail = cut > 0 ? clean.slice(cut + 1) : '';
+        var icon = document.createElement('span'); icon.className = 'toast-icon'; icon.setAttribute('aria-hidden', 'true'); icon.textContent = isError ? '!' : '✓';
+        var body = document.createElement('span'); body.className = 'toast-body';
+        var t = document.createElement('strong'); t.className = 'toast-title'; t.textContent = title;
+        var d = document.createElement('span'); d.className = 'toast-detail'; d.textContent = detail;
+        body.appendChild(t); body.appendChild(d);
+        var x = document.createElement('button'); x.type = 'button'; x.className = 'toast-close'; x.setAttribute('aria-label', '關閉訊息'); x.textContent = '×';
+        x.addEventListener('click', function () { clearTimeout(toastTimer); toast.hidden = true; });
+        toast.textContent = '';
+        toast.appendChild(icon); toast.appendChild(body); toast.appendChild(x);
         toast.classList.toggle('toast-error', !!isError);
         toast.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { toast.hidden = true; }, (isError || long) ? 6000 : 2500);
+        toastTimer = setTimeout(function () { toast.hidden = true; }, (isError || long) ? 8000 : 4000);
+    }
+    // 滑鼠停在卡片上、或焦點在關閉鈕上時不要自己消失
+    if (toast) {
+        toast.addEventListener('mouseenter', function () { clearTimeout(toastTimer); });
+        toast.addEventListener('focusin', function () { clearTimeout(toastTimer); });
+        toast.addEventListener('mouseleave', function () { clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, 2500); });
     }
 
     if (stored) { setTimeout(function () { showToast(stored); }, 50); } // 換字體、語言後重新整理，訊息接著跳
