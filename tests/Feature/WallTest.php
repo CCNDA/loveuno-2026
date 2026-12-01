@@ -254,8 +254,8 @@ class WallTest extends TestCase
         $this->assertFalse((bool) $me->diaries()->where('title', '下拉選心情')->value('is_prayer'));
     }
 
-    // 熊叔叔 11/6：日記牆每篇先顯示最新 2 則留言，其餘收在「更多」裡
-    public function test_wall_shows_two_comments_and_more(): void
+    // 熊叔叔 12/2：日記牆卡片的留言預設全部收起來，點「看 N 則留言」才展開、再點「收起留言」（11/6 原本是先露最新 2 則）
+    public function test_wall_comments_are_collapsed_by_default_and_can_close_again(): void
     {
         $me = \App\Models\User::factory()->create();
         \App\Models\Profile::create(['user_id' => $me->id, 'gender' => '女', 'birth_year' => 1990]);
@@ -266,11 +266,16 @@ class WallTest extends TestCase
             $c->forceFill(['diary_id' => $d->id, 'user_id' => $me->id, 'body' => $body, 'created_at' => now()->subMinutes(10 - $i)])->save();
         }
         $html = $this->actingAs($me)->get('/')->assertOk()->getContent();
-        $this->assertStringContainsString('更多 2 則留言', $html);
-        $more = substr($html, strpos($html, 'class="comment-more"'), strpos($html, '</details>', strpos($html, 'class="comment-more"')) - strpos($html, 'class="comment-more"'));
-        $this->assertStringContainsString('第一則', $more);
-        $this->assertStringContainsString('第二則', $more);
-        $this->assertStringNotContainsString('第四則', $more); // 最新 2 則在外面
-        $this->assertStringContainsString('第四則', $html);
+        $this->assertStringContainsString('看 4 則留言', $html);
+        $this->assertStringContainsString('收起留言', $html);
+        $this->assertStringNotContainsString('更多 2 則留言', $html);
+        $this->assertStringContainsString('<details class="comment-more" >', $html, '預設不帶 open（收起來）');
+        $i = strpos($html, 'class="comment-more"');
+        $more = substr($html, $i, strpos($html, '</details>', $i) - $i);
+        foreach (['第一則', '第二則', '第三則', '第四則'] as $c) {
+            $this->assertStringContainsString($c, $more, '全部留言都收在同一個可以開關的區塊裡');
+        }
+        // 區塊外面沒有露出任何留言
+        $this->assertStringNotContainsString('第四則', substr($html, 0, $i) . substr($html, strpos($html, '</details>', $i)));
     }
 }

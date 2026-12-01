@@ -1385,6 +1385,9 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .comment-more > summary::-webkit-details-marker { display: none; }
 .comment-more > summary::before { content: "▸ "; white-space: pre; }
 .comment-more[open] > summary::before { content: "▾ "; }
+/* 同一個 summary 兩種字：收著時「看 N 則留言」、開著時「收起留言」 */
+.comment-more > summary .when-open, .comment-more[open] > summary .when-closed { display: none; }
+.comment-more[open] > summary .when-open { display: inline; }
 
 /* 聯絡我們：預覽＋送出兩顆、預覽對話框、機器人驗證（設計稿 785:10490） */
 .contact-buttons { display: flex; justify-content: center; gap: 16px; grid-column: 1 / -1; margin: 8px 0 0; }

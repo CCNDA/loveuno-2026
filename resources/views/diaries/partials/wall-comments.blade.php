@@ -2,8 +2,6 @@
      $d->comments 由 HomeController 載入（已排除封鎖對象，舊的在前）。熊叔叔 11/6：先顯示最新 2 則，其餘按「更多」在原地展開 --}}
 @php
     $bag = $errors->getBag('comment' . $d->id);
-    $recent = $d->comments->slice(-2);
-    $older = $d->comments->slice(0, max(0, $d->comments->count() - 2));
 @endphp
 <div class="wall-comments">
     @if ($d->commentableBy(auth()->user()))
@@ -22,11 +20,13 @@
     <p class="hint">成為 {{ $d->user->name }} 的朋友以後才能留言。</p>
     @endif
 
-    @if ($older->isNotEmpty())
-        <details class="comment-more">
-            <summary>更多 {{ $older->count() }} 則留言<span class="visually-hidden">（〈{{ $d->title }}〉）</span></summary>
+    {{-- 留言預設收起來，點「看 N 則留言」展開、同一個地方再點一次「收起留言」（熊叔叔 2026-12-02；原本 11/6 是先露出最新 2 則＋「更多」）。
+         用原生 <details>：不用 JS、鍵盤和螢幕閱讀器都會報展開／收合狀態。剛留言被擋（有錯誤）時保持展開。 --}}
+    @if ($d->comments->isNotEmpty())
+        <details class="comment-more" @if ($bag->has('body')) open @endif>
+            <summary><span class="when-closed">看 {{ $d->comments->count() }} 則留言</span><span class="when-open">收起留言</span><span class="visually-hidden">（〈{{ $d->title }}〉）</span></summary>
             <ol class="comment-list">
-                @foreach ($older as $c)
+                @foreach ($d->comments as $c)
                     <li class="comment-item">
                         @include('partials.avatar', ['user' => $c->user, 'size' => 'sm'])
                         <div class="comment-main">
@@ -40,21 +40,5 @@
                 @endforeach
             </ol>
         </details>
-    @endif
-    @if ($recent->isNotEmpty())
-        <ol class="comment-list">
-            @foreach ($recent as $c)
-                <li class="comment-item">
-                    @include('partials.avatar', ['user' => $c->user, 'size' => 'sm'])
-                    <div class="comment-main">
-                        <div class="comment-bubble">
-                            <p class="comment-head"><a href="{{ route('members.show', $c->user) }}">{{ $c->user->name }}</a></p>
-                            <p class="comment-body">{!! nl2br(e($c->body)) !!}</p>
-                        </div>
-                        <time class="comment-time" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
-                    </div>
-                </li>
-            @endforeach
-        </ol>
     @endif
 </div>
