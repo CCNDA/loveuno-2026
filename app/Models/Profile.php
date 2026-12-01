@@ -151,20 +151,33 @@ class Profile extends Model
         return ['男' => '弟兄', '女' => '姊妹'][$this->gender] ?? '';
     }
 
-    // 用出生年篩年齡（只看年，不看生日月日；顯示用的實際年齡是 age()）：認識朋友的條件搜尋、日記牆的好友推薦共用
+    // 照「實際年齡」篩（跟卡片上顯示的 age() 同一個算法：有生日就算到今天滿幾歲，只有出生年就用今年減出生年）：
+    // 認識朋友、日記牆的好友推薦、歡迎新朋友共用。
+    // 2026-12-01 熊叔叔：條件設 50 歲卻出現 54 歲 →「年齡不需要 5 歲一格，按限制處理」。原本只比出生年、而且上下限放寬到 5 歲一格。
     public function scopeAgeBetween(\Illuminate\Database\Eloquent\Builder $q, ?int $min, ?int $max): \Illuminate\Database\Eloquent\Builder
     {
-        $year = (int) now()->format('Y');
+        $t = today();
+        [$y, $m, $d] = [$t->year, $t->month, $t->day];
+        // 今年生日「還沒到」的人（要有填月、日）：實際年齡比「今年減出生年」少 1
+        $notYet = fn ($w) => $w->whereNotNull('birth_month')->whereNotNull('birth_day')
+            ->where(fn ($b) => $b->where('birth_month', '>', $m)->orWhere(fn ($c) => $c->where('birth_month', $m)->where('birth_day', '>', $d)));
+        $passedOrUnknown = fn ($w) => $w->whereNull('birth_month')->orWhereNull('birth_day')
+            ->orWhere('birth_month', '<', $m)->orWhere(fn ($c) => $c->where('birth_month', $m)->where('birth_day', '<=', $d));
 
-        return $q->when($min, fn ($w) => $w->where('birth_year', '<=', $year - $min))
-            ->when($max, fn ($w) => $w->where('birth_year', '>=', $year - $max));
+        return $q
+            // 至少 $min 歲：出生年更早的一定滿了；剛好差 $min 年的，要生日過了（或沒填生日）才算
+            ->when($min, fn ($w) => $w->where(fn ($a) => $a->where('birth_year', '<', $y - $min)
+                ->orWhere(fn ($e) => $e->where('birth_year', $y - $min)->where($passedOrUnknown))))
+            // 最多 $max 歲：出生年更晚的一定沒超過；差 $max + 1 年的，生日還沒到（實際還是 $max 歲）才算
+            ->when($max, fn ($w) => $w->where(fn ($a) => $a->where('birth_year', '>=', $y - $max)
+                ->orWhere(fn ($e) => $e->where('birth_year', $y - $max - 1)->where($notYet))));
     }
 
     // 交友條件 → 篩選用的值（認識朋友列表、首頁好友推薦、歡迎新朋友共用）。
-    // 年齡放寬到 5 歲一格（跟卡片的年齡層一樣）：下限往下取到格子開頭（最低 18）、上限往上取到格子結尾。
-    // 交友條件可以填任何整數，不放寬的話，把條件設成 31～31 歲再看誰出現，就試得出別人的出生年（10/29「3A」不公開生日；
-    // 首頁推薦原本就沒放寬，11/4 兩面審查抓到）。
-    // 身高、體重也一樣：別人的身高體重不公開，條件放寬到 5 公分／5 公斤一格，設成 170～170 試不出別人的身高（11/5）。
+    // 年齡：照會員填的數字，不放寬（熊叔叔 2026-12-01「年齡不需要 5 歲一格，按限制處理」；下限最低 18）。
+    // 原本放寬到 5 歲一格是怕用 31～31 歲試出別人的出生年；11/6 起卡片和檔案本來就顯示實際年齡，這個顧慮不存在了。
+    // 生日的月日仍然不公開：用年齡條件最多只能知道「今年生日過了沒」，跟卡片上的年齡透露的一樣多。
+    // 身高、體重還是放寬：別人的身高體重不公開，條件放寬到 5 公分／5 公斤一格，設成 170～170 試不出別人的身高（11/5）。
     // 想認識：2026-11-05 熊叔叔「直接從個人檔案先判斷，預設就是選擇異性」——沒有存過明確的性別，就配個人資料性別的異性。
     public static function preferenceFilter(?self $p): array
     {
@@ -176,8 +189,8 @@ class Profile extends Model
         return [
             'gender' => in_array($p?->pref_gender, ['男', '女'], true) ? $p->pref_gender : (['男' => '女', '女' => '男'][$p?->gender ?? ''] ?? null),
             'place' => ($p?->pref_place ?? '') !== '' ? $p->pref_place : null,
-            'age_min' => $min ? max(18, intdiv($min, 5) * 5) : null,
-            'age_max' => $max ? intdiv($max, 5) * 5 + 4 : null,
+            'age_min' => $min ? max(18, (int) $min) : null,
+            'age_max' => $max ? (int) $max : null,
             'marital' => ($p?->pref_marital ?? '') !== '' ? $p->pref_marital : null,
             'faith' => ($p?->pref_faith ?? '') !== '' ? $p->pref_faith : null,
             'height_min' => $down($p?->pref_height_min),
