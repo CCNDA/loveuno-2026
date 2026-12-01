@@ -63,13 +63,13 @@ class SettingsTest extends TestCase
         $b = $this->member('乙');
         Points::award($a, 'test', 'x', 10, '測試');
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '你好']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '你好']);
         $this->actingAs($a)->post("/members/{$b->id}/gift", ['step' => 'send', 'item' => 1]);
         Notification::assertSentToTimes($b, NewActivity::class, 2);
         Notification::assertSentTo($b, NewActivity::class, fn ($n) => ! str_contains(json_encode($n->toMail($b)->toArray(), JSON_UNESCAPED_UNICODE), '甲')); // 信裡沒有暱稱
 
         $b->forceFill(['notify_email' => false])->save();
-        $this->actingAs($a)->post("/notes/{$b->id}", ['body' => '再一次']);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '再一次']);
         Notification::assertSentToTimes($b, NewActivity::class, 2);
     }
 
@@ -86,7 +86,7 @@ class SettingsTest extends TestCase
         $this->actingAs($other)->get("/photos/{$me->id}")->assertNotFound();
         $this->actingAs($other)->get("/diaries/{$d->id}")->assertDontSee('暫停者的留言');
         $this->befriend($me, $other);
-        $this->actingAs($me)->post("/notes/{$other->id}", ['body' => 'x'])->assertNotFound(); // 暫停的人也不能主動傳
+        $this->actingAs($me)->post("/notes/{$other->id}", ['title' => '標題', 'body' => 'x'])->assertNotFound(); // 暫停的人也不能主動傳
     }
 
     public function test_huninn_font_only_loaded_when_chosen(): void
@@ -120,7 +120,7 @@ class SettingsTest extends TestCase
         // 別人收到的紙條要留著（證據）
         $victim = $this->member('收紙條的人');
         $this->befriend($u, $victim);
-        $this->actingAs($u)->post("/notes/{$victim->id}", ['body' => '要留下來的紙條']);
+        $this->actingAs($u)->post("/notes/{$victim->id}", ['title' => '標題', 'body' => '要留下來的紙條']);
         \Illuminate\Support\Facades\Notification::fake();
         $this->actingAs($u)->delete('/center/account', ['current_password' => 'password', 'confirm' => '1', 'reason' => $reason])->assertRedirect('/');
         $this->assertGuest();
