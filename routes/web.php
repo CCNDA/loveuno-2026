@@ -264,5 +264,5 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
 // 拿掉 CSRF 檢查：這條什麼都不做只回 404，不拿掉的話沒帶 token 的 POST 會變 419「頁面過期」。
 Route::any('{fallbackPlaceholder}', fn () => abort(404))
     ->where('fallbackPlaceholder', '.*')
-    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class])
     ->fallback();
