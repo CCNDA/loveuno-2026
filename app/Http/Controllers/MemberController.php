@@ -53,11 +53,16 @@ class MemberController extends Controller
             ->whereNotIn('id', $me->blockRelatedIds()); // 封鎖（任一方）就不列出來
     }
 
-    public function show(Request $request, User $user): View
+    public function show(Request $request, User $user): View|\Illuminate\Http\Response
     {
         $viewer = $request->user();
         // 對方封鎖我：當作不存在。我封鎖對方：只顯示「已封鎖」和解除按鈕
         abort_if($user->hasBlocked($viewer), 404);
+        // 停用（帳號有問題）中的會員：別人看到一句說明（熊叔叔 12/1「前台呈現是帳號有問題停用」），不顯示任何個人資料、也不顯示原因。
+        // 只有本來就看得到他的人才會看到這句：註銷的、沒驗證過 email／手機的，照舊當作不存在
+        if ($user->isOnHold() && ! $viewer->is($user) && ! $viewer->is_admin && $user->deleted_at === null && $user->hasVerifiedEmail()) {
+            return response()->view('members.on-hold', [], 404);
+        }
         abort_if(! $user->is_active && ! $viewer->is($user) && ! $viewer->is_admin, 404); // 暫停的帳號：當作不存在
         // 還沒驗證 email、手機（或手機認證過期）的帳號：會員列表不列，直接打網址也當作不存在（小布 0.22.0 驗收發現）
         abort_if((! $user->hasVerifiedEmail() || ! $user->hasValidPhone()) && ! $viewer->is($user) && ! $viewer->is_admin, 404);

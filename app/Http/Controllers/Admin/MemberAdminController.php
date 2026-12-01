@@ -93,31 +93,36 @@ class MemberAdminController extends Controller
     {
         $data = $request->validateWithBag('suspend', [
             'reason' => ['required', 'string', 'max:200'],
-        ], [], ['reason' => '停權原因']);
+            // 種類：hold＝停用（帳號有問題）、ban＝停權（違規）。沒帶的（舊的呼叫方式）當 ban，跟原本一樣
+            'kind' => ['nullable', 'in:hold,ban'],
+        ], [], ['reason' => '原因', 'kind' => '種類']);
+        $kind = $data['kind'] ?? 'ban';
         abort_if($user->is_admin, 422, '管理員的帳號不能停權。');
         abort_if($user->deleted_at !== null, 422, '已註銷的帳號不用停權。');
 
         $reason = trim($data['reason']);
         // 檢查和寫入在同一個交易、先鎖住這一列：連按兩次不會留兩筆紀錄、也不會把「停權前的狀態」記成 false
-        $done = DB::transaction(function () use ($request, $user, $reason) {
+        $done = DB::transaction(function () use ($request, $user, $reason, $kind) {
             $fresh = User::whereKey($user->id)->lockForUpdate()->first();
             if ($fresh->suspended_at !== null) {
                 return false;
             }
             $prev = (bool) $fresh->is_active;
             $user->forceFill([
-                'suspended_at' => now(), 'suspended_reason' => $reason,
+                'suspended_at' => now(), 'suspended_reason' => $reason, 'suspend_kind' => $kind,
                 'suspend_prev_active' => $prev, 'is_active' => false,
             ])->save();
-            AdminAction::record($request->user(), $user, 'suspend', ['reason' => $reason, 'prev_active' => $prev]);
+            AdminAction::record($request->user(), $user, 'suspend', ['reason' => $reason, 'kind' => $kind, 'prev_active' => $prev]);
 
             return true;
         });
         if (! $done) {
-            return $this->back($user, '這個帳號已經是停權中了。');
+            return $this->back($user, '這個帳號已經是停用或停權中了。');
         }
 
-        return $this->back($user, sprintf('%s（#%d）已經停權：不能登入，別人也看不到。', $user->name, $user->id));
+        return $this->back($user, $kind === 'hold'
+            ? sprintf('%s（#%d）已經停用：不能登入，登入時會看到「帳號有問題，請與我們聯繫」；別人看他的頁面會看到「此會員帳號有問題，已停用」。', $user->name, $user->id)
+            : sprintf('%s（#%d）已經停權：不能登入，別人也看不到。', $user->name, $user->id));
     }
 
     public function unsuspend(Request $request, User $user): RedirectResponse
@@ -130,7 +135,7 @@ class MemberAdminController extends Controller
             $active = $fresh->suspend_prev_active ?? true; // 停權前會員自己有沒有關「啟用帳號」
             AdminAction::record($request->user(), $user, 'unsuspend', ['was_reason' => $fresh->suspended_reason, 'restore_active' => $active]);
             $user->forceFill([
-                'suspended_at' => null, 'suspended_reason' => '', 'suspend_prev_active' => null, 'is_active' => $active,
+                'suspended_at' => null, 'suspended_reason' => '', 'suspend_kind' => null, 'suspend_prev_active' => null, 'is_active' => $active,
             ])->save();
 
             return true;

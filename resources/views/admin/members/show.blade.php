@@ -60,18 +60,32 @@
 
 @unless ($member->deleted_at || $member->is_admin)
 <section aria-labelledby="suspend-title">
-    <h2 id="suspend-title">停權</h2>
+    <h2 id="suspend-title">停用／停權</h2>
     @if ($member->suspended_at)
-        <p>停權中，原因：{{ $member->suspended_reason }}。解除後就可以登入，別人也看得到他（如果停權前他自己沒有暫停帳號）。</p>
-        <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的停權嗎？')">
+        @php($kindLabel = $member->isOnHold() ? '停用' : '停權')
+        <p>{{ $kindLabel }}中{{ $member->isOnHold() ? '（帳號有問題）' : '' }}，原因：{{ $member->suspended_reason !== '' ? $member->suspended_reason : '（沒有記錄）' }}。解除後就可以登入，別人也看得到他（如果{{ $kindLabel }}前他自己沒有暫停帳號）。</p>
+        @if ($member->legacy_id && (int) $member->legacy_status < 0)
+            <p class="hint">這是從舊站同步過來的狀態。公測期間請到舊站後台解除，15 分鐘內會同步過來；只在這裡解除的話，舊站還是停著，下次同步也不會自動改回來。</p>
+        @endif
+        <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的{{ $kindLabel }}嗎？')">
             @csrf
-            <button type="submit" class="button">解除停權</button>
+            <button type="submit" class="button">解除{{ $kindLabel }}</button>
         </form>
     @else
         @php($bag = $errors->getBag('suspend'))
-        <p>停權後：不能登入（已經登入的會被登出）、別人看不到他的檔案和日記、不能傳紙條或送禮物給他。資料都留著，之後可以解除。</p>
-        <form method="POST" action="{{ route('admin.members.suspend', $member) }}" class="form" novalidate onsubmit="return confirm('確定要停權這位會員嗎？')">
+        <p>兩種都是：不能登入（已經登入的會被登出）、別人看不到他的檔案和日記、不能傳紙條或送禮物給他。資料都留著，之後可以解除。差別在顯示的文字。</p>
+        @if ($member->legacy_id)
+            <p class="hint">公測期間新舊站並行：在這裡停用／停權<strong>不會</strong>寫回舊站，他還是可以登入舊站。要兩邊都停，請到舊站後台「會員搜尋」操作，15 分鐘內會同步到這裡。</p>
+        @endif
+        <form method="POST" action="{{ route('admin.members.suspend', $member) }}" class="form" novalidate
+              onsubmit="var k = this.querySelector('input[name=kind]:checked'); if (!k) { alert('請先選「停用」或「停權」'); return false; } return confirm('確定要' + (k.value === 'hold' ? '停用' : '停權') + '這位會員嗎？')">
             @csrf
+            <fieldset class="field">
+                <legend>種類</legend>
+                <label><input type="radio" name="kind" value="hold" @checked(old('kind') === 'hold')> 停用（帳號有問題）：他登入時看到「您的帳號有問題，請與我們聯繫」，別人看到「此會員帳號有問題，已停用」</label><br>
+                <label><input type="radio" name="kind" value="ban" @checked(old('kind') === 'ban')> 停權（違規）：他登入時看到「這個帳號已經被停權了」，別人看不到他（當作不存在）</label>
+                @if ($bag->has('kind'))<p class="field-error" role="alert">{{ $bag->first('kind') }}</p>@endif
+            </fieldset>
             <div class="field">
                 <label for="suspend-reason">原因</label>
                 <p id="suspend-reason-hint" class="hint">會留在紀錄裡（會員看不到）。垃圾帳號請寫「垃圾帳號」。</p>
@@ -82,7 +96,7 @@
                 </datalist>
                 @if ($bag->has('reason'))<p id="suspend-reason-error" class="field-error" role="alert">{{ $bag->first('reason') }}</p>@endif
             </div>
-            <button type="submit" class="button button-secondary">停權</button>
+            <button type="submit" class="button button-secondary">送出</button>
         </form>
     @endif
 </section>

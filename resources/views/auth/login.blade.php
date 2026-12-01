@@ -36,6 +36,10 @@
                             @endforeach
                         @endforeach
                     </ul>
+                    {{-- 停用／停權的人要找得到聯絡我們（熊叔叔 12/1：登入要顯示帳號有問題請聯繫我們） --}}
+                    @if (in_array($errors->first('email'), [\App\Http\Middleware\LogoutSuspended::MESSAGE_HOLD, \App\Http\Middleware\LogoutSuspended::MESSAGE], true))
+                        <p><a class="button button-secondary" href="{{ route('contact') }}">聯絡我們</a></p>
+                    @endif
                 </div>
             @endif
 
