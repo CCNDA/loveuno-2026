@@ -44,7 +44,11 @@
         var url = form.getAttribute('data-autosave');
         var groups = (form.getAttribute('data-autosave-groups') || '').split(';').map(function (g) { return g.trim().split(/\s+/).filter(Boolean); });
         var timers = {}, lastSaved = {}, busy = {}, again = {};
-        form.classList.add('is-autosaving'); // CSS 把存檔鈕藏起來
+        // data-autosave-keep-submit：這張表單的送出鈕是「發佈」（寫日記的草稿），不能藏
+        if (!form.hasAttribute('data-autosave-keep-submit')) { form.classList.add('is-autosaving'); } // CSS 把存檔鈕藏起來
+        var savedWord = form.getAttribute('data-autosave-saved') || '已儲存';
+        var stopped = false; // 按了送出（發佈）之後不再自動存，免得發佈完又多出一份草稿
+        form.addEventListener('submit', function () { stopped = true; Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); }); });
 
         function baseName(el) { return el.name.replace(/\[\]$/, ''); }
         function groupOf(name) {
@@ -110,6 +114,7 @@
         var whole = form.hasAttribute('data-autosave-whole'); // 整張一起送（設定、交友條件：欄位少、彼此有關）
 
         function save(name) {
+            if (stopped) { return; }
             var names = whole ? allNames() : groupOf(name), body = {};
             // 同一組排隊（小鹿 11/6）：上一筆還沒回來就先記著，回來後再拿「當下最新的值」送一次，不會舊的蓋掉新的
             var qkey = names.join(' ');
@@ -140,7 +145,7 @@
                 if (again[key]) { return; } // 這筆回來前又改了：提示不顯示，最後的 next() 會送最新的
                 if (res.ok) {
                     names.forEach(function (n) { setError(n, ''); });
-                    var msg = '✓ 已儲存：' + (whole ? labelOf(name) : names.map(labelOf).join('、'));
+                    var msg = '✓ ' + savedWord + '：' + (whole ? labelOf(name) : names.map(labelOf).join('、'));
                     if (res.j.note) { msg += '　' + res.j.note; }
                     if (res.j.reload) {
                         try { sessionStorage.setItem('lu-toast', msg); } catch (e) { /* 存不了就算了 */ }

@@ -9,11 +9,23 @@
     var dlg = document.getElementById('write-dialog');
     if (!dlg || typeof dlg.showModal !== 'function') { return; } // 沒有 <dialog> 的舊瀏覽器：連結照舊到寫日記頁
     var opener = null;
+    // 草稿（熊叔叔 2026-12-01）：打開對話框時，標題和內文都還是空的，就帶入這一種今天存的草稿（伺服器放在 data-drafts）
+    var drafts = {};
+    try { drafts = JSON.parse(dlg.getAttribute('data-drafts') || '{}') || {}; } catch (e) { drafts = {}; }
+    function fillDraft(kind) {
+        var d = drafts[kind], t = document.getElementById('w-title'), b = document.getElementById('w-body'), note = document.getElementById('w-draft-note');
+        if (!d || !t || !b || t.value !== '' || b.value !== '') { return; }
+        t.value = d.title || ''; b.value = d.body || '';
+        var v = document.getElementById('w-visibility'); if (v && d.visibility) { v.value = d.visibility; }
+        [t, b].forEach(function (el) { var out = document.getElementById(el.id + '-count'); if (out) { out.querySelector('span').textContent = Array.from(el.value).length; } });
+        if (note) { note.textContent = '已經帶入您今天 ' + d.time + ' 自動存的草稿（只有您自己看得到，今天半夜 12 點前沒發佈會自動清掉）。不要了就把標題和內文清空。'; }
+    }
     Array.prototype.forEach.call(document.querySelectorAll('[data-write-dialog]'), function (a) {
         a.addEventListener('click', function (e) {
             e.preventDefault();
             opener = a;
             document.getElementById('w-is_prayer').value = a.getAttribute('data-write-dialog');
+            fillDraft(a.getAttribute('data-write-dialog') === '1' ? 'prayer' : 'diary');
             dlg.showModal();
             document.getElementById('w-title').focus();
         });

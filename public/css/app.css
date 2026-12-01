@@ -974,6 +974,11 @@ main.airmail ul:not(.gift-grid) li { color: #9a3d2b; font-size: .92rem; }
 .write-preview-img { display: block; max-width: 100%; max-height: 240px; margin-top: 8px; border-radius: 8px; }
 .write-dialog-actions { display: flex; justify-content: center; gap: 12px; align-items: center; }
 
+/* 寫日記的草稿提示（熊叔叔 2026-12-01）：帶入草稿時的說明框＋「丟掉草稿」 */
+.draft-note { margin: 0 0 16px; padding: 12px 16px; background: var(--banner); border: 1px solid var(--header); border-radius: var(--radius); }
+.draft-note p { margin: 0 0 4px; }
+.draft-note form { margin: 0; }
+.draft-hint { margin: 0 0 12px; }
 /* 即時存檔：有 JS 時存檔鈕藏起來；跳出訊息是右下角的卡片（熊叔叔 2026-12-01：顯示大一點、像 Meta 那樣、保持我們的 CI）。
    卡片＝圓形圖示＋粗體標題＋一行說明＋關閉鈕；手機是貼著底部選單上方的整條。 */
 form.is-autosaving > button[type=submit] { display: none; }

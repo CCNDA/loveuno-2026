@@ -5,8 +5,26 @@
 @section('content')
 <h1>{{ $diary->exists ? '修改日記' : ($diary->is_prayer ? '寫代禱事項' : '寫心情日記') }}</h1>
 
-<form method="POST" action="{{ $diary->exists ? route('diaries.update', $diary) : route('diaries.store') }}" class="form form-wide diary-form" enctype="multipart/form-data" novalidate>
+@unless ($diary->exists)
+    @if (! empty($draft))
+        <div class="draft-note" role="note">
+            <p>已經帶入您今天 {{ $draft->updated_at->format('H:i') }} 自動存的草稿。草稿只有您自己看得到，今天半夜 12 點前沒有發佈會自動清掉。</p>
+            <form method="POST" action="{{ route('diaries.draft.destroy') }}">
+                @csrf
+                @method('DELETE')
+                <input type="hidden" name="kind" value="{{ $draft->kind }}">
+                <button type="submit" class="link-button">丟掉草稿，重新寫</button>
+            </form>
+        </div>
+    @else
+        <p class="hint draft-hint">寫到一半會自動存成草稿（照片不會存），只有您自己看得到，只留到今天半夜 12 點。</p>
+    @endif
+@endunless
+
+<form method="POST" action="{{ $diary->exists ? route('diaries.update', $diary) : route('diaries.store') }}" class="form form-wide diary-form" enctype="multipart/form-data" novalidate
+      @unless ($diary->exists) data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="已儲存草稿" @endunless>
     @csrf
+    @unless ($diary->exists)<input type="hidden" name="draft_token" value="{{ $draftToken ?? '' }}">@endunless
     @if ($diary->exists) @method('PUT') @endif
     @include('partials.errors', ['title' => '日記還沒存好'])
 

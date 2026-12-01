@@ -194,6 +194,9 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::get('/diaries', [DiaryController::class, 'index'])->name('diaries.index');
     // 寫日記（create 要排在 {diary} 前面）；改、刪只有作者本人
     Route::get('/diaries/create', [DiaryWriteController::class, 'create'])->name('diaries.create');
+    // 草稿：寫的時候自動存（即時存檔），只留當天；每人每種一份
+    Route::patch('/diaries/draft', [DiaryWriteController::class, 'patchDraft'])->middleware('throttle:240,10,diary-draft')->name('diaries.draft.patch');
+    Route::delete('/diaries/draft', [DiaryWriteController::class, 'destroyDraft'])->name('diaries.draft.destroy');
     Route::post('/diaries', [DiaryWriteController::class, 'store'])->middleware('throttle:20,60,diary-create')->name('diaries.store');
     Route::get('/diaries/{diary}', [DiaryController::class, 'show'])->whereNumber('diary')->name('diaries.show');
     Route::get('/diaries/{diary}/edit', [DiaryWriteController::class, 'edit'])->whereNumber('diary')->name('diaries.edit');

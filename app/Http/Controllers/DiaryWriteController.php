@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Diary;
+use App\Models\DiaryDraft;
 use App\Support\AvatarImage;
 use App\Support\Points;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +21,15 @@ class DiaryWriteController extends Controller
     // ?kind=prayer：動態牆「寫代禱事項」按鈕進來，預先勾「這是代禱」
     public function create(Request $request): View
     {
-        return view('diaries.form', ['diary' => new Diary(['visibility' => 'public', 'is_prayer' => $request->query('kind') === 'prayer'])]);
+        // 今天存過草稿就帶進來（只有本人、只留當天）
+        $isPrayer = $request->query('kind') === 'prayer';
+        $draft = DiaryDraft::todayFor($request->user(), DiaryDraft::kindOf($isPrayer));
+
+        return view('diaries.form', [
+            'diary' => new Diary(['visibility' => $draft?->visibility ?? 'public', 'is_prayer' => $isPrayer, 'title' => $draft?->title, 'body' => $draft?->body]),
+            'draft' => $draft,
+            'draftToken' => Str::random(32),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -29,6 +39,12 @@ class DiaryWriteController extends Controller
         $diary = $request->user()->diaries()->create($data + ['published_on' => now()->toDateString()]);
         $this->saveImage($diary, $jpeg);
         Points::daily($request->user(), 'diary'); // 寫日記 +3，一天算一次
+        // 發佈了：這一種的草稿清掉（同一張表單存過的另一種也清）
+        $token = (string) $request->input('draft_token', '');
+        DiaryDraft::query()->where('user_id', $request->user()->id)
+            ->where(fn ($q) => $q->where('kind', DiaryDraft::kindOf((bool) $diary->is_prayer))
+                ->when($token !== '', fn ($q2) => $q2->orWhere('form_token', $token)))
+            ->delete();
 
         return redirect()->route('diaries.show', $diary)->with('status', '日記發表了。');
     }
@@ -62,6 +78,60 @@ class DiaryWriteController extends Controller
         $diary->delete(); // 禱告、留言跟著刪（cascade）
 
         return redirect()->route('diaries.index', ['mine' => 1])->with('status', '日記刪掉了。');
+    }
+
+    // ── 草稿（熊叔叔 2026-12-01：寫日記／代禱也要即時儲存，發佈前是草稿，只留當天）──
+    // 即時存檔（public/js/autosave.js）整張表單 PATCH 過來：存成這位會員「這一種」的草稿。照片不存。
+    public function patchDraft(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => ['nullable', 'string', 'max:150'],
+            'body' => ['nullable', 'string', 'max:10000'],
+            'visibility' => ['nullable', 'in:public,private'],
+            'is_prayer' => ['nullable', 'boolean'],
+            'draft_token' => ['nullable', 'string', 'alpha_num', 'max:40'],
+        ], [], ['title' => '標題', 'body' => '內文', 'visibility' => '誰看得到']);
+
+        $user = $request->user();
+        $kind = DiaryDraft::kindOf($request->boolean('is_prayer'));
+        $title = trim((string) ($data['title'] ?? ''));
+        $body = (string) ($data['body'] ?? '');
+        $token = (string) ($data['draft_token'] ?? '');
+
+        // 同一張表單改了類型（心情日記 ↔ 需要代禱）：另一種那份如果是這張表單存的，跟著清掉，不留兩份一樣的
+        if ($token !== '') {
+            DiaryDraft::query()->where('user_id', $user->id)->where('kind', '!=', $kind)->where('form_token', $token)->delete();
+        }
+
+        if ($title === '' && trim($body) === '') { // 全部清空＝不要這份草稿了
+            DiaryDraft::query()->where('user_id', $user->id)->where('kind', $kind)->delete();
+
+            return response()->json(['ok' => true, 'draft' => false]);
+        }
+
+        // 剛按「發佈」時，還在路上的最後一次自動存檔可能比發佈晚到：內容跟兩分鐘內發的那篇一樣就不要再存成草稿
+        $justPublished = $user->diaries()->where('created_at', '>=', now()->subMinutes(2))
+            ->where('title', $title)->where('body', $body)->exists();
+        if ($justPublished) {
+            return response()->json(['ok' => true, 'draft' => false]);
+        }
+
+        $draft = DiaryDraft::query()->where('user_id', $user->id)->where('kind', $kind)->first() ?? new DiaryDraft(['kind' => $kind]);
+        $draft->forceFill(['user_id' => $user->id]);
+        $draft->fill(['title' => $title, 'body' => $body, 'visibility' => $data['visibility'] ?? 'public', 'form_token' => $token]);
+        $draft->updated_at = now(); // 內容沒變也要更新時間（「只留當天」看的是最後一次存的時間）
+        $draft->save();
+
+        return response()->json(['ok' => true, 'draft' => true]);
+    }
+
+    // 「丟掉草稿」按鈕
+    public function destroyDraft(Request $request): RedirectResponse
+    {
+        $kind = $request->input('kind') === 'prayer' ? 'prayer' : 'diary';
+        DiaryDraft::query()->where('user_id', $request->user()->id)->where('kind', $kind)->delete();
+
+        return redirect()->route('diaries.create', $kind === 'prayer' ? ['kind' => 'prayer'] : [])->with('status', '草稿丟掉了。');
     }
 
     private function validated(Request $request): array
