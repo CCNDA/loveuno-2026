@@ -21,3 +21,11 @@ Artisan::command('beta:prune-audits', function () {
     $this->info("刪掉 {$n} 筆超過 {$days} 天的公測寫入紀錄");
 })->purpose('公測寫入紀錄 beta_audits 只留 N 天');
 Schedule::command('beta:prune-audits')->dailyAt('03:40');
+
+// 日記／代禱的草稿只留當天（熊叔叔 2026-12-01「但都是維持當天」）：過了半夜把昨天以前的清掉。
+// 就算這支沒跑，寫日記頁也只會帶出今天存的（DiaryDraft::today）。
+Artisan::command('diaries:purge-drafts', function () {
+    $n = \App\Models\DiaryDraft::query()->stale()->delete();
+    $this->info("刪掉 {$n} 份昨天以前的日記草稿");
+})->purpose('日記／代禱草稿只留當天');
+Schedule::command('diaries:purge-drafts')->dailyAt('00:05');

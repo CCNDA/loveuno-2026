@@ -100,13 +100,18 @@
 
 {{-- 寫日記對話框（設計稿 235:8504「心情日記 / 需要代禱」） --}}
 @php($draft = new \App\Models\Diary(['visibility' => 'public', 'is_prayer' => false]))
-<dialog id="write-dialog" class="write-dialog" aria-labelledby="write-dialog-title">
+@php($wDrafts = \App\Models\DiaryDraft::query()->where('user_id', auth()->id())->today()->get()->keyBy('kind')
+    ->map(fn ($d) => ['title' => $d->title, 'body' => (string) $d->body, 'visibility' => $d->visibility, 'time' => $d->updated_at->format('H:i')]))
+<dialog id="write-dialog" class="write-dialog" aria-labelledby="write-dialog-title" data-drafts="{{ $wDrafts->toJson(JSON_UNESCAPED_UNICODE) }}">
     <div class="write-dialog-head">
         <h2 id="write-dialog-title">心情日記 / 需要代禱</h2>
         <button type="button" class="dialog-close" data-close><span aria-hidden="true">×</span><span class="visually-hidden">關閉</span></button>
     </div>
-    <form method="POST" action="{{ route('diaries.store') }}" class="diary-form" enctype="multipart/form-data" novalidate>
+    <form method="POST" action="{{ route('diaries.store') }}" class="diary-form" enctype="multipart/form-data" novalidate
+          data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="已儲存草稿">
         @csrf
+        <input type="hidden" name="draft_token" value="{{ \Illuminate\Support\Str::random(32) }}">
+        <p class="hint draft-hint" id="w-draft-note">寫到一半會自動存成草稿（照片不會存），只留到今天半夜 12 點。</p>
         @include('diaries.partials.form-fields', ['diary' => $draft, 'px' => 'w-'])
         @include('diaries.partials.visibility-field', ['diary' => $draft, 'px' => 'w-'])
         {{-- 設計稿「預覽」：在這裡看一下排起來的樣子，不會存 --}}
