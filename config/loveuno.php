@@ -71,4 +71,8 @@ return [
     ],
 
     'contact_email' => env('LOVEUNO_CONTACT_EMAIL', 'support@loveuno.com'),
+
+    // 收不到手機認證碼的人，把會員編號傳簡訊到這支協會手機，由同工人工驗證（熊叔叔 2026-12-01）。
+    // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
+    'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),
 ];

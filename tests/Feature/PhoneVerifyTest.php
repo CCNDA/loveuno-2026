@@ -242,4 +242,37 @@ class PhoneVerifyTest extends TestCase
         $new->forceFill(['phone' => '0955555555', 'phone_verified_at' => now()])->save();
         $this->actingAs($other)->get("/members/{$new->id}")->assertOk();
     }
+
+    // ── 收不到認證碼：傳簡訊到協會手機、人工驗證（熊叔叔 2026-12-01，Asana 1221039510745849）──
+
+    public function test_verify_page_tells_member_to_sms_member_number_to_association_phone(): void
+    {
+        $u = $this->newMember();
+
+        $html = $this->actingAs($u)->get('/phone/verify')->assertOk()->getContent();
+
+        $this->assertStringContainsString('傳簡訊到協會手機 <strong>0981-454-265</strong>', $html);
+        $this->assertStringContainsString("簡訊內容寫您的會員編號（<strong>{$u->id}</strong>）", $html);
+        $this->assertStringContainsString('用人工幫您完成認證', $html);
+    }
+
+    public function test_verify_page_shows_legacy_number_for_member_imported_from_old_site(): void
+    {
+        $u = $this->newMember();
+        $u->forceFill(['legacy_id' => 1012345])->save();
+
+        $html = $this->actingAs($u)->get('/phone/verify')->assertOk()->getContent();
+
+        $this->assertStringContainsString('會員編號（<strong>1012345</strong>）', $html);
+        $this->assertStringNotContainsString("會員編號（<strong>{$u->id}</strong>）", $html);
+    }
+
+    public function test_help_sms_number_follows_config_on_verify_page_and_faq(): void
+    {
+        config(['loveuno.help_sms_number' => '0900-000-111']);
+        $u = $this->newMember();
+
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('0900-000-111')->assertDontSee('0981-454-265');
+        $this->get('/faq')->assertOk()->assertSee('傳簡訊到協會手機 0900-000-111');
+    }
 }
