@@ -111,6 +111,8 @@
                 @unless (request()->routeIs('feedback.*'))<li><a href="{{ route('feedback.create', ['from' => request()->getRequestUri()]) }}" target="_blank" rel="noopener">回報問題／建議<span class="visually-hidden">（開新分頁）</span></a></li>@endunless
                 <li><a href="{{ route('terms') }}">網站服務條款</a></li>
                 <li><a href="{{ route('privacy') }}">隱私權政策</a></li>
+                {{-- 會員規範（小霏 11/15 檢測：公開頁只有 /terms 連得到；Asana 1220543215782181） --}}
+                <li><a href="{{ route('rules') }}">會員規範</a></li>
                 <li><a href="{{ config('loveuno.links.devote') }}" rel="noopener">奉獻支持</a></li>
             </ul>
             <ul>
