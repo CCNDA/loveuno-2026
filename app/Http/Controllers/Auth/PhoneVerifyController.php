@@ -42,6 +42,9 @@ class PhoneVerifyController extends Controller
             'changing' => $user->phone_verified_at !== null,
             'minutes' => self::CODE_MINUTES,
             'contact' => config('loveuno.contact_email'),
+            'helpSms' => config('loveuno.help_sms_number'),
+            // 公測期間同工在舊站後台查人，所以從舊站搬來的會員給舊站編號
+            'memberNo' => $user->legacy_id ?: $user->id,
         ]);
     }
 

@@ -11,7 +11,7 @@
 @elseif (! $changing)
     <p>電子郵件驗證好了！最後一步：請驗證您的手機，驗證好就可以開始使用愛諾園。</p>
 @endif
-<p class="hint">收不到簡訊的話，請寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a> 跟我們聯繫，信裡寫您註冊用的電子郵件。</p>
+<p class="hint">收不到認證碼嗎？請用要認證的那支手機，傳簡訊到協會手機 <strong>{{ $helpSms }}</strong>，簡訊內容寫您的會員編號（<strong>{{ $memberNo }}</strong>），我們收到後會用人工幫您完成認證。也可以寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，信裡寫您註冊用的電子郵件。</p>
 
 @if ($pending)
     <h2>輸入認證碼</h2>
