@@ -7,7 +7,7 @@ return [
         'devote' => 'https://www.ccnda.org/devote?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno&utm_id=loveuno',      // 協會奉獻頁
         'ccnda' => 'https://www.ccnda.org/?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno&utm_id=loveuno',       // 網路發展協會
         'church' => 'https://church.oursweb.net/',      // 教會名錄
-        'oursweb' => 'https://oursweb.net/?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno',         // Oursweb
+        'books' => 'https://books.zh.church/?utm_source=loveuno&utm_medium=loveuno&utm_campaign=loveuno',       // 屬靈共同書目（熊叔叔 2026-12-01：頁尾的 Oursweb 拿掉、換成這個）
         'taiwanbible' => 'https://taiwanbible.com/web/first.jsp', // 台灣聖經網
         'facebook' => 'https://www.facebook.com/100064814103255',
         'line' => 'https://page.line.me/qxj8321b',        // LINE 官方帳號

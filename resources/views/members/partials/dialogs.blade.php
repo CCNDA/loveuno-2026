@@ -43,13 +43,13 @@
     @php($useOld = $which === 'note')
     <dialog id="dlg-note" class="member-dialog airmail" aria-labelledby="dlg-note-title" @if ($which === 'note') data-open @endif>
         <div class="member-dialog-head">
-            <h2 id="dlg-note-title">傳情書給 {{ $member->name }}</h2>
+            <h2 id="dlg-note-title">傳紙條給 {{ $member->name }}</h2>
             <button type="button" class="dialog-close" data-close aria-label="關閉">×</button>
         </div>
         <form method="POST" action="{{ route('notes.store', $member) }}" class="form form-wide" novalidate>
             @csrf
             <input type="hidden" name="_dialog" value="note">
-            @include('partials.errors', ['title' => '情書沒有送出', 'fieldPrefix' => 'n-', 'errors' => $ne])
+            @include('partials.errors', ['title' => '紙條沒有送出', 'fieldPrefix' => 'n-', 'errors' => $ne])
             <p class="member-dialog-to">收件人：{{ $member->name }}</p>
             <div class="field">
                 <label for="n-title">標題</label>
@@ -60,7 +60,7 @@
             </div>
             <div class="field">
                 <label for="n-body">內文</label>
-                <p id="n-body-hint" class="hint">最多 1000 字。請不要在情書裡留電話、住址等聯絡方式。</p>
+                <p id="n-body-hint" class="hint">最多 1000 字。請不要在紙條裡留電話、住址等聯絡方式。</p>
                 <textarea id="n-body" name="body" rows="5" maxlength="1000" required data-count
                           aria-describedby="n-body-hint n-body-count @if ($ne->has('body')) n-body-error @endif" @if ($ne->has('body')) aria-invalid="true" @endif>{{ $useOld ? old('body') : '' }}</textarea>
                 <p id="n-body-count" class="char-count" aria-live="off"><span>{{ mb_strlen($useOld ? old('body', '') : '') }}</span>/1000</p>

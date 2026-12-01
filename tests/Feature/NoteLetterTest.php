@@ -41,7 +41,7 @@ class NoteLetterTest extends TestCase
 
         $this->note($b, $a, "舊紙條沒有標題，內文很長很長很長很長很長很長很長很長很長");
         $html = $this->actingAs($a)->get('/notes')->assertOk()->getContent();
-        $this->assertStringContainsString('您有 <span class="threads-count">1</span> 封新情書未讀', $html);
+        $this->assertStringContainsString('您有 <span class="threads-count">1</span> 封新紙條未讀', $html);
         $this->assertStringContainsString('週末聚會', $html);
         $this->assertStringContainsString('舊紙條沒有標題，內文很長很長很長很長很長…', $html); // 沒標題：內文前 20 字
         $this->assertSame(2, substr_count($html, 'name="ids[]"'));
