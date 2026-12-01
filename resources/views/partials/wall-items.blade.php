@@ -5,7 +5,7 @@
                     <header class="wall-card-head">
                         @include('partials.avatar', ['user' => $d->user])
                         <div>
-                            <p class="wall-author"><a href="{{ route('members.show', $d->user) }}">{{ $d->user->name }}</a>@if ($d->user->approvedVerifications()->isNotEmpty()) <img src="{{ asset('images/brand/verified-badge.svg') }}" alt="已認證" width="15" height="15" class="verified-badge">@endif</p>
+                            <p class="wall-author"><a href="{{ route('members.show', $d->user) }}">{{ $d->user->name }}</a> @include('partials.gender-icon', ['gender' => $d->user->profile?->gender, 'label' => true])@if ($d->user->approvedVerifications()->isNotEmpty()) <img src="{{ asset('images/brand/verified-badge.svg') }}" alt="已認證" width="15" height="15" class="verified-badge">@endif</p>
                             <p class="meta"><time datetime="{{ $d->published_on->toDateString() }}">{{ $d->published_on->format('Y-m-d') }}</time>・<span class="tag {{ $d->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $d->is_prayer ? '代禱事項' : '心情日記' }}</span> @if($d->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif</p>
                         </div>
                     </header>
