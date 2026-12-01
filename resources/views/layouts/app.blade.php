@@ -23,6 +23,7 @@
     @auth<script src="{{ asset('js/side-menu.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/notifications.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/autosave.js') }}?v={{ $appVersion }}" defer></script>
+    <script src="{{ asset('js/pray-inline.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/zoom.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/photo-pick.js') }}?v={{ $appVersion }}" defer></script>
     {{-- 電腦版上次收起選單：畫面出來前就收好，不會先閃一下 --}}

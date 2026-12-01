@@ -3,7 +3,7 @@
      $from：wall／list／show，按完回到哪一頁；$page：列表第幾頁。 --}}
 <div class="diary-actions">
     {{-- 代禱事項是「為你禱告」、心情日記是「阿們」（熊叔叔 11/24 甲：心情日記也加回阿們） --}}
-    <form method="POST" action="{{ route('diaries.pray', $d) }}">
+    <form method="POST" action="{{ route('diaries.pray', $d) }}" data-pray-inline>
         @csrf
         <input type="hidden" name="from" value="{{ $from }}">
         @if ($from === 'wall')@include('diaries.partials.wall-filter-inputs')@endif
@@ -11,7 +11,7 @@
         <button type="submit" class="action-button{{ $d->prayed_by_me ? ' is-on' : '' }}" aria-pressed="{{ $d->prayed_by_me ? 'true' : 'false' }}">
             <img src="{{ asset('images/brand/pray.svg') }}" alt="" width="24" height="24">
             <span>{{ $d->is_prayer ? '為你禱告' : '阿們' }}</span>
-            <span class="action-count">{{ $d->prayers_count }}<span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}</span></span>
+            <span class="action-count"><span data-pray-count>{{ $d->prayers_count }}</span><span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}</span></span>
         </button>
     </form>
     {{-- 日記牆上有留言時，這顆是開關（展開／收起卡片上的留言）；沒有 JS 或不在日記牆時，是連到單篇日記頁的連結 --}}
