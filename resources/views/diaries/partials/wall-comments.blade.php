@@ -24,7 +24,7 @@
          開關在 diaries/partials/interact（data-comments-toggle），動作在 public/js/wall-expand.js。
          沒有 JS 時那顆是連到單篇日記頁的連結，照樣看得到留言。剛留言被擋（有錯誤）時保持展開。 --}}
     @if ($d->comments->isNotEmpty())
-        <div id="wall-comments-list-{{ $d->id }}" class="comment-all" @unless ($bag->has('body')) hidden @endunless>
+        <div id="wall-comments-list-{{ $d->id }}" class="comment-all" @unless ($bag->has('body') || (int) session('comments_open') === $d->id) hidden @endunless>
             <ol class="comment-list">
                 @foreach ($d->comments as $c)
                     <li class="comment-item">

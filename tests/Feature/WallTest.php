@@ -279,4 +279,31 @@ class WallTest extends TestCase
         // 區塊外面沒有露出任何留言
         $this->assertStringNotContainsString('第四則', substr($html, 0, $i) . substr($html, strpos($html, '</ol>', $i)));
     }
+
+    // 熊叔叔 12/2：在日記牆卡片上留言成功後，那一張的留言自動展開（看得到自己剛留的），別張還是收起的
+    public function test_card_comments_open_after_posting_from_wall(): void
+    {
+        $me = $this->member('我');
+        $other = $this->member('別人');
+        $this->befriend($me, $other);
+        $a = $this->writeDiary($other, '第一篇', false);
+        $b = $this->writeDiary($other, '第二篇', false);
+        foreach ([$a, $b] as $d) {
+            $c = new \App\Models\DiaryComment(['body' => '原本就有的留言']);
+            $c->forceFill(['diary_id' => $d->id, 'user_id' => $other->id])->save();
+        }
+
+        $res = $this->actingAs($me)->post(route('diaries.comments.store', $a), ['from' => 'wall', 'body' => '我剛留的'])->assertRedirect();
+        $html = $this->actingAs($me)->get($res->headers->get('Location'))->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/aria-controls="wall-comments-list-' . $a->id . '" aria-expanded="true"/', $html);
+        $this->assertMatchesRegularExpression('/<div id="wall-comments-list-' . $a->id . '" class="comment-all"\s*>/', $html, '剛留言的那張不帶 hidden');
+        $this->assertStringContainsString('我剛留的', $html);
+        $this->assertMatchesRegularExpression('/aria-controls="wall-comments-list-' . $b->id . '" aria-expanded="false"/', $html);
+        $this->assertMatchesRegularExpression('/<div id="wall-comments-list-' . $b->id . '" class="comment-all"\s+hidden\s*>/', $html, '別張還是收起的');
+
+        // 再開一次日記牆（不是剛留言完）：恢復收起
+        $again = $this->actingAs($me)->get('/')->getContent();
+        $this->assertMatchesRegularExpression('/aria-controls="wall-comments-list-' . $a->id . '" aria-expanded="false"/', $again);
+    }
 }

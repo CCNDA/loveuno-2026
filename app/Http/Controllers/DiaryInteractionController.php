@@ -81,7 +81,8 @@ class DiaryInteractionController extends Controller
 
         $to = $fromWall ? $this->wallUrl($request) . '#d' . $diary->id : route('diaries.show', $diary) . '#comment-' . $comment->id;
 
-        return redirect()->to($to)->with('status', '留言送出了。');
+        // 從日記牆留言：回去時讓這一張的留言展開（預設是收起的，不展開會看不到自己剛留的那則；熊叔叔 2026-12-02）
+        return redirect()->to($to)->with('status', '留言送出了。')->with('comments_open', $fromWall ? $diary->id : null);
     }
 
     public function destroyComment(Request $request, Diary $diary, DiaryComment $comment): RedirectResponse
