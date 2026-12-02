@@ -95,7 +95,7 @@ class Phone
         if ($user->phone_verified_at === null || $user->phone_verified_at->gte(self::cutoff())) {
             return false;
         }
-        $user->forceFill(['phone_verified_at' => null])->save();
+        $user->forceFill(['phone_verified_at' => null, 'phone_manual_at' => null])->save();
 
         return true;
     }

@@ -44,6 +44,10 @@ return Application::configure(basePath: dirname(__DIR__))
             },
             // phone.verified：電郵驗證後還要手機認證才能用會員功能（熊叔叔 10/29「1A」）；超過 12 個月要重新認證（「2b照舊站」）
             'phone.verified' => function ($request, $next) {
+                // 管理員不用過手機認證（熊叔叔 2026-12-02「手機認證要直接放行」：協助管理的協會帳號沒有認證過的手機）
+                if ($request->user()?->is_admin) {
+                    return $next($request);
+                }
                 if ($request->user() && \App\Support\Phone::expireIfDue($request->user())) {
                     return redirect()->route('phone.notice')->with('status', '您的手機認證已經超過 12 個月，請重新認證一次。');
                 }

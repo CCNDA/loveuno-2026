@@ -58,6 +58,30 @@
     </dl>
 </section>
 
+@unless ($member->deleted_at)
+<section aria-labelledby="phone-title">
+    <h2 id="phone-title">手機認證</h2>
+    @php($phoneOk = $member->phone_verified_at !== null && $member->phone_verified_at->gte(\App\Support\Phone::cutoff()))
+    @if ($phoneOk)
+        <p>已認證（{{ $member->phone_verified_at->shown()->format('Y/n/j') }}@if ($member->phone_manual_at)，管理員手動通過@endif）。</p>
+    @else
+        @php($pbag = $errors->getBag('phone'))
+        <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@endif</p>
+        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上、或他還沒填過號碼，請他先到認證頁填。</p>
+        <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要手動通過這位會員的手機認證嗎？')">
+            @csrf
+            <div class="field">
+                <label for="phone-note">怎麼核對的（必填，只有後台看得到）</label>
+                <input id="phone-note" name="note" type="text" maxlength="200" required value="{{ old('note') }}" placeholder="例：12/2 來訊號碼與認證頁填的相同"
+                       @if ($pbag->has('note')) aria-invalid="true" aria-describedby="phone-note-error" @endif>
+                @if ($pbag->has('note'))<p id="phone-note-error" class="field-error">{{ $pbag->first('note') }}</p>@endif
+            </div>
+            <button type="submit" class="button">手動通過手機認證</button>
+        </form>
+    @endif
+</section>
+@endunless
+
 @unless ($member->deleted_at || $member->is_admin)
 <section aria-labelledby="suspend-title">
     <h2 id="suspend-title">停用／停權</h2>
@@ -65,12 +89,14 @@
         @php($kindLabel = $member->isOnHold() ? '停用' : '停權')
         <p>{{ $kindLabel }}中{{ $member->isOnHold() ? '（帳號有問題）' : '' }}，原因：{{ $member->suspended_reason !== '' ? $member->suspended_reason : '（沒有記錄）' }}。解除後就可以登入，別人也看得到他（如果{{ $kindLabel }}前他自己沒有暫停帳號）。</p>
         @if ($member->legacy_id && (int) $member->legacy_status < 0)
-            <p class="hint">這是從舊站同步過來的狀態。公測期間請到舊站後台解除，15 分鐘內會同步過來；只在這裡解除的話，舊站還是停著，下次同步也不會自動改回來。</p>
+            {{-- 舊站還停著：這裡不給解除（解了會被同步停回去；熊叔叔 2026-12-02 選乙） --}}
+            <p class="hint">這是從舊站同步過來的狀態，舊站那邊還停著。公測期間請到舊站後台解除，大約 15 分鐘內會同步過來；這裡不能解除。</p>
+        @else
+            <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的{{ $kindLabel }}嗎？')">
+                @csrf
+                <button type="submit" class="button">解除{{ $kindLabel }}</button>
+            </form>
         @endif
-        <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的{{ $kindLabel }}嗎？')">
-            @csrf
-            <button type="submit" class="button">解除{{ $kindLabel }}</button>
-        </form>
     @else
         @php($bag = $errors->getBag('suspend'))
         <p>兩種都是：不能登入（已經登入的會被登出）、別人看不到他的檔案和日記、不能傳紙條或送禮物給他。資料都留著，之後可以解除。差別在顯示的文字。</p>
