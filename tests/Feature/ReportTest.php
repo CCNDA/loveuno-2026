@@ -44,7 +44,7 @@ class ReportTest extends TestCase
         $d = \App\Models\Diary::factory()->for($author)->create(['title' => '一篇日記']);
         $link = route('reports.create', ['user' => $author, 'diary' => $d->id]);
 
-        $this->actingAs($me)->get("/diaries/{$d->id}")->assertOk()->assertSee('檢舉這篇日記…')->assertSee(e($link), false);
+        $this->actingAs($me)->get("/diaries/{$d->id}")->assertOk()->assertSee('檢舉這篇日記')->assertSee(e($link), false);
         $this->actingAs($author)->get("/diaries/{$d->id}")->assertOk()->assertDontSee('檢舉這篇日記…');
 
         // 表單先帶好日記網址；亂帶的 diary 參數只會變成網址文字，不會出錯

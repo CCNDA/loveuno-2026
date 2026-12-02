@@ -11,5 +11,5 @@
     <div><dt>您的時區</dt><dd>{{ app('display_tz') }}（{{ $now->shown()->format('Y/n/j H:i') }}）</dd></div>
 </dl>
 <p class="hint">如果網站一直很慢或打不開，請寫信到 <a href="mailto:{{ config('loveuno.contact_email') }}">{{ config('loveuno.contact_email') }}</a>，告訴我們您用的是手機還是電腦、哪一個瀏覽器。</p>
-<p><a href="{{ route('center.account') }}#settings-title">← 回帳號設定</a></p>
+<p><a class="back-link" href="{{ route('center.account') }}#settings-title">@include('partials.icon', ['name' => 'back'])<span>回帳號設定</span></a></p>
 @endsection

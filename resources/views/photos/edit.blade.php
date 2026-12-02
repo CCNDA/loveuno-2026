@@ -40,5 +40,5 @@
     </form>
 @endif
 
-<p><a href="{{ route('me') }}">← 回我的檔案</a></p>
+<p><a class="back-link" href="{{ route('me') }}">@include('partials.icon', ['name' => 'back'])<span>回我的檔案</span></a></p>
 @endsection

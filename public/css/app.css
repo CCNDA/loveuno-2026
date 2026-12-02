@@ -527,6 +527,12 @@ html.fs-large { font-size: 118.75%; }
 .rel-actions a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--button); text-decoration: none; }
 .rel-actions a:hover span, .rel-actions a:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
 .rel-actions svg, .rel-actions img { flex: none; }
+/* 圖示＋文字的操作（熊叔叔 2026-12-02：不要用底線文字連結）。連結用 .rel-actions／.back-link，表單裡的按鈕用 .icon-action，長相一樣 */
+.icon-action, .back-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--button); font: inherit; text-decoration: none; cursor: pointer; }
+.icon-action:hover span:not(.visually-hidden), .icon-action:focus-visible span:not(.visually-hidden), .back-link:hover span, .back-link:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
+.icon-action svg, .back-link svg { flex: none; }
+.rel-actions.danger-zone { margin-top: 32px; }
+.diary-owner-actions { margin-top: 8px; }
 .rel-actions.wall-write { gap: 0 14px; }
 .rel-actions.wall-write a { gap: 4px; padding: 0; }
 .home-wall .wall-head { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }

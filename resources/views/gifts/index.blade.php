@@ -48,7 +48,7 @@
     <section class="notes-thread gift-pane" aria-labelledby="gift-pane-title">
         @if ($other)
             <h2 id="gift-pane-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的禮物</h2>
-            <p class="notes-back"><a href="{{ route('gifts.index') }}">← 回禮物清單</a></p>
+            <p class="notes-back"><a class="back-link" href="{{ route('gifts.index') }}">@include('partials.icon', ['name' => 'back'])<span>回禮物清單</span></a></p>
         @else
             <h2 id="gift-pane-title" class="visually-hidden">禮物內容</h2>
         @endif
