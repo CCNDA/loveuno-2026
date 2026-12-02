@@ -14,8 +14,8 @@
             <span class="action-count"><span data-pray-count>{{ $d->prayers_count }}</span><span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}</span></span>
         </button>
     </form>
-    {{-- 日記牆上有留言時，這顆是開關（展開／收起卡片上的留言）；沒有 JS 或不在日記牆時，是連到單篇日記頁的連結 --}}
-    @php($toggle = $from === 'wall' && $d->relationLoaded('comments') && $d->comments->isNotEmpty())
+    {{-- 心情日記牆上有留言時，這顆是開關（展開／收起卡片上的留言）；沒有 JS 或不在心情日記牆時，是連到單篇日記頁的連結 --}}
+    @php($toggle = in_array($from, ['wall', 'member'], true) && $d->relationLoaded('comments') && $d->comments->isNotEmpty())
     {{-- 展開的兩種情況：剛留言被擋（有錯誤）、剛留言成功（session comments_open 是這一篇） --}}
     @php($opened = $toggle && ($errors->getBag('comment' . $d->id)->has('body') || (int) session('comments_open') === $d->id))
     <a class="action-button{{ $opened ? ' is-on' : '' }}" href="{{ route('diaries.show', $d) }}#comments-title"

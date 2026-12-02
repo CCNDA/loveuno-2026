@@ -131,7 +131,7 @@ class WallTest extends TestCase
         $this->writeDiary($other, '今天的心情', false);
         $this->writeDiary($other, '請為我禱告', true);
 
-        $this->actingAs($me)->get('/')->assertOk()->assertSee('生活日記牆')
+        $this->actingAs($me)->get('/')->assertOk()->assertSee('心情日記牆')
             ->assertSee('今天的心情')->assertSee('請為我禱告')
             ->assertSee('<span class="tag tag-diary">心情日記</span>', false)
             ->assertSee('<span class="tag tag-prayer">代禱事項</span>', false);
@@ -240,7 +240,7 @@ class WallTest extends TestCase
         $this->actingAs($me)->get('/?page=2')->assertOk()->assertSee('好友推薦')->assertSee('第1篇日記'); // 沒有 JS：一般的下一頁
     }
 
-    // 寫日記對話框（設計稿 235:8504）：首頁有對話框，送出去 diaries.store；類型 1 就是代禱
+    // 寫心情日記對話框（設計稿 235:8504）：首頁有對話框，送出去 diaries.store；類型 1 就是代禱
     public function test_wall_has_write_dialog_and_select_posts_prayer(): void
     {
         $me = $this->member('我');
@@ -254,7 +254,7 @@ class WallTest extends TestCase
         $this->assertFalse((bool) $me->diaries()->where('title', '下拉選心情')->value('is_prayer'));
     }
 
-    // 熊叔叔 12/2：日記牆卡片的留言預設全部收起來，點「看 N 則留言」才展開、再點「收起留言」（11/6 原本是先露最新 2 則）
+    // 熊叔叔 12/2：心情日記牆卡片的留言預設全部收起來，點「看 N 則留言」才展開、再點「收起留言」（11/6 原本是先露最新 2 則）
     public function test_wall_comments_are_collapsed_by_default_and_can_close_again(): void
     {
         $me = \App\Models\User::factory()->create();
@@ -280,7 +280,7 @@ class WallTest extends TestCase
         $this->assertStringNotContainsString('第四則', substr($html, 0, $i) . substr($html, strpos($html, '</ol>', $i)));
     }
 
-    // 熊叔叔 12/2：在日記牆卡片上留言成功後，那一張的留言自動展開（看得到自己剛留的），別張還是收起的
+    // 熊叔叔 12/2：在心情日記牆卡片上留言成功後，那一張的留言自動展開（看得到自己剛留的），別張還是收起的
     public function test_card_comments_open_after_posting_from_wall(): void
     {
         $me = $this->member('我');
@@ -302,7 +302,7 @@ class WallTest extends TestCase
         $this->assertMatchesRegularExpression('/aria-controls="wall-comments-list-' . $b->id . '" aria-expanded="false"/', $html);
         $this->assertMatchesRegularExpression('/<div id="wall-comments-list-' . $b->id . '" class="comment-all"\s+hidden\s*>/', $html, '別張還是收起的');
 
-        // 再開一次日記牆（不是剛留言完）：恢復收起
+        // 再開一次心情日記牆（不是剛留言完）：恢復收起
         $again = $this->actingAs($me)->get('/')->getContent();
         $this->assertMatchesRegularExpression('/aria-controls="wall-comments-list-' . $a->id . '" aria-expanded="false"/', $again);
     }

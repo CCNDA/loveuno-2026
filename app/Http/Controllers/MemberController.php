@@ -75,7 +75,12 @@ class MemberController extends Controller
             ? AlbumPhoto::where('user_id', $user->id)->where('status', '!=', 'rejected')->orderBy('id')->get()->filter->visibleTo($viewer)->values()
             : collect();
         $diaries = $tab === 'diary'
-            ? $user->diaries()->visibleTo($viewer)->orderByDesc('published_on')->orderByDesc('id')->paginate(10)->withQueryString()
+            ? $user->diaries()->visibleTo($viewer)
+                // 跟心情日記牆同一套卡片：阿們數、我按過沒、留言（不含封鎖對象與停用帳號的）
+                ->with(['user.profile'])
+                ->withInteractions($viewer)
+                ->with(['comments' => fn ($q) => $q->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active())->with('user.profile')->orderBy('created_at')->orderBy('id')])
+                ->orderByDesc('published_on')->orderByDesc('id')->paginate(10)->withQueryString()
             : collect();
 
         return view('members.show', [

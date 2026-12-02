@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
-// 寫日記／代禱的草稿：每人每種（diary／prayer）一份，只有本人看得到，只留當天（熊叔叔 2026-12-01）。
+// 寫心情日記／代禱的草稿：每人每種（diary／prayer）一份，只有本人看得到，只留當天（熊叔叔 2026-12-01）。
 // user_id 不在 Fillable：只能由程式指定。
 #[Fillable(['kind', 'title', 'body', 'visibility', 'form_token'])]
 class DiaryDraft extends Model

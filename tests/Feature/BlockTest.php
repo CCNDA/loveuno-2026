@@ -38,7 +38,7 @@ class BlockTest extends TestCase
         $this->actingAs($b)->get('/members')->assertDontSee('甲');
         $this->assertSame(1, Note::count());
 
-        // 甲那邊：日記牆、列表、紙條清單都看不到乙；乙的日記 404
+        // 甲那邊：心情日記牆、列表、紙條清單都看不到乙；乙的日記 404
         $this->actingAs($a)->get('/diaries')->assertDontSee('乙的日記');
         $this->actingAs($a)->get("/diaries/{$d->id}")->assertNotFound();
         $this->actingAs($a)->get('/members')->assertDontSee('乙');
@@ -71,7 +71,7 @@ class BlockTest extends TestCase
         // 乙打甲的確認頁、送出封鎖：都是 404（跟檔案頁一樣）
         $this->actingAs($b)->get("/members/{$a->id}/block")->assertNotFound();
         $this->actingAs($b)->post("/members/{$a->id}/block")->assertNotFound();
-        // 乙的日記牆看不到甲的日記；甲的照片 404
+        // 乙的心情日記牆看不到甲的日記；甲的照片 404
         $this->actingAs($b)->get('/diaries')->assertDontSee('甲的日記標題');
         $this->actingAs($b)->get("/photos/{$a->id}")->assertNotFound();
         // 甲看乙的檔案頁，沒有乙的日記標題（只有已封鎖提示）

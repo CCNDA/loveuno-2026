@@ -74,5 +74,5 @@
     @endif
 </section>
 
-<p><a href="{{ route('home') }}">← 回生活日記牆</a></p>
+<p><a href="{{ route('home') }}">← 回心情日記牆</a></p>
 @endsection

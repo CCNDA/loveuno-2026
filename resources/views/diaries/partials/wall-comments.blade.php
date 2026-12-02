@@ -1,4 +1,4 @@
-{{-- 日記牆卡片上的留言（設計稿 DiaryWall 的 CommentZone；熊叔叔 10/29「2照設計」）。
+{{-- 心情日記牆卡片上的留言（設計稿 DiaryWall 的 CommentZone；熊叔叔 10/29「2照設計」）。
      $d->comments 由 HomeController 載入（已排除封鎖對象，舊的在前）。熊叔叔 12/2：留言預設收起，卡片上的「留言 N」是開關（11/6 原本是先顯示最新 2 則＋「更多」）。 --}}
 @php
     $bag = $errors->getBag('comment' . $d->id);
@@ -7,8 +7,9 @@
     @if ($d->commentableBy(auth()->user()))
     <form method="POST" action="{{ route('diaries.comments.store', $d) }}" class="wall-comment-form" novalidate>
         @csrf
-        <input type="hidden" name="from" value="wall">
-        @include('diaries.partials.wall-filter-inputs')
+        {{-- $from：wall（心情日記牆，預設）或 member（會員頁的心情日記分頁）；送出後回原來那一頁 --}}
+        <input type="hidden" name="from" value="{{ ($from ?? 'wall') === 'member' ? 'member' : 'wall' }}">
+        @if (($from ?? 'wall') === 'member')@if (($page ?? 1) > 1)<input type="hidden" name="page" value="{{ $page }}">@endif @else @include('diaries.partials.wall-filter-inputs')@endif
         <label for="comment-body-{{ $d->id }}" class="visually-hidden">留言給〈{{ $d->title }}〉</label>
         <input id="comment-body-{{ $d->id }}" name="body" type="text" maxlength="500" placeholder="請輸入留言" required
                value="{{ $bag->any() ? old('body') : '' }}"

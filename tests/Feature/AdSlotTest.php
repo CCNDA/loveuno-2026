@@ -80,8 +80,8 @@ class AdSlotTest extends TestCase
         $this->assertSame(1, substr_count($html, 'https://securepubads.g.doubleclick.net/tag/js/gpt.js'));
         $this->assertSame(1, substr_count($html, 'js/ads.js'));
         $this->assertLessThan(strpos($html, 'div-gpt-ad-LoveunoB'), strpos($html, 'div-gpt-ad-LoveunoA'));   // A 在上、B 在下
-        // 兩個廣告都在右欄最下面：排在日記牆、歡迎新朋友之後（熊叔叔 12/1「廣告不要干擾主要功能」）
-        $this->assertGreaterThan(strpos($html, '生活日記牆'), strpos($html, 'div-gpt-ad-LoveunoA'));
+        // 兩個廣告都在右欄最下面：排在心情日記牆、歡迎新朋友之後（熊叔叔 12/1「廣告不要干擾主要功能」）
+        $this->assertGreaterThan(strpos($html, '心情日記牆'), strpos($html, 'div-gpt-ad-LoveunoA'));
         $this->assertGreaterThan(strpos($html, 'class="home-side"'), strpos($html, 'div-gpt-ad-LoveunoA'));
         $this->assertSame(0, substr_count(substr($html, strpos($html, 'div-gpt-ad-LoveunoA')), 'welcome-new'));
     }

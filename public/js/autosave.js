@@ -49,7 +49,7 @@
         var url = form.getAttribute('data-autosave');
         var groups = (form.getAttribute('data-autosave-groups') || '').split(';').map(function (g) { return g.trim().split(/\s+/).filter(Boolean); });
         var timers = {}, lastSaved = {}, busy = {}, again = {};
-        // data-autosave-keep-submit：這張表單的送出鈕是「發佈」（寫日記的草稿），不能藏
+        // data-autosave-keep-submit：這張表單的送出鈕是「發佈」（寫心情日記的草稿），不能藏
         if (!form.hasAttribute('data-autosave-keep-submit')) { form.classList.add('is-autosaving'); } // CSS 把存檔鈕藏起來
         var savedWord = form.getAttribute('data-autosave-saved') || '已儲存';
         var stopped = false; // 按了送出（發佈）之後不再自動存，免得發佈完又多出一份草稿

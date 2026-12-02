@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-// 阿們／為你禱告當場更新（熊叔叔 2026-12-02「日記牆點下阿門應該即時更新不是送出重整頁面」）
+// 阿們／為你禱告當場更新（熊叔叔 2026-12-02「心情日記牆點下阿門應該即時更新不是送出重整頁面」）
 class PrayInlineTest extends TestCase
 {
     use RefreshDatabase;

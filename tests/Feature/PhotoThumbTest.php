@@ -97,7 +97,7 @@ class PhotoThumbTest extends TestCase
     {
         Storage::fake('local');
         config(['loveuno.legacy_photo_url' => self::BASE]);
-        // 做一張很小的 PNG，再把標頭（IHDR）的寬高改成 6000×6000（3600 萬像素）並重算 CRC：getimagesize 讀到的是超大尺寸
+        // 做一張很小的 PNG，再把標頭（IHDR）的寬高改成 6000×6000（3600 萬像素，超過上限 2500 萬）並重算 CRC：getimagesize 讀到的是超大尺寸
         $im = imagecreatetruecolor(8, 8);
         ob_start();
         imagepng($im);
@@ -114,6 +114,113 @@ class PhotoThumbTest extends TestCase
         $this->assertSame('image/png', $out['type']);
         $this->assertCount(0, Storage::disk('local')->allFiles('thumbs'), '沒有寫快取');
         $this->assertGreaterThan(PhotoStore::THUMB_MAX_PIXELS, 6000 * 6000);
+    }
+
+    // 手機原圖大小（4284×5712，2447 萬像素）要縮得出來：12/2 上公測站時就是這種圖被 2000 萬的上限擋掉、15MB 照舊整張傳
+    public function test_phone_sized_original_gets_a_thumb(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $this->assertGreaterThan(4284 * 5712, PhotoStore::THUMB_MAX_PIXELS);
+        $this->assertLessThan(4284 * 5712, PhotoStore::THUMB_BIG_PIXELS, '這種大小要走「暫時加記憶體」那條');
+        $big = $this->phoneJpeg();
+        Http::fake(['*' => Http::response($big, 200)]);
+
+        $out = PhotoStore::thumb('legacy:member_photo/image/2019/phone.jpg');
+
+        $this->assertNotNull($out);
+        $info = getimagesizefromstring($out['bytes']);
+        $this->assertSame([320, 320], [$info[0], $info[1]]);
+        $this->assertCount(1, array_filter(Storage::disk('local')->allFiles('thumbs'), fn ($f) => str_ends_with($f, '.jpg')));
+    }
+
+    private function phoneJpeg(): string
+    {
+        $im = imagecreatetruecolor(4284, 5712);
+        ob_start();
+        imagejpeg($im, null, 60);
+        $big = (string) ob_get_clean();
+        imagedestroy($im);
+
+        return $big;
+    }
+
+    // 記憶體上限調不上去（例如被 php-fpm 的 php_admin_value 鎖住）：大圖不解碼、回原圖、不寫快取（小布 2026-12-02 審查）
+    public function test_big_image_returns_original_when_memory_limit_cannot_be_raised(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $big = $this->phoneJpeg();
+        Http::fake(['*' => Http::response($big, 200)]);
+        PhotoStore::$raiseMemoryUsing = fn (string $to) => false;
+        try {
+            $out = PhotoStore::thumb('legacy:member_photo/image/2019/phone.jpg');
+        } finally {
+            PhotoStore::$raiseMemoryUsing = null;
+        }
+
+        $this->assertSame(strlen($big), strlen($out['bytes']), '回的是原圖');
+        $this->assertCount(0, array_filter(Storage::disk('local')->allFiles('thumbs'), fn ($f) => str_ends_with($f, '.jpg')), '沒有寫快取');
+    }
+
+    // 小圖不用鎖：鎖被別人拿著也照樣做得出縮圖
+    public function test_small_images_do_not_wait_for_the_big_image_lock(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        Http::fake(['*' => Http::response($this->bigJpeg(800, 800), 200)]);
+        Storage::disk('local')->makeDirectory('thumbs');
+        $held = fopen(Storage::disk('local')->path('thumbs/.big.lock'), 'c');
+        $this->assertTrue(flock($held, LOCK_EX | LOCK_NB));
+        try {
+            $small = PhotoStore::thumb('legacy:member_photo/image/2019/small.jpg');
+        } finally {
+            flock($held, LOCK_UN);
+            fclose($held);
+        }
+        $this->assertSame(320, getimagesizefromstring($small['bytes'])[0]);
+    }
+
+    // 已經有別的請求在解大圖（鎖被拿走）：這一次給原圖、不寫快取；鎖放掉之後就做得出縮圖
+    public function test_only_one_big_image_is_decoded_at_a_time(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $big = $this->phoneJpeg();
+        Http::fake(['*' => Http::response($big, 200)]);
+        Storage::disk('local')->makeDirectory('thumbs');
+        $held = fopen(Storage::disk('local')->path('thumbs/.big.lock'), 'c');
+        $this->assertTrue(flock($held, LOCK_EX | LOCK_NB));
+        try {
+            $out = PhotoStore::thumb('legacy:member_photo/image/2019/phone.jpg');
+            $this->assertSame(strlen($big), strlen($out['bytes']), '鎖被別人拿著：回原圖');
+            $this->assertCount(0, array_filter(Storage::disk('local')->allFiles('thumbs'), fn ($f) => str_ends_with($f, '.jpg')));
+        } finally {
+            flock($held, LOCK_UN);
+            fclose($held);
+        }
+
+        $again = PhotoStore::thumb('legacy:member_photo/image/2019/phone.jpg');
+        $info = getimagesizefromstring($again['bytes']);
+        $this->assertSame([320, 320], [$info[0], $info[1]], '鎖放掉後做得出縮圖');
+    }
+
+    public function test_raise_memory_limit_only_goes_up(): void
+    {
+        $before = ini_get('memory_limit');
+        try {
+            ini_set('memory_limit', '1024M');
+            $this->assertTrue(PhotoStore::raiseMemoryLimit('512M'));
+            $this->assertSame('1024M', ini_get('memory_limit'), '已經比較大就不往下調');
+            ini_set('memory_limit', '256M');
+            PhotoStore::raiseMemoryLimit('512M');
+            $this->assertSame('512M', ini_get('memory_limit'));
+            ini_set('memory_limit', '-1');
+            PhotoStore::raiseMemoryLimit('512M');
+            $this->assertSame('-1', ini_get('memory_limit'), '不限制的不動');
+        } finally {
+            ini_set('memory_limit', (string) $before);
+        }
     }
 
     public function test_avatar_markup_asks_for_thumb(): void

@@ -10,7 +10,7 @@ use Tests\TestCase;
 
 // 小薇 11/6 紀錄片回報：和小布已是朋友，日記內頁 /diaries/82 卻顯示「成為 小布 的朋友以後才能留言」。
 // 原因：DiaryController::show 用 load('user:id,name') 只載作者的 id、name，isReachableBy 看 $this->user->is_active 拿到 null，
-// 非作者一律判成「看不到」→ 沒有留言框。日記牆是整筆載入，所以只有內頁壞。
+// 非作者一律判成「看不到」→ 沒有留言框。心情日記牆是整筆載入，所以只有內頁壞。
 class DiaryShowCommentTest extends TestCase
 {
     use RefreshDatabase;

@@ -11,7 +11,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 
 // 頁首通知鈴點開的浮動框（設計稿 Info_Description 819:11123；熊叔叔 2026-11-05 TG「右上角通知可以點開浮動的資訊」）：
-// 系統公告、收到紙條、別人在我的日記留言、收到禮物、約會邀請、好友生日。只看最近 14 天、最多 10 則，新的在前。
+// 系統公告、收到紙條、別人在我的心情日記留言、收到禮物、約會邀請、好友生日。只看最近 14 天、最多 10 則，新的在前。
 class Notifications
 {
     public const DAYS = 14;

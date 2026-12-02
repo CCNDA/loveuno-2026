@@ -7,7 +7,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 // 愛諾積點：給點、花點都走這裡，一筆紀錄（point_transactions）配一次餘額（users.points）更新，放在同一個交易裡。
-// 點數照設計稿 PageMemberPoints/PointAward.tsx；設計稿沒有的（寫日記）照舊站 member/write_diary.php。
+// 點數照設計稿 PageMemberPoints/PointAward.tsx；設計稿沒有的（寫心情日記）照舊站 member/write_diary.php。
 class Points
 {
     // 任務獎勵（一次性，ref = once）
@@ -26,7 +26,7 @@ class Points
     // 每天一次（ref = 日期）
     public const DAILY = [
         'daily_login' => [1, '每日登入'],
-        'diary' => [3, '寫日記'],
+        'diary' => [3, '寫心情日記'],
     ];
 
     // 花點（設計稿「可花費積點項目」）

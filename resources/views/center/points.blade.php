@@ -6,7 +6,7 @@
 @include('center.tabs', ['current' => 'points'])
 
 <h2>愛積點</h2>
-<p class="prose">在愛諾園，您只要寫日記、完成會員資料建檔，都可以累積愛諾積點，而這些積點也是您在愛諾園認識新朋友的必需品。無論是送禮、或是約網友見面，都需要使用愛諾積點喔。現在就開始努力累積您的愛諾積點吧！</p>
+<p class="prose">在愛諾園，您只要寫心情日記、完成會員資料建檔，都可以累積愛諾積點，而這些積點也是您在愛諾園認識新朋友的必需品。無論是送禮、或是約網友見面，都需要使用愛諾積點喔。現在就開始努力累積您的愛諾積點吧！</p>
 <p class="points-balance">我目前的愛諾積點：<strong>{{ $user->points }}</strong> 點</p>
 
 <nav aria-label="愛積點" class="center-subtabs">

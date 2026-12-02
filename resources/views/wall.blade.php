@@ -1,14 +1,14 @@
 @extends('layouts.app')
 
-@section('title', '生活日記牆')
+@section('title', '心情日記牆')
 @section('main_class', 'wrap wrap-wide')
 
 @section('content')
 {{-- 照設計稿 Figma 首頁（電腦版 Index 6:6038、手機版 Index - Mobile 216:8236；熊叔叔 2026-11-05 TG「有照著 figma 走嗎」→ A）：
-     電腦版兩欄——左：好友推薦、生活日記牆；右：特殊節日、歡迎新朋友、廣告（300×250）。
-     手機版一欄：好友推薦、特殊節日、生活日記牆、廣告、歡迎新朋友（右欄 display: contents，用 order 排）。
+     電腦版兩欄——左：好友推薦、心情日記牆；右：特殊節日、歡迎新朋友、廣告（300×250）。
+     手機版一欄：好友推薦、特殊節日、心情日記牆、廣告、歡迎新朋友（右欄 display: contents，用 order 排）。
      篩選（全部人／只看朋友 × 全部／心情日記／代禱事項）設計稿沒有，熊叔叔 11/5 要的，放在標題下面一列小按鈕。 --}}
-<h1 class="visually-hidden">生活日記牆</h1>
+<h1 class="visually-hidden">心情日記牆</h1>
 @if ($pendingDates > 0)
     <p class="notice"><a href="{{ route('meetups.index') }}">您有 {{ $pendingDates }} 個約會邀請等您回覆，去看看 →</a></p>
 @endif
@@ -41,7 +41,7 @@
 
     <section aria-labelledby="wall-title" class="card home-wall">
         <div class="wall-head">
-            <h2 id="wall-title">生活日記牆</h2>
+            <h2 id="wall-title">心情日記牆</h2>
             <p class="wall-write">
                 <a href="{{ route('diaries.create') }}" data-write-dialog="0">寫心情日記</a>
                 <a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1">寫代禱事項</a>
@@ -54,13 +54,13 @@
             $kindLabel = ['all' => '日記', 'diary' => '心情日記', 'prayer' => '代禱事項'][$kind];
         @endphp
         <div class="wall-filters">
-            <nav aria-label="生活日記牆：看誰的">
+            <nav aria-label="心情日記牆：看誰的">
                 <ul class="chip-group">
                     <li><a href="{{ $wallLink(['scope' => null]) }}" @if ($scope === 'all') aria-current="page" @endif>全部人</a></li>
                     <li><a href="{{ $wallLink(['scope' => 'friends']) }}" @if ($scope === 'friends') aria-current="page" @endif>只看朋友</a></li>
                 </ul>
             </nav>
-            <nav aria-label="生活日記牆：看哪一種">
+            <nav aria-label="心情日記牆：看哪一種">
                 <ul class="chip-group">
                     <li><a href="{{ $wallLink(['kind' => null]) }}" @if ($kind === 'all') aria-current="page" @endif>全部</a></li>
                     <li><a href="{{ $wallLink(['kind' => 'diary']) }}" @if ($kind === 'diary') aria-current="page" @endif>心情日記</a></li>
@@ -95,10 +95,10 @@
 <script src="{{ asset('js/ads.js') }}?v={{ $appVersion }}" defer></script>
 @endif
 
-{{-- 設計稿電腦版右下角浮動的寫日記按鈕（手機版用底部選單的「寫日記」，所以 640px 以下不顯示） --}}
-<a class="fab-write" href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="28" height="28"><span class="visually-hidden">寫日記</span></a>
+{{-- 設計稿電腦版右下角浮動的寫心情日記按鈕（手機版用底部選單的「寫心情日記」，所以 640px 以下不顯示） --}}
+<a class="fab-write" href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="28" height="28"><span class="visually-hidden">寫心情日記</span></a>
 
-{{-- 寫日記對話框（設計稿 235:8504「心情日記 / 需要代禱」） --}}
+{{-- 寫心情日記對話框（設計稿 235:8504「心情日記 / 需要代禱」） --}}
 @php($draft = new \App\Models\Diary(['visibility' => 'public', 'is_prayer' => false]))
 @php($wDrafts = \App\Models\DiaryDraft::query()->where('user_id', auth()->id())->today()->get()->keyBy('kind')
     ->map(fn ($d) => ['title' => $d->title, 'body' => (string) $d->body, 'visibility' => $d->visibility, 'time' => $d->updated_at->format('H:i')]))

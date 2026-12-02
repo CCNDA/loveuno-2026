@@ -27,7 +27,7 @@ class NotificationTest extends TestCase
         $other = $this->member("留言的人");
         $this->actingAs($me)->get("/")->assertSee("<details class=\"notif\">", false)->assertSee("最近兩週沒有新通知");
 
-        $d = $me->diaries()->create(["title" => "我的日記", "body" => "內容", "visibility" => "public", "published_on" => now()->toDateString()]);
+        $d = $me->diaries()->create(["title" => "我的心情日記", "body" => "內容", "visibility" => "public", "published_on" => now()->toDateString()]);
         $c = new DiaryComment(["body" => "加油"]);
         $c->user_id = $other->id;
         $c->diary_id = $d->id;
@@ -38,7 +38,7 @@ class NotificationTest extends TestCase
         $mine->save();
 
         $html = $this->actingAs($me)->get("/")->getContent();
-        $this->assertStringContainsString("留言的人 回應了你的日記〈我的日記〉。", $html);
+        $this->assertStringContainsString("留言的人 回應了你的日記〈我的心情日記〉。", $html);
         $this->assertStringContainsString("/diaries/" . $d->id . "#comments-title", $html);
         $this->assertStringNotContainsString("我 回應了你的日記", $html); // 自己留的不算
         $this->assertStringContainsString("剛剛", $html);

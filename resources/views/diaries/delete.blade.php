@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', '刪掉日記')
+@section('title', '刪掉心情日記')
 
 @section('content')
 <h1>確定要刪掉這篇日記嗎？</h1>

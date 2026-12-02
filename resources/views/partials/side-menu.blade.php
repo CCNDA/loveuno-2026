@@ -34,8 +34,8 @@
         @else
         <nav aria-label="選單">
             <ul class="side-menu-list">
-                <li><a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>生活日記牆</a></li>
-                <li><a href="{{ route('diaries.index', ['mine' => 1]) }}" @if(request()->routeIs('diaries.index') && request()->boolean('mine')) aria-current="page" @endif>我的日記</a></li>
+                <li><a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>心情日記牆</a></li>
+                <li><a href="{{ route('diaries.index', ['mine' => 1]) }}" @if(request()->routeIs('diaries.index') && request()->boolean('mine')) aria-current="page" @endif>我的心情日記</a></li>
                 <li><a href="{{ route('members.index') }}" @if(request()->routeIs('members.index')) aria-current="page" @endif>認識朋友</a></li>
                 <li><a href="{{ route('notes.index') }}" @if(request()->routeIs('notes.*')) aria-current="page" @endif>傳紙條@if(($unreadNotes ?? 0) > 0) <span class="badge" aria-hidden="true">{{ $unreadNotes }}</span><span class="visually-hidden">，有 {{ $unreadNotes }} 則未讀</span>@endif</a></li>
                 <li><a href="{{ route('meetups.index') }}" @if(request()->routeIs('meetups.*')) aria-current="page" @endif>約會</a></li>

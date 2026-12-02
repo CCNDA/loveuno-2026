@@ -29,7 +29,7 @@ class SideMenuTest extends TestCase
         $this->assertStringContainsString('class="has-bottom-nav has-side-menu"', $html);
         $this->assertStringNotContainsString('role="dialog"', $html);
         $menu = substr($html, strpos($html, 'id="side-menu"'));
-        $items = ['生活日記牆', '我的日記', '認識朋友', '傳紙條', '約會', '愛的見證', '關於愛諾園', '支持奉獻', '聯絡我們', '常見問題', '登出', '服務條款', '隱私權政策'];
+        $items = ['心情日記牆', '我的心情日記', '認識朋友', '傳紙條', '約會', '愛的見證', '關於愛諾園', '支持奉獻', '聯絡我們', '常見問題', '登出', '服務條款', '隱私權政策'];
         $pos = array_map(fn ($t) => strpos($menu, '>' . $t), $items);
         $this->assertNotContains(false, $pos, '缺項目');
         $sorted = $pos;
@@ -59,8 +59,8 @@ class SideMenuTest extends TestCase
         $other = $this->member('別人');
         $me->diaries()->create(['title' => '我寫的', 'body' => '內容', 'visibility' => 'public', 'published_on' => now()->toDateString()]);
         $other->diaries()->create(['title' => '別人寫的', 'body' => '內容', 'visibility' => 'public', 'published_on' => now()->toDateString()]);
-        $this->actingAs($me)->get('/diaries?mine=1')->assertSee('我的日記')->assertSee('我寫的')->assertDontSee('別人寫的');
-        $this->actingAs($me)->get('/diaries')->assertRedirect('/'); // 大家的日記＝生活日記牆（熊叔叔 11/6）
+        $this->actingAs($me)->get('/diaries?mine=1')->assertSee('我的心情日記')->assertSee('我寫的')->assertDontSee('別人寫的');
+        $this->actingAs($me)->get('/diaries')->assertRedirect('/'); // 大家的日記＝心情日記牆（熊叔叔 11/6）
         $this->actingAs($me)->get('/')->assertSee('我寫的')->assertSee('別人寫的');
     }
 }

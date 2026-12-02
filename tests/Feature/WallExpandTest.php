@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-// 生活日記牆：內文只露 3 行，可以就地展開（熊叔叔 2026-11-30 TG「字太多了，應該只有三行就好，需要再展開」）
+// 心情日記牆：內文只露 3 行，可以就地展開（熊叔叔 2026-11-30 TG「字太多了，應該只有三行就好，需要再展開」）
 // 是否超過 3 行要看瀏覽器排版，伺服器端只驗：全文都在、套了 3 行的 class、展開鈕先藏著、有載入量測用的 JS
 class WallExpandTest extends TestCase
 {

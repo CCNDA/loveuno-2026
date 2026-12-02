@@ -11,7 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-// 首頁：沒登入是介紹頁；登入後是日記牆（照 loveuno-web 版型：上面好友推薦、下面日記卡片）
+// 首頁：沒登入是介紹頁；登入後是心情日記牆（照 loveuno-web 版型：上面好友推薦、下面日記卡片）
 class HomeController extends Controller
 {
     public function __invoke(Request $request): View|RedirectResponse|\Illuminate\Http\Response
