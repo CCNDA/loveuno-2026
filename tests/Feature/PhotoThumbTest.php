@@ -97,14 +97,14 @@ class PhotoThumbTest extends TestCase
     {
         Storage::fake('local');
         config(['loveuno.legacy_photo_url' => self::BASE]);
-        // 做一張很小的 PNG，再把標頭（IHDR）的寬高改成 6000×6000（3600 萬像素）並重算 CRC：getimagesize 讀到的是超大尺寸
+        // 做一張很小的 PNG，再把標頭（IHDR）的寬高改成 7000×7000（4900 萬像素，超過上限 4000 萬）並重算 CRC：getimagesize 讀到的是超大尺寸
         $im = imagecreatetruecolor(8, 8);
         ob_start();
         imagepng($im);
         $png = (string) ob_get_clean();
-        $ihdr = 'IHDR' . pack('N2', 6000, 6000) . substr($png, 24, 5);
+        $ihdr = 'IHDR' . pack('N2', 7000, 7000) . substr($png, 24, 5);
         $huge = substr($png, 0, 12) . $ihdr . pack('N', crc32($ihdr)) . substr($png, 33);
-        $this->assertSame([6000, 6000], array_slice(getimagesizefromstring($huge), 0, 2));
+        $this->assertSame([7000, 7000], array_slice(getimagesizefromstring($huge), 0, 2));
         Http::fake(['*' => Http::response($huge, 200)]);
 
         $out = PhotoStore::thumb('legacy:member_photo/image/2019/huge.png');
@@ -113,7 +113,47 @@ class PhotoThumbTest extends TestCase
         $this->assertSame($huge, $out['bytes'], '回的是原圖');
         $this->assertSame('image/png', $out['type']);
         $this->assertCount(0, Storage::disk('local')->allFiles('thumbs'), '沒有寫快取');
-        $this->assertGreaterThan(PhotoStore::THUMB_MAX_PIXELS, 6000 * 6000);
+        $this->assertGreaterThan(PhotoStore::THUMB_MAX_PIXELS, 7000 * 7000);
+    }
+
+    // 手機原圖大小（4284×5712，2447 萬像素）要縮得出來：12/2 上公測站時就是這種圖被 2000 萬的上限擋掉、15MB 照舊整張傳
+    public function test_phone_sized_original_gets_a_thumb(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $this->assertGreaterThan(4284 * 5712, PhotoStore::THUMB_MAX_PIXELS);
+        $this->assertLessThan(4284 * 5712, PhotoStore::THUMB_BIG_PIXELS, '這種大小要走「暫時加記憶體」那條');
+        $im = imagecreatetruecolor(4284, 5712);
+        ob_start();
+        imagejpeg($im, null, 60);
+        $big = (string) ob_get_clean();
+        imagedestroy($im);
+        Http::fake(['*' => Http::response($big, 200)]);
+
+        $out = PhotoStore::thumb('legacy:member_photo/image/2019/phone.jpg');
+
+        $this->assertNotNull($out);
+        $info = getimagesizefromstring($out['bytes']);
+        $this->assertSame([320, 320], [$info[0], $info[1]]);
+        $this->assertCount(1, Storage::disk('local')->allFiles('thumbs'));
+    }
+
+    public function test_raise_memory_limit_only_goes_up(): void
+    {
+        $before = ini_get('memory_limit');
+        try {
+            ini_set('memory_limit', '1024M');
+            PhotoStore::raiseMemoryLimit('512M');
+            $this->assertSame('1024M', ini_get('memory_limit'), '已經比較大就不往下調');
+            ini_set('memory_limit', '256M');
+            PhotoStore::raiseMemoryLimit('512M');
+            $this->assertSame('512M', ini_get('memory_limit'));
+            ini_set('memory_limit', '-1');
+            PhotoStore::raiseMemoryLimit('512M');
+            $this->assertSame('-1', ini_get('memory_limit'), '不限制的不動');
+        } finally {
+            ini_set('memory_limit', (string) $before);
+        }
     }
 
     public function test_avatar_markup_asks_for_thumb(): void

@@ -20,9 +20,16 @@ final class PhotoStore
 
     private const MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-    // 做縮圖時原圖的像素上限。GD 解開一張圖大約要「寬×高×4」bytes，PHP 記憶體上限 128M：
-    // 2000 萬像素約 80MB，再大就可能把記憶體用完——那是 fatal error，try/catch 接不到，那張頭像會每次 500（小布 2026-12-02 審查）。
-    public const THUMB_MAX_PIXELS = 20_000_000;
+    // 做縮圖時原圖的像素上限。GD 解開一張圖大約要「寬×高×4」bytes，再加縮放時的另一份；記憶體用完是 fatal error，
+    // try/catch 接不到，那張頭像會每次 500（小布 2026-12-02 審查），所以解碼前一定先看像素數。
+    // 上限跟上傳時一樣是 4000 萬像素：手機原圖 2400 萬（4284×5712）很常見，12/2 上公測站時 2000 萬的上限把它擋在外面、15MB 照舊整張傳。
+    public const THUMB_MAX_PIXELS = AvatarImage::MAX_PIXELS;
+
+    // 超過這個像素數的圖，做縮圖的這一次請求暫時把 PHP 記憶體上限加大（預設 128M 不夠解 2400 萬像素）。
+    // 縮圖做一次就存起來，之後讀檔不會再走到這裡。
+    public const THUMB_BIG_PIXELS = 12_000_000;
+
+    public const THUMB_BIG_MEMORY = '512M';
 
     public static function isLegacy(?string $path): bool
     {
@@ -99,6 +106,9 @@ final class PhotoStore
         if (! $info || $info[0] * $info[1] > self::THUMB_MAX_PIXELS) {
             return $img;
         }
+        if ($info[0] * $info[1] > self::THUMB_BIG_PIXELS) {
+            self::raiseMemoryLimit(self::THUMB_BIG_MEMORY);
+        }
         $tmp = tempnam(sys_get_temp_dir(), 'luth');
         if ($tmp === false) {
             return $img;
@@ -118,6 +128,28 @@ final class PhotoStore
         }
 
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
+    }
+
+    // 只往上調、不往下調（已經比較大、或是 -1 不限制就不動）；只影響這一次請求
+    public static function raiseMemoryLimit(string $to): void
+    {
+        $bytes = static function (string $v): int {
+            $v = trim($v);
+            if ($v === '' || $v === '-1') {
+                return PHP_INT_MAX;
+            }
+            $n = (int) $v;
+
+            return match (strtoupper(substr($v, -1))) {
+                'G' => $n * 1024 ** 3,
+                'M' => $n * 1024 ** 2,
+                'K' => $n * 1024,
+                default => $n,
+            };
+        };
+        if ($bytes((string) ini_get('memory_limit')) < $bytes($to)) {
+            @ini_set('memory_limit', $to);
+        }
     }
 
     // 刪檔：舊站的原檔不刪（舊站還在用），只刪新版自己存的
