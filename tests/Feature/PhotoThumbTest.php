@@ -103,7 +103,7 @@ class PhotoThumbTest extends TestCase
         imagepng($im);
         $png = (string) ob_get_clean();
         $ihdr = 'IHDR' . pack('N2', 6000, 6000) . substr($png, 24, 5);
-        $huge = substr($png, 0, 12) . substr($ihdr, 4) . pack('N', crc32($ihdr)) . substr($png, 33);
+        $huge = substr($png, 0, 12) . $ihdr . pack('N', crc32($ihdr)) . substr($png, 33);
         $this->assertSame([6000, 6000], array_slice(getimagesizefromstring($huge), 0, 2));
         Http::fake(['*' => Http::response($huge, 200)]);
 
