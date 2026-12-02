@@ -6,7 +6,7 @@
         @foreach ($album as $i => $ph)
             <li class="album-item">
                 <a href="{{ route('album.show', $ph) }}" target="_blank" rel="noopener">
-                    <img src="{{ route('album.show', $ph) }}" alt="{{ $member->name }} 的相簿第 {{ $i + 1 }} 張（開新視窗看大圖）" loading="lazy">
+                    <img src="{{ route('album.show', $ph) }}?s=t" alt="{{ $member->name }} 的相簿第 {{ $i + 1 }} 張（開新視窗看大圖）" loading="lazy">
                 </a>
             </li>
         @endforeach
