@@ -127,6 +127,11 @@ final class PhotoStore
         $disk = Storage::disk('local');
         try {
             if ($disk->exists($cache)) {
+                // 常被看的不要被 thumbs:prune 當成舊的刪掉：修改時間早於 1 天才 touch 一次（每張每天最多多寫一次；小布 2026-12-03）
+                if ($disk->lastModified($cache) < time() - 86400) {
+                    @touch($disk->path($cache));
+                }
+
                 return ['bytes' => $disk->get($cache), 'type' => 'image/jpeg'];
             }
         } catch (Throwable) {

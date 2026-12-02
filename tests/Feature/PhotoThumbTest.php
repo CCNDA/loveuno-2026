@@ -401,4 +401,31 @@ class PhotoThumbTest extends TestCase
         $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->filter(fn ($e) => str_contains($e->command ?? '', 'thumbs:prune'));
         $this->assertCount(1, $events);
     }
+
+    // 快取命中時：修改時間早於 1 天的 touch 成現在（不會被 prune 當舊的刪掉）；一天內的不動
+    public function test_cache_hit_touches_only_files_older_than_a_day(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        Http::fake([self::BASE . '/member_photo/image/2019/big.jpg' => Http::response($this->bigJpeg(800, 600), 200), '*' => Http::response('nope', 404)]);
+        $path = 'legacy:member_photo/image/2019/big.jpg';
+        PhotoStore::thumb($path);
+        $disk = Storage::disk('local');
+        $file = collect($disk->allFiles('thumbs'))->first(fn ($f) => str_ends_with($f, '.jpg'));
+        $this->assertNotNull($file);
+
+        $recent = time() - 3600;
+        touch($disk->path($file), $recent);
+        clearstatcache();
+        PhotoStore::thumb($path);
+        clearstatcache();
+        $this->assertSame($recent, $disk->lastModified($file), '一天內的不重寫時間');
+
+        touch($disk->path($file), time() - 2 * 86400);
+        clearstatcache();
+        PhotoStore::thumb($path);
+        clearstatcache();
+        $this->assertGreaterThan(time() - 60, $disk->lastModified($file), '超過一天的更新成現在');
+        Http::assertSentCount(1);
+    }
 }
