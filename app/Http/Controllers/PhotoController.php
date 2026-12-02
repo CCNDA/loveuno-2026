@@ -82,12 +82,16 @@ class PhotoController extends Controller
         $kind = $this->kind($request);
         $profile = $user->profile;
         abort_unless($profile && $profile->imageVisibleTo($kind, $request->user()), 404);
-        $img = \App\Support\PhotoStore::read($profile->{$kind . '_path'});
+        // ?s=t：頭像用的小圖（partials/avatar）。權限檢查跟大圖同一套，只是內容換成縮圖。
+        $thumb = $request->query('s') === 't';
+        $path = $profile->{$kind . '_path'};
+        $img = $thumb ? \App\Support\PhotoStore::thumb($path) : \App\Support\PhotoStore::read($path);
         abort_unless($img !== null, 404);
 
         return response($img['bytes'], 200, [
             'Content-Type' => $img['type'],
-            'Cache-Control' => 'private, max-age=3600',
+            // 網址帶 ?v=照片更新時間，換照片網址就變，所以小圖可以讓瀏覽器留久一點
+            'Cache-Control' => $thumb ? 'private, max-age=604800' : 'private, max-age=3600',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
