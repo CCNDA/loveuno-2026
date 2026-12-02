@@ -37,12 +37,15 @@ class Note extends Model
     }
 
     // 舊站搬來的紙條歸串（整批寫入不會經過上面的 created，所以搬完要叫這一支；只填還是空的，可重跑）：
-    // 留言（guestbook）是主題；同一個 legacy_id 的回覆（guestbook_reply）掛在它下面；找不到留言的回覆自己當主題。
+    // 留言（guestbook）是主題；同一個 legacy_id、而且是同一對人的回覆（guestbook_reply）掛在它下面；
+    // 找不到留言、或編號一樣但不是同一對人的回覆自己當主題（不然會掛到別人的主題下，清單露出別人主題的標題；小布 2026-12-02 複測）。
     // 熊叔叔 12/2「舊的可以歸，一則留言只會有一則回應」。
     public static function assignLegacyThreads(): void
     {
         DB::update("UPDATE notes SET thread_id = id WHERE thread_id IS NULL AND legacy_source = 'guestbook'");
-        DB::update("UPDATE notes r JOIN notes g ON g.legacy_source = 'guestbook' AND g.legacy_id = r.legacy_id SET r.thread_id = g.id"
+        DB::update("UPDATE notes r JOIN notes g ON g.legacy_source = 'guestbook' AND g.legacy_id = r.legacy_id"
+            . ' AND ((r.sender_id = g.sender_id AND r.recipient_id = g.recipient_id) OR (r.sender_id = g.recipient_id AND r.recipient_id = g.sender_id))'
+            . ' SET r.thread_id = g.id'
             . " WHERE r.thread_id IS NULL AND r.legacy_source = 'guestbook_reply'");
         DB::update("UPDATE notes SET thread_id = id WHERE thread_id IS NULL AND legacy_source = 'guestbook_reply'");
     }
