@@ -159,4 +159,16 @@ class DiaryDraftTest extends TestCase
         $this->assertStringContainsString('data-drafts=', $wall);
         $this->assertSame(1, substr_count($wall, 'js/autosave.js'), '首頁不要把 autosave.js 載兩次');
     }
+
+    // 已經有草稿時再存同一種：更新那一份，不會多一筆、也不會 500（小布 2026-12-02 審查）
+    public function test_patch_updates_existing_draft_of_same_kind(): void
+    {
+        $u = \App\Models\User::factory()->create();
+        \App\Models\Profile::create(['user_id' => $u->id, 'gender' => '女']);
+        $this->actingAs($u)->patchJson('/diaries/draft', ['title' => '第一次', 'body' => '內容一'])->assertOk()->assertJson(['draft' => true]);
+        $this->actingAs($u)->patchJson('/diaries/draft', ['title' => '第二次', 'body' => '內容二'])->assertOk()->assertJson(['draft' => true]);
+
+        $this->assertSame(1, \App\Models\DiaryDraft::where('user_id', $u->id)->count());
+        $this->assertSame('第二次', \App\Models\DiaryDraft::where('user_id', $u->id)->value('title'));
+    }
 }

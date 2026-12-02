@@ -3,7 +3,7 @@
 <tr>
 <td class="header">
 <a href="{{ $url }}" style="display: inline-block;">
-<img src="{{ rtrim(config('app.url'), '/') }}/images/brand/mail-logo.png" class="logo" alt="愛諾園" width="127" height="44">
+<img src="{{ rtrim(config('app.url'), '/') }}/images/brand/mail-logo.png" class="logo" alt="愛諾園" width="127" height="44" style="color:#5a3a2e; font-size:18px; font-weight:bold;">
 </a>
 </td>
 </tr>
