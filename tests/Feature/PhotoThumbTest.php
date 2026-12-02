@@ -270,4 +270,43 @@ class PhotoThumbTest extends TestCase
         $mine = $this->actingAs($owner)->get(route('album.edit'))->assertOk()->getContent();
         $this->assertStringContainsString('<img src="' . $url . '?s=t"', $mine);
     }
+
+    // 舊站照片單檔大小上限（Asana 1220767466375779）：超過的當作沒有這張（404），縮圖也不做、不快取；沒超過的照常
+    public function test_legacy_photo_over_size_limit_is_not_served(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $big = $this->bigJpeg();
+        Http::fake([self::BASE . '/member_photo/image/2019/big.jpg' => Http::response($big, 200), '*' => Http::response('nope', 404)]);
+        $owner = $this->memberWithLegacyPhoto('大檔案的人');
+        $viewer = User::factory()->create();
+        Profile::create(['user_id' => $viewer->id, 'gender' => '男']);
+        $keep = PhotoStore::$legacyMaxBytes;
+        $this->assertSame(20 * 1024 * 1024, $keep);
+        try {
+            PhotoStore::$legacyMaxBytes = strlen($big) - 1;
+            $this->actingAs($viewer)->get(route('photos.show', $owner))->assertNotFound();
+            $this->actingAs($viewer)->get(route('photos.show', $owner) . '?s=t')->assertNotFound();
+            $this->assertSame([], Storage::disk('local')->allFiles('thumbs'), '太大的不做縮圖、不留快取');
+
+            PhotoStore::$legacyMaxBytes = strlen($big);
+            $this->actingAs($viewer)->get(route('photos.show', $owner))->assertOk();
+        } finally {
+            PhotoStore::$legacyMaxBytes = $keep;
+        }
+    }
+
+    // 標頭就說很大的（Content-Length）：不看內容直接擋
+    public function test_legacy_photo_with_huge_content_length_is_rejected(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        Http::fake([self::BASE . '/member_photo/image/2019/big.jpg' => Http::response($this->bigJpeg(200, 200), 200, ['Content-Length' => (string) (PhotoStore::$legacyMaxBytes + 1)]),
+            '*' => Http::response('nope', 404)]);
+        $owner = $this->memberWithLegacyPhoto('標頭很大的人');
+        $viewer = User::factory()->create();
+        Profile::create(['user_id' => $viewer->id, 'gender' => '男']);
+
+        $this->actingAs($viewer)->get(route('photos.show', $owner))->assertNotFound();
+    }
 }
