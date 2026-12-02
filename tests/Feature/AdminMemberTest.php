@@ -373,7 +373,8 @@ class AdminMemberTest extends TestCase
         $f = $m->fresh();
         $this->assertNotNull($f->phone_verified_at);
         $this->assertNotNull($f->phone_manual_at);
-        $this->assertNull($f->phone, '不替會員填號碼');
+        $this->assertSame('0912345678', $f->phone, '會員在認證頁填的號碼成為他的號碼');
+        $this->assertNull($f->phone_pending);
         $this->assertSame(1, AdminAction::where('action', 'phone_verify')->where('user_id', $m->id)->count());
         // 會員可以用會員功能了
         $this->actingAs($f)->get('/members')->assertOk();
@@ -382,6 +383,25 @@ class AdminMemberTest extends TestCase
         $this->assertSame(1, AdminAction::where('action', 'phone_verify')->count());
         // 一般會員不能用這條
         $this->actingAs($this->member('路人'))->post(route('admin.members.phone-verify', $m), ['note' => 'x'])->assertForbidden();
+    }
+
+    // 會員填的號碼已經是別人認證過的：只通過，不把號碼設給他；沒填過號碼的：號碼留空
+    public function test_manual_pass_does_not_take_someone_elses_number(): void
+    {
+        $admin = $this->admin();
+        $owner = $this->member('號碼的主人');
+        $owner->forceFill(['phone' => '0987654321'])->save();
+        $m = $this->member('填了別人號碼的人');
+        $m->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => '0987654321'])->save();
+        $n = $this->member('沒填過號碼的人');
+        $n->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => null])->save();
+
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認'])->assertRedirect();
+        $this->assertNotNull($m->fresh()->phone_verified_at);
+        $this->assertNull($m->fresh()->phone);
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'])->assertRedirect();
+        $this->assertNotNull($n->fresh()->phone_verified_at);
+        $this->assertNull($n->fresh()->phone);
     }
 
     // 到期（12 個月）時手動通過的記號一起清掉

@@ -133,8 +133,15 @@ class MemberAdminController extends Controller
             if ($fresh->phone_verified_at !== null && ! \App\Support\Phone::expireIfDue($fresh)) {
                 return false; // 已經認證過、還沒到期
             }
-            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $fresh->phone ?? $fresh->phone_pending]);
-            $user->forceFill(['phone_verified_at' => now(), 'phone_manual_at' => now()])->save();
+            // 會員在認證頁填過號碼、還沒有認證過的號碼：通過時把它設成他的號碼（管理員核對的就是這個號碼；小布 2026-12-02 審查）。
+            // 這個號碼已經是別的帳號認證過的就不設（號碼不能重複），只通過認證。
+            $set = [];
+            if ($fresh->phone === null && filled($fresh->phone_pending)
+                && ! User::where('phone', $fresh->phone_pending)->whereKeyNot($fresh->id)->exists()) {
+                $set = ['phone' => $fresh->phone_pending, 'phone_pending' => null];
+            }
+            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $fresh->phone ?? $fresh->phone_pending, 'phone_set' => $set !== []]);
+            $user->forceFill($set + ['phone_verified_at' => now(), 'phone_manual_at' => now()])->save();
 
             return true;
         });
