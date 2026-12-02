@@ -80,7 +80,7 @@ class HomeController extends Controller
             ->get();
     }
 
-    // 好友推薦、歡迎新朋友共用：照我的「交友條件」篩（跟認識朋友同一套，年齡 5 歲一格，見 Profile::preferenceFilter）
+    // 好友推薦、歡迎新朋友共用：照我的「交友條件」篩（跟認識朋友同一套，年齡照實際年齡、身高體重 5 一格，見 Profile::preferenceFilter）
     private function matchesPreferences(User $me): \Closure
     {
         return fn ($p) => $p->matchesPreferences($me->profile);

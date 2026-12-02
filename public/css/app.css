@@ -216,7 +216,7 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .side-menu-sub { font-size: 1rem; margin: 16px 0 4px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 12px; }
 .side-menu-admin a { font-size: 1rem; min-height: 40px; }
 /* 管理後台（body.admin-area）：選單換成管理選單，上面一條「管理後台」標示，跟會員站分得出來（熊叔叔 2026-12-02） */
-.side-menu-area { margin: 12px 0 8px; padding: 6px 12px; border-radius: 8px; background: #634751; color: #fff; font-weight: 700; text-align: center; letter-spacing: .1em; }
+.side-menu-area { margin: 48px 0 8px; padding: 6px 12px; border-radius: 8px; background: #634751; color: #fff; font-weight: 700; text-align: center; letter-spacing: .1em; }
 .side-menu-back { margin-top: 12px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 8px; }
 .side-menu-admin-entry { margin-top: 12px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 8px; }
 .admin-area .side-menu-me, .admin-area .side-menu-points { display: none; }
