@@ -285,8 +285,12 @@ class PhotoThumbTest extends TestCase
         $this->assertSame(20 * 1024 * 1024, $keep);
         try {
             PhotoStore::$legacyMaxBytes = strlen($big) - 1;
+            \Illuminate\Support\Facades\Log::spy();
             $this->actingAs($viewer)->get(route('photos.show', $owner))->assertNotFound();
             $this->actingAs($viewer)->get(route('photos.show', $owner) . '?s=t')->assertNotFound();
+            // 被擋的記一行 log：有儲存路徑和大小，沒有完整網址（小布 2026-12-03）
+            \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->withArgs(fn ($m, $c) => $m === 'legacy photo over size limit'
+                && $c['path'] === 'legacy:member_photo/image/2019/big.jpg' && $c['bytes'] === strlen($big) && ! str_contains(json_encode($c), 'http'))->atLeast()->once();
             $this->assertSame([], Storage::disk('local')->allFiles('thumbs'), '太大的不做縮圖、不留快取');
 
             PhotoStore::$legacyMaxBytes = strlen($big);
