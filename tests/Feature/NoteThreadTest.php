@@ -161,6 +161,29 @@ class NoteThreadTest extends TestCase
         $this->actingAs($b)->get(route('notes.thread', $root))->assertOk()->assertSee('要一起去嗎？');
     }
 
+    // 編號一樣但不是同一對人的回覆（資料配錯）：不能掛到別人的主題下，自己當主題；別人的清單也不會露出那個主題（小布 2026-12-02 複測）
+    public function test_legacy_reply_from_another_pair_does_not_join_the_thread(): void
+    {
+        [$a, $b] = $this->pair();
+        $c = $this->member('丙');
+        $d = $this->member('丁');
+        $at = now()->subYear();
+        $row = fn (string $src, int $lid, User $from, User $to, string $body) => ['legacy_source' => $src, 'legacy_id' => $lid,
+            'sender_id' => $from->id, 'recipient_id' => $to->id, 'body' => $body, 'read_at' => $at, 'created_at' => $at, 'updated_at' => $at];
+        DB::table('notes')->insert([
+            $row('guestbook', 601, $a, $b, '甲乙的祕密留言'),
+            $row('guestbook_reply', 601, $c, $d, '丙丁的回覆（編號撞到）'),
+        ]);
+        Note::assignLegacyThreads();
+
+        $g = Note::where('legacy_source', 'guestbook')->sole();
+        $r = Note::where('legacy_source', 'guestbook_reply')->sole();
+        $this->assertSame($r->id, $r->thread_id, '不是同一對人：自己當主題');
+        $this->assertSame(1, Note::where('thread_id', $g->id)->count());
+        $this->actingAs($c)->get('/notes')->assertOk()->assertDontSee('甲乙的祕密留言')->assertSee('丙丁的回覆');
+        $this->actingAs($c)->get(route('notes.thread', $g))->assertNotFound();
+    }
+
     // 舊站搬來的：留言是主題，同一個 legacy_id 的回覆掛在它下面；沒有留言的回覆自己當主題
     public function test_legacy_guestbook_pairs_become_threads(): void
     {
