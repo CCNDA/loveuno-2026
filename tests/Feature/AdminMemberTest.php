@@ -522,4 +522,19 @@ class AdminMemberTest extends TestCase
         $this->assertNull($f->phone_verified_at);
         $this->assertNull($f->phone_manual_at);
     }
+
+    // 後台手機卡片的表格：role 明確寫出來（CSS 改 display 後報讀還認得是表格；小布 2026-12-03）
+    public function test_card_tables_carry_explicit_table_roles(): void
+    {
+        $admin = $this->admin();
+        $this->member('列表上的人');
+        $html = $this->actingAs($admin)->get('/admin/members')->assertOk()->getContent();
+        $this->assertStringContainsString('<table class="news-table table-cards" role="table">', $html);
+        $this->assertStringContainsString('<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">', $html);
+        $table = substr($html, strpos($html, 'table-cards" role="table"'));
+        $table = substr($table, 0, strpos($table, '</table>'));
+        $this->assertSame(substr_count($table, '<td'), substr_count($table, '<td role="cell"'));
+        $this->assertSame(substr_count($table, '<tr'), substr_count($table, 'role="row"'));
+        $this->assertGreaterThan(0, substr_count($table, 'role="cell" data-label="Email"'));
+    }
 }
