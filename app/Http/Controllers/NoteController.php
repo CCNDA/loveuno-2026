@@ -94,11 +94,15 @@ class NoteController extends Controller
         return ! Note::query()->between($me, $other)->exists();
     }
 
-    // 回覆沒填標題：帶「Re: 上一張的標題」。上一張本來就是 Re: 開頭的不重複加；標題欄最多 20 字
+    // 回覆沒填標題：帶「Re: 上一張的標題」。上一張本來就是 Re: 開頭的不重複加；標題欄最多 20 字。
+    // 上一張自己沒有標題（舊站搬來的）就留空：不然會把對方內文的前幾個字永久存成我這張的標題（小布 2026-12-02 審查）。
     private static function replyTitle(User $me, User $other): string
     {
         $prev = Note::query()->between($me, $other)->latest('id')->first();
-        $base = trim((string) preg_replace('/^(?:\s*Re[:：]\s*)+/iu', '', $prev ? $prev->displayTitle() : ''));
+        if ($prev === null || trim((string) $prev->title) === '') {
+            return '';
+        }
+        $base = trim((string) preg_replace('/^(?:\s*Re[:：]\s*)+/iu', '', $prev->displayTitle()));
 
         return $base === '' ? '' : mb_substr('Re: ' . $base, 0, 20);
     }

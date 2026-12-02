@@ -70,8 +70,8 @@ class NoteTitleRuleTest extends TestCase
         $this->assertStringStartsWith('Re: 長', $t);
     }
 
-    // 以前的紙條沒有標題（舊站搬來的）：回覆時用它顯示的標題（內文前 20 字）來帶 Re:
-    public function test_reply_to_untitled_old_note_uses_its_display_title(): void
+    // 以前的紙條沒有標題（舊站搬來的）：回覆沒填標題就留空，不拿對方的內文當我的標題（小布 2026-12-02 審查建議）
+    public function test_reply_to_untitled_old_note_keeps_title_empty(): void
     {
         [$a, $b] = $this->pair();
         $old = new Note(['body' => '舊站搬來的紙條沒有標題', 'title' => null]);
@@ -80,7 +80,9 @@ class NoteTitleRuleTest extends TestCase
         $old->save();
 
         $this->actingAs($b)->post(route('notes.store', $a), ['body' => '收到'])->assertSessionHasNoErrors();
-        $this->assertSame('Re: 舊站搬來的紙條沒有標題', Note::latest('id')->first()->title);
+        $reply = Note::latest('id')->first();
+        $this->assertSame('', (string) $reply->title);
+        $this->assertSame('收到', $reply->displayTitle(), '畫面上顯示的是自己內文的開頭');
     }
 
     public function test_forms_mark_title_required_only_for_first_note(): void
