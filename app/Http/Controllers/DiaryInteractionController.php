@@ -60,9 +60,11 @@ class DiaryInteractionController extends Controller
     public function comment(Request $request, Diary $diary): RedirectResponse
     {
         $this->authorizeReach($request, $diary);
-        $fromWall = $request->input('from') === 'wall';
+        // 卡片上直接留言的兩個地方：心情日記牆（wall）、會員頁的心情日記分頁（member）。送出後回原來那一頁的那一張卡片
+        $fromWall = in_array($request->input('from'), ['wall', 'member'], true);
+        $cardUrl = $request->input('from') === 'member' ? $this->memberTabUrl($request, $diary) : $this->wallUrl($request);
         if (! $diary->commentableBy($request->user())) {
-            $to = $fromWall ? $this->wallUrl($request) . '#d' . $diary->id : route('diaries.show', $diary) . '#comments-title';
+            $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comments-title';
 
             return redirect()->to($to)->with('status', '只有作者的朋友可以留言。');
         }
@@ -71,7 +73,7 @@ class DiaryInteractionController extends Controller
             'body' => ['required', 'string', 'max:500'],
         ], [], ['body' => '留言']);
         if ($v->fails()) {
-            $to = $fromWall ? $this->wallUrl($request) . '#d' . $diary->id : route('diaries.show', $diary) . '#comments-title';
+            $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comments-title';
 
             return redirect()->to($to)->withErrors($v, $fromWall ? 'comment' . $diary->id : 'default')->withInput();
         }
@@ -79,7 +81,7 @@ class DiaryInteractionController extends Controller
         $comment = new DiaryComment(['body' => $v->validated()['body']]);
         $comment->forceFill(['diary_id' => $diary->id, 'user_id' => $request->user()->id])->save();
 
-        $to = $fromWall ? $this->wallUrl($request) . '#d' . $diary->id : route('diaries.show', $diary) . '#comment-' . $comment->id;
+        $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comment-' . $comment->id;
 
         // 從心情日記牆留言：回去時讓這一張的留言展開（預設是收起的，不展開會看不到自己剛留的那則；熊叔叔 2026-12-02）
         return redirect()->to($to)->with('status', '留言送出了。')->with('comments_open', $fromWall ? $diary->id : null);
@@ -121,6 +123,7 @@ class DiaryInteractionController extends Controller
         $page = max(1, (int) $request->input('page', 1));
         $url = match ($request->input('from')) {
             'wall' => $this->wallUrl($request),
+            'member' => $this->memberTabUrl($request, $diary),
             'list' => route('diaries.index', ['mine' => 1] + ($page > 1 ? ['page' => $page] : [])),
             default => route('diaries.show', $diary),
         };
@@ -130,6 +133,14 @@ class DiaryInteractionController extends Controller
 
     // route('home') 是「https://網域」沒有結尾的 /，補上才是「/#d1」。
     // 動態牆的篩選（只看朋友、哪一種）由表單帶 wall_scope／wall_kind，只認白名單裡的值
+    // 會員頁的心情日記分頁（第幾頁由表單的 page 帶）。會員是這篇日記的作者，不從表單收，所以帶不到別的地方去。
+    private function memberTabUrl(Request $request, Diary $diary): string
+    {
+        $page = max(1, (int) $request->input('page', 1));
+
+        return route('members.show', ['user' => $diary->user_id, 'tab' => 'diary'] + ($page > 1 ? ['page' => $page] : []));
+    }
+
     private function wallUrl(Request $request): string
     {
         $q = array_filter([

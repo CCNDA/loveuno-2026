@@ -7,8 +7,9 @@
     @if ($d->commentableBy(auth()->user()))
     <form method="POST" action="{{ route('diaries.comments.store', $d) }}" class="wall-comment-form" novalidate>
         @csrf
-        <input type="hidden" name="from" value="wall">
-        @include('diaries.partials.wall-filter-inputs')
+        {{-- $from：wall（心情日記牆，預設）或 member（會員頁的心情日記分頁）；送出後回原來那一頁 --}}
+        <input type="hidden" name="from" value="{{ ($from ?? 'wall') === 'member' ? 'member' : 'wall' }}">
+        @if (($from ?? 'wall') === 'member')@if (($page ?? 1) > 1)<input type="hidden" name="page" value="{{ $page }}">@endif @else @include('diaries.partials.wall-filter-inputs')@endif
         <label for="comment-body-{{ $d->id }}" class="visually-hidden">留言給〈{{ $d->title }}〉</label>
         <input id="comment-body-{{ $d->id }}" name="body" type="text" maxlength="500" placeholder="請輸入留言" required
                value="{{ $bag->any() ? old('body') : '' }}"

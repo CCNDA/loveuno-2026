@@ -72,8 +72,9 @@
     @if ($diaries->isEmpty())
         <p>還沒有心情日記。</p>
     @else
-        {{-- 2026-11-30 熊叔叔 TG：改成心情日記牆的樣子，不用點進去才看得到內容。內文只露 3 行＋「展開全文」（同 js/wall-expand.js），有附圖就顯示；
-             阿們、留言還是到日記內頁（標題、「看留言、說阿們」都連過去）。 --}}
+        {{-- 跟首頁心情日記牆同一套卡片（熊叔叔 2026-12-01「跟生活日記牆一樣…留言和阿們都可以直接按鈕，沒必要多跑一頁」「點標題可以進入單頁」；
+             12/2「沒有跟首頁的日記牆一致」）：內文露 3 行＋展開全文、附圖、阿們當場按（pray-inline.js）、「留言 N」開關、留言框。
+             這一頁都是同一位會員寫的，卡片上不重複放頭像和暱稱。送出後回到這一分頁的這一張（from=member）。 --}}
         <ol class="wall-list member-diary-list">
             @foreach ($diaries as $d)
                 <li>
@@ -85,7 +86,8 @@
                         @if ($d->imageVisibleTo(auth()->user()))
                             <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}" alt="{{ $member->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
                         @endif
-                        <p class="member-diary-more"><a href="{{ route('diaries.show', $d) }}">看留言、說阿們<span class="visually-hidden">：{{ $d->title }}</span></a></p>
+                        @include('diaries.partials.interact', ['from' => 'member', 'page' => $diaries->currentPage()])
+                        @include('diaries.partials.wall-comments', ['from' => 'member', 'page' => $diaries->currentPage()])
                     </article>
                 </li>
             @endforeach
