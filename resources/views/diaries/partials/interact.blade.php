@@ -16,7 +16,8 @@
     </form>
     {{-- 日記牆上有留言時，這顆是開關（展開／收起卡片上的留言）；沒有 JS 或不在日記牆時，是連到單篇日記頁的連結 --}}
     @php($toggle = $from === 'wall' && $d->relationLoaded('comments') && $d->comments->isNotEmpty())
-    @php($opened = $toggle && $errors->getBag('comment' . $d->id)->has('body'))
+    {{-- 展開的兩種情況：剛留言被擋（有錯誤）、剛留言成功（session comments_open 是這一篇） --}}
+    @php($opened = $toggle && ($errors->getBag('comment' . $d->id)->has('body') || (int) session('comments_open') === $d->id))
     <a class="action-button{{ $opened ? ' is-on' : '' }}" href="{{ route('diaries.show', $d) }}#comments-title"
        @if ($toggle) role="button" data-comments-toggle aria-controls="wall-comments-list-{{ $d->id }}" aria-expanded="{{ $opened ? 'true' : 'false' }}" @endif>
         <img src="{{ asset('images/brand/comment.svg') }}" alt="" width="24" height="24">
