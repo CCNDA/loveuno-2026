@@ -92,6 +92,30 @@ class PhotoThumbTest extends TestCase
         $this->assertNull(PhotoStore::thumb(null));
     }
 
+    // 宣稱尺寸超大的圖：不解碼、直接回原圖、不寫快取（解碼會把記憶體用完，那是接不到的 fatal；小布 2026-12-02 審查）
+    public function test_huge_image_is_returned_as_is_without_decoding_or_caching(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        // 做一張很小的 PNG，再把標頭（IHDR）的寬高改成 6000×6000（3600 萬像素）並重算 CRC：getimagesize 讀到的是超大尺寸
+        $im = imagecreatetruecolor(8, 8);
+        ob_start();
+        imagepng($im);
+        $png = (string) ob_get_clean();
+        $ihdr = 'IHDR' . pack('N2', 6000, 6000) . substr($png, 24, 5);
+        $huge = substr($png, 0, 12) . substr($ihdr, 4) . pack('N', crc32($ihdr)) . substr($png, 33);
+        $this->assertSame([6000, 6000], array_slice(getimagesizefromstring($huge), 0, 2));
+        Http::fake(['*' => Http::response($huge, 200)]);
+
+        $out = PhotoStore::thumb('legacy:member_photo/image/2019/huge.png');
+
+        $this->assertNotNull($out);
+        $this->assertSame($huge, $out['bytes'], '回的是原圖');
+        $this->assertSame('image/png', $out['type']);
+        $this->assertCount(0, Storage::disk('local')->allFiles('thumbs'), '沒有寫快取');
+        $this->assertGreaterThan(PhotoStore::THUMB_MAX_PIXELS, 6000 * 6000);
+    }
+
     public function test_avatar_markup_asks_for_thumb(): void
     {
         Storage::fake('local');
