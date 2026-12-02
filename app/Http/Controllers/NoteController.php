@@ -3,22 +3,24 @@
 namespace App\Http\Controllers;
 
 use App\Models\Friendship;
-use App\Notifications\NewActivity;
-use App\Support\WebPush;
 use App\Models\Note;
 use App\Models\User;
+use App\Notifications\NewActivity;
+use App\Support\WebPush;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
-// 傳紙條（熊叔叔 11/6 照設計 402:13701 改「情書」樣式）：左邊一封一封的清單（可勾選刪除），右邊跟對方往來的信。
+// 傳紙條（熊叔叔 11/6 照設計 402:13701「情書」樣式；12/2 改成討論串：「新議題和回覆是要切開不是像現在綁一起」）。
+// 一張新紙條＝一個主題（notes.thread_id 指向主題那一張，主題自己指向自己），回覆掛在主題下面。
+// 左邊：主題清單（可勾選刪除，只刪自己這邊）。右邊三種：沒選／和某人的主題＋寫新紙條／一個主題的往來＋回覆。
 // 只能寄給已驗證 email 的會員；不能寄給自己；一則最多 1000 字（版型文字「內文長度不可超過1000個字」）。
 class NoteController extends Controller
 {
     public function index(Request $request): View
     {
-        return view('notes.index', ['letters' => $this->letters($request->user()), 'other' => null, 'notes' => collect()]);
+        return view('notes.index', ['threads' => $this->threadList($request->user()), 'other' => null, 'root' => null, 'notes' => collect()]);
     }
 
     // 可以傳紙條的對象：不是自己、email 已驗證、有個人檔案（跟「認識朋友」列得出來的人一致）
@@ -35,49 +37,72 @@ class NoteController extends Controller
         return self::canNote($me, $user) && $me->friendLevelWith($user) >= 1;
     }
 
+    // 我封鎖對方、或對方暫停／註銷了：還能唯讀看以前的紙條（被騷擾時要留證據），不能再寄
+    private static function readOnly(User $me, User $user): bool
+    {
+        return ! $me->is($user) && ($me->hasBlocked($user) || (! $user->is_active && Note::between($me, $user)->exists()));
+    }
+
+    // 和某一位的紙條：兩人之間的主題清單＋寫新紙條（新主題）
     public function show(Request $request, User $user): View
     {
         $me = $request->user();
-        // 我封鎖對方、或對方暫停／註銷了：還能唯讀看以前的紙條（被騷擾時要留證據），不能再寄
-        $readOnly = ! $me->is($user) && ($me->hasBlocked($user) || (! $user->is_active && Note::between($me, $user)->exists()));
+        $readOnly = self::readOnly($me, $user);
         abort_unless($readOnly || self::canNote($me, $user), 404);
 
-        // 打開對話＝對方寄給我的都算讀過
-        Note::where('sender_id', $user->id)->where('recipient_id', $me->id)->whereNull('read_at')->update(['read_at' => now()]);
-
-        $notes = Note::between($me, $user)->visibleTo($me)->orderBy('created_at')->orderBy('id')->get();
-
-        $needGifts = ! $readOnly && ! self::canSendNote($me, $user);
-
-        return view('notes.index', ['letters' => $this->letters($me), 'other' => $user, 'notes' => $notes, 'readOnly' => $readOnly, 'needGifts' => $needGifts,
-            'firstNote' => self::isFirstNote($me, $user)]);
+        return view('notes.index', ['threads' => $this->threadList($me), 'other' => $user, 'root' => null, 'notes' => collect(),
+            'topics' => $this->threadList($me, $user), 'readOnly' => $readOnly, 'needGifts' => ! $readOnly && ! self::canSendNote($me, $user)]);
     }
 
+    // 一個主題：主題那一張＋底下的回覆。網址帶的是主題那一張的 id（帶到回覆的 id 也會找回它的主題）
+    public function thread(Request $request, Note $note): View
+    {
+        $me = $request->user();
+        $root = $note->thread_id && $note->thread_id !== $note->id ? Note::findOrFail($note->thread_id) : $note;
+        abort_unless(in_array($me->id, [$root->sender_id, $root->recipient_id], true), 404);
+        $user = User::findOrFail($root->sender_id === $me->id ? $root->recipient_id : $root->sender_id);
+        $readOnly = self::readOnly($me, $user);
+        abort_unless($readOnly || self::canNote($me, $user), 404);
+
+        $notes = Note::where('thread_id', $root->id)->visibleTo($me)->orderBy('created_at')->orderBy('id')->get();
+        abort_if($notes->isEmpty(), 404); // 這個主題我這邊整串刪掉了
+
+        // 打開主題＝這個主題裡對方寄給我的都算讀過（別的主題不動）
+        Note::where('thread_id', $root->id)->where('recipient_id', $me->id)->whereNull('read_at')->update(['read_at' => now()]);
+
+        return view('notes.index', ['threads' => $this->threadList($me), 'other' => $user, 'root' => $root, 'notes' => $notes,
+            'readOnly' => $readOnly, 'needGifts' => ! $readOnly && ! self::canSendNote($me, $user)]);
+    }
+
+    // 寄出。沒帶 thread＝新紙條（新主題，標題必填）；帶 thread＝回覆那個主題（不用標題）
     public function store(Request $request, User $user): RedirectResponse
     {
         $me = $request->user();
         abort_unless(self::canNote($me, $user), 404);
+
+        $root = null;
+        if ($request->filled('thread')) {
+            // 只能回覆「我和這一位之間」的主題：別人的主題 id 帶進來一律 404
+            $root = Note::query()->between($me, $user)->whereColumn('thread_id', 'id')->find((int) $request->input('thread'));
+            abort_unless($root, 404);
+        }
+        $back = $root ? route('notes.thread', $root) : route('notes.show', $user);
         if (! self::canSendNote($me, $user)) {
-            return redirect()->route('notes.show', $user)->with('status', '要先互送禮物成為「普通好友」，才能傳紙條。');
+            return redirect($back)->with('status', '要先互送禮物成為「普通好友」，才能傳紙條。');
         }
 
-        // 新紙條（兩人之間還沒有任何紙條）標題必填；回覆可以不填，不填就帶「Re: 上一張的標題」
-        // （熊叔叔 2026-12-01「紙條回覆就不一定要打標題，新紙條才要」，12/2 按鈕定案）
-        $isFirst = self::isFirstNote($me, $user);
+        // 熊叔叔 12/1「紙條回覆就不一定要打標題，新紙條才要」；12/2 新主題和回覆切開 → 回覆不再有標題欄
         $data = $request->validate(
-            ['title' => [$isFirst ? 'required' : 'nullable', 'string', 'max:20'], 'body' => ['required', 'string', 'max:1000']],
+            ['title' => [$root ? 'nullable' : 'required', 'string', 'max:20'], 'body' => ['required', 'string', 'max:1000']],
             ['body.max' => '內文長度不可超過 1000 個字。', 'body.required' => '請輸入內容。', 'title.max' => '標題最多 20 個字。',
-                'title.required' => '第一張紙條請寫個標題。'],
+                'title.required' => '新紙條請寫個標題。'],
             ['body' => '內容', 'title' => '標題'],
         );
 
-        $title = trim((string) ($data['title'] ?? ''));
-        if ($title === '' && ! $isFirst) {
-            $title = self::replyTitle($me, $user);
-        }
-        $note = new Note(['body' => trim($data['body']), 'title' => $title !== '' ? $title : null]);
+        $note = new Note(['body' => trim($data['body']), 'title' => $root ? self::replyTitle($root) : trim($data['title'])]);
         $note->sender_id = $me->id;
         $note->recipient_id = $user->id;
+        $note->thread_id = $root?->id; // 新主題：存好以後由 Note 自己把 thread_id 補成自己的 id
         $note->save();
         Friendship::raiseByNotes($me, $user); // 互傳紙條夠多：普通好友 → 聊天好友
         defer(fn () => WebPush::notify($user)); // 有開推播的裝置
@@ -85,85 +110,64 @@ class NoteController extends Controller
             defer(fn () => $user->notify(new NewActivity('一張新紙條', route('notes.index'))));
         }
 
-        return redirect()->route('notes.show', $user)->with('status', '紙條送出了。');
+        return redirect(route('notes.thread', $note->thread_id) . '#note-' . $note->id)->with('status', $root ? '回覆送出了。' : '紙條送出了。');
     }
 
-    // 兩人之間還沒有任何紙條（不管誰寄的、也不管有沒有被其中一邊刪掉）＝這一張是新紙條
+    // 兩人之間還沒有任何紙條（不管誰寄的、也不管有沒有被其中一邊刪掉）
     public static function isFirstNote(User $me, User $other): bool
     {
         return ! Note::query()->between($me, $other)->exists();
     }
 
-    // 回覆沒填標題：帶「Re: 上一張的標題」。上一張本來就是 Re: 開頭的不重複加；標題欄最多 20 字。
-    // 上一張自己沒有標題（舊站搬來的）就留空：不然會把對方內文的前幾個字永久存成我這張的標題（小布 2026-12-02 審查）。
-    private static function replyTitle(User $me, User $other): string
+    // 回覆存的標題：「Re: 主題的標題」（最多 20 字）。主題自己沒有標題（舊站搬來的）就留空：
+    // 不然會把對方內文的前幾個字永久存成我這張的標題（小布 2026-12-02 審查）。
+    private static function replyTitle(Note $root): ?string
     {
-        $prev = Note::query()->between($me, $other)->latest('id')->first();
-        if ($prev === null || trim((string) $prev->title) === '') {
-            return '';
-        }
-        $base = trim((string) preg_replace('/^(?:\s*Re[:：]\s*)+/iu', '', $prev->displayTitle()));
+        $base = trim((string) preg_replace('/^(?:\s*Re[:：]\s*)+/iu', '', trim((string) $root->title)));
 
-        return $base === '' ? '' : mb_substr('Re: ' . $base, 0, 20);
+        return $base === '' ? null : mb_substr('Re: ' . $base, 0, 20);
     }
 
-    // 勾選刪除（熊叔叔 11/6 照設計）：只把「我這邊」標成刪掉，對方那邊還在；只能刪自己寄的或寄給自己的
+    // 勾選刪除（熊叔叔 11/6 照設計）：只把「我這邊」標成刪掉，對方那邊還在。
+    // threads[]＝整個主題（主題＋回覆）；ids[]＝單張（舊的做法，留著相容）。只動得到自己寄的或寄給自己的。
     public function destroy(Request $request): RedirectResponse
     {
         $me = $request->user();
-        $ids = collect((array) $request->input('ids', []))->map(fn ($v) => (int) $v)->filter()->unique()->take(200)->all();
-        if (! $ids) {
-            return redirect()->route('notes.index')->with('status', '請先勾選要刪除的信。');
+        $clean = fn (string $key) => collect((array) $request->input($key, []))->map(fn ($v) => (int) $v)->filter()->unique()->take(200)->all();
+        [$threads, $ids] = [$clean('threads'), $clean('ids')];
+        if (! $threads && ! $ids) {
+            return redirect()->route('notes.index')->with('status', '請先勾選要刪除的紙條。');
         }
-        $n = Note::whereIn('id', $ids)->where('sender_id', $me->id)->whereNull('sender_deleted_at')->update(['sender_deleted_at' => now()])
-            + Note::whereIn('id', $ids)->where('recipient_id', $me->id)->whereNull('recipient_deleted_at')->update(['recipient_deleted_at' => now()]);
+        $pick = fn ($q) => $q->where(fn ($w) => $w->whereIn('thread_id', $threads ?: [0])->orWhereIn('id', $ids ?: [0]));
+        $n = $pick(Note::query())->where('sender_id', $me->id)->whereNull('sender_deleted_at')->update(['sender_deleted_at' => now()])
+            + $pick(Note::query())->where('recipient_id', $me->id)->whereNull('recipient_deleted_at')->update(['recipient_deleted_at' => now()]);
 
         return redirect()->route('notes.index')->with('status', "刪掉了 {$n} 張紙條。");
     }
 
-    // 信件清單（情書樣式）：我看得到的每一封，新的在前；封鎖我的人寄的不列
-    private function letters(User $me)
+    // 主題清單：我看得到的每個主題一列，最近有動靜的在前；封鎖我的人不列。$with 有給＝只列和這一位的。
+    // 每列：root 主題那一張、last 最新一張、other 對方、count 張數、unread 寄給我還沒讀的張數、mine 主題是不是我開的
+    private function threadList(User $me, ?User $with = null): Collection
     {
-        $blockedBy = $me->blockedByIds();
-        $notes = Note::visibleTo($me)
-            ->where(fn ($w) => $w->where('sender_id', $me->id)->orWhereNotIn('sender_id', $blockedBy ?: [0]))
-            ->where(fn ($w) => $w->where('recipient_id', $me->id)->orWhereNotIn('recipient_id', $blockedBy ?: [0]))
-            ->orderByDesc('id')->limit(100)->get();
-        $users = User::with('profile')->whereIn('id', $notes->map(fn ($n) => $n->sender_id === $me->id ? $n->recipient_id : $n->sender_id)->unique())->get()->keyBy('id');
-
-        return $notes->map(function (Note $n) use ($me, $users) {
-            $mine = $n->sender_id === $me->id;
-            $other = $users[$mine ? $n->recipient_id : $n->sender_id] ?? null;
-
-            return (object) ['note' => $n, 'other' => $other, 'mine' => $mine, 'unread' => ! $mine && $n->read_at === null,
-                'blocked' => $other && $me->hasBlocked($other)];
-        })->filter(fn ($l) => $l->other)->values();
-    }
-
-    // 舊的對話清單（每位一列）：情書樣式改用 letters()，這支留給還在用的地方
-    private function threads(User $me)
-    {
-        $rows = DB::table('notes')
-            ->selectRaw('CASE WHEN sender_id = ? THEN recipient_id ELSE sender_id END AS other_id', [$me->id])
-            ->selectRaw('MAX(id) AS last_id')
+        $blockedBy = $me->blockedByIds() ?: [0];
+        $rows = Note::query()->visibleTo($me)->whereNotNull('thread_id')
+            ->when($with, fn ($q) => $q->between($me, $with))
+            ->whereNotIn('sender_id', $blockedBy)->whereNotIn('recipient_id', $blockedBy)
+            ->selectRaw('thread_id, MAX(id) AS last_id, COUNT(*) AS n')
             ->selectRaw('SUM(CASE WHEN recipient_id = ? AND read_at IS NULL THEN 1 ELSE 0 END) AS unread', [$me->id])
-            ->where(fn ($w) => $w->where('sender_id', $me->id)->orWhere('recipient_id', $me->id))
-            ->groupBy('other_id')
-            ->orderByDesc('last_id')
-            ->limit(100)
-            ->get();
+            ->groupBy('thread_id')->orderByDesc('last_id')->limit(100)->toBase()->get();
 
-        // 封鎖我的人：對話不列出來。我封鎖的人：還列著（可以唯讀看），標「已封鎖」
-        $blockedBy = $me->blockedByIds();
-        $rows = $rows->reject(fn ($r) => in_array((int) $r->other_id, $blockedBy, true))->values();
-        $users = User::with('profile')->whereIn('id', $rows->pluck('other_id'))->get()->keyBy('id');
-        $last = Note::whereIn('id', $rows->pluck('last_id'))->get()->keyBy('id');
+        $notes = Note::whereIn('id', $rows->pluck('thread_id')->merge($rows->pluck('last_id'))->unique())->get()->keyBy('id');
+        $otherId = fn (Note $n) => $n->sender_id === $me->id ? $n->recipient_id : $n->sender_id;
+        $users = User::with('profile')->whereIn('id', $notes->map($otherId)->unique())->get()->keyBy('id');
 
-        return $rows->map(fn ($r) => (object) [
-            'user' => $users[$r->other_id] ?? null,
-            'last' => $last[$r->last_id] ?? null,
-            'unread' => (int) $r->unread,
-            'blocked' => isset($users[$r->other_id]) && $me->hasBlocked($users[$r->other_id]),
-        ])->filter(fn ($t) => $t->user && $t->last)->values();
+        return $rows->map(function ($r) use ($me, $notes, $users, $otherId) {
+            $root = $notes[$r->thread_id] ?? null;
+            $last = $notes[$r->last_id] ?? null;
+            $other = $root ? ($users[$otherId($root)] ?? null) : null;
+
+            return (object) ['root' => $root, 'last' => $last, 'other' => $other, 'count' => (int) $r->n, 'unread' => (int) $r->unread,
+                'mine' => $root && $root->sender_id === $me->id, 'blocked' => $other && $me->hasBlocked($other)];
+        })->filter(fn ($t) => $t->root && $t->last && $t->other)->values();
     }
 }

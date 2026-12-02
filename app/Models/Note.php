@@ -6,8 +6,10 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 // 傳紙條。寄件人／收件人只能由程式指定，不在 Fillable。
+// 討論串（熊叔叔 2026-12-02）：thread_id 指向主題那一張，主題自己指向自己；回覆的 thread_id 由程式指定。
 #[Fillable(['body', 'title'])]
 class Note extends Model
 {
@@ -19,7 +21,30 @@ class Note extends Model
             'recipient_deleted_at' => 'datetime',
             'sender_id' => 'integer',
             'recipient_id' => 'integer',
+            'thread_id' => 'integer',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // 沒有指定主題的＝新主題：存好以後指向自己（要先有 id 才填得了）
+        static::created(function (Note $n) {
+            if ($n->thread_id === null) {
+                $n->thread_id = $n->id;
+                $n->saveQuietly();
+            }
+        });
+    }
+
+    // 舊站搬來的紙條歸串（整批寫入不會經過上面的 created，所以搬完要叫這一支；只填還是空的，可重跑）：
+    // 留言（guestbook）是主題；同一個 legacy_id 的回覆（guestbook_reply）掛在它下面；找不到留言的回覆自己當主題。
+    // 熊叔叔 12/2「舊的可以歸，一則留言只會有一則回應」。
+    public static function assignLegacyThreads(): void
+    {
+        DB::update("UPDATE notes SET thread_id = id WHERE thread_id IS NULL AND legacy_source = 'guestbook'");
+        DB::update("UPDATE notes r JOIN notes g ON g.legacy_source = 'guestbook' AND g.legacy_id = r.legacy_id SET r.thread_id = g.id"
+            . " WHERE r.thread_id IS NULL AND r.legacy_source = 'guestbook_reply'");
+        DB::update("UPDATE notes SET thread_id = id WHERE thread_id IS NULL AND legacy_source = 'guestbook_reply'");
     }
 
     public function sender(): BelongsTo

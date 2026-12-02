@@ -52,8 +52,9 @@
             @include('partials.errors', ['title' => '紙條沒有送出', 'fieldPrefix' => 'n-', 'errors' => $ne])
             <p class="member-dialog-to">收件人：{{ $member->name }}</p>
             <div class="field">
-                <label for="n-title">標題@unless ($dialogs['firstNote'] ?? false)<span class="hint">（回覆可以不填，會自動帶「Re: 上一張的標題」）</span>@endunless</label>
-                <input id="n-title" name="title" type="text" maxlength="20" value="{{ $useOld ? old('title') : '' }}" data-count @if ($dialogs['firstNote'] ?? false) required @endif
+                {{-- 從這裡寫的是新紙條（新主題），標題必填；回覆請到那個主題底下（熊叔叔 12/2 討論串） --}}
+                <label for="n-title">標題</label>
+                <input id="n-title" name="title" type="text" maxlength="20" value="{{ $useOld ? old('title') : '' }}" data-count required
                        aria-describedby="n-title-count @if ($ne->has('title')) n-title-error @endif" @if ($ne->has('title')) aria-invalid="true" @endif>
                 <p id="n-title-count" class="char-count" aria-live="off"><span>{{ mb_strlen($useOld ? old('title', '') : '') }}</span>/20</p>
                 @if ($ne->has('title'))<p id="n-title-error" class="field-error">{{ $ne->first('title') }}</p>@endif

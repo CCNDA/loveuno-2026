@@ -375,6 +375,7 @@ class ImportLegacyContent extends Command
             }
         }
         $this->flush('notes', $batch);
+        \App\Models\Note::assignLegacyThreads(); // 整批寫入的沒有 thread_id：留言當主題、回覆掛到同一個 legacy_id 的留言下面
     }
 
     private function album(string $dir): void
