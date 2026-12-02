@@ -22,14 +22,18 @@ final class PhotoStore
 
     // 做縮圖時原圖的像素上限。GD 解開一張圖大約要「寬×高×4」bytes，再加縮放時的另一份；記憶體用完是 fatal error，
     // try/catch 接不到，那張頭像會每次 500（小布 2026-12-02 審查），所以解碼前一定先看像素數。
-    // 上限跟上傳時一樣是 4000 萬像素：手機原圖 2400 萬（4284×5712）很常見，12/2 上公測站時 2000 萬的上限把它擋在外面、15MB 照舊整張傳。
-    public const THUMB_MAX_PIXELS = AvatarImage::MAX_PIXELS;
+    // 上限 2500 萬像素：涵蓋一般手機原圖（4284×5712＝2447 萬；12/2 上公測站時 2000 萬的上限把它擋在外面、15MB 照舊整張傳）。
+    // 不放到 4000 萬：正式機只有 2GB 記憶體，再大的圖寧可給原圖，也不要冒把整站拖垮的風險（小布 2026-12-02 審查）。
+    public const THUMB_MAX_PIXELS = 25_000_000;
 
-    // 超過這個像素數的圖，做縮圖的這一次請求暫時把 PHP 記憶體上限加大（預設 128M 不夠解 2400 萬像素）。
-    // 縮圖做一次就存起來，之後讀檔不會再走到這裡。
+    // 超過這個像素數算「大圖」：做縮圖的這一次請求暫時把 PHP 記憶體上限加大，而且同一時間只讓一張大圖解碼（檔案鎖）。
+    // 拿不到鎖、或記憶體上限調不上去，就照舊給原圖、不寫快取，下次再試。縮圖做一次就存起來，之後讀檔不會再走到這裡。
     public const THUMB_BIG_PIXELS = 12_000_000;
 
-    public const THUMB_BIG_MEMORY = '512M';
+    public const THUMB_BIG_MEMORY = '384M';
+
+    // 測試用：換掉「調高記憶體上限」的做法（模擬被 php_admin_value 鎖住、調不上去）。平常是 null
+    public static ?\Closure $raiseMemoryUsing = null;
 
     public static function isLegacy(?string $path): bool
     {
@@ -106,20 +110,34 @@ final class PhotoStore
         if (! $info || $info[0] * $info[1] > self::THUMB_MAX_PIXELS) {
             return $img;
         }
+        $lock = null;
         if ($info[0] * $info[1] > self::THUMB_BIG_PIXELS) {
-            self::raiseMemoryLimit(self::THUMB_BIG_MEMORY);
+            $lock = self::bigImageLock();
+            if ($lock === null) {
+                return $img; // 已經有別的請求在解大圖：這一次給原圖，不排隊等
+            }
+            $raised = self::$raiseMemoryUsing ? (self::$raiseMemoryUsing)(self::THUMB_BIG_MEMORY) : self::raiseMemoryLimit(self::THUMB_BIG_MEMORY);
+            if (! $raised) {
+                self::releaseLock($lock);
+
+                return $img; // 記憶體上限調不上去：不解碼（硬解會 fatal，那張就變 500）
+            }
         }
+        $jpeg = null;
         $tmp = tempnam(sys_get_temp_dir(), 'luth');
-        if ($tmp === false) {
-            return $img;
+        if ($tmp !== false) {
+            try {
+                file_put_contents($tmp, $img['bytes']);
+                $jpeg = AvatarImage::fromUpload($tmp, $size, $size);
+            } catch (Throwable) {
+                $jpeg = null; // 做不出縮圖：照原本的給
+            } finally {
+                @unlink($tmp);
+            }
         }
-        try {
-            file_put_contents($tmp, $img['bytes']);
-            $jpeg = AvatarImage::fromUpload($tmp, $size, $size);
-        } catch (Throwable) {
-            return $img; // 做不出縮圖：照原本的給
-        } finally {
-            @unlink($tmp);
+        self::releaseLock($lock);
+        if ($jpeg === null) {
+            return $img;
         }
         try {
             $disk->put($cache, $jpeg);
@@ -130,8 +148,41 @@ final class PhotoStore
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
     }
 
-    // 只往上調、不往下調（已經比較大、或是 -1 不限制就不動）；只影響這一次請求
-    public static function raiseMemoryLimit(string $to): void
+    // 大圖解碼用的鎖：local 磁碟 thumbs/.big.lock。拿得到回檔案代號，拿不到（別人正在用）或開不了檔回 null。不等待。
+    /** @return resource|null */
+    private static function bigImageLock()
+    {
+        try {
+            $disk = Storage::disk('local');
+            $disk->makeDirectory('thumbs');
+            $fh = @fopen($disk->path('thumbs/.big.lock'), 'c');
+        } catch (Throwable) {
+            return null;
+        }
+        if (! $fh) {
+            return null;
+        }
+        if (! flock($fh, LOCK_EX | LOCK_NB)) {
+            fclose($fh);
+
+            return null;
+        }
+
+        return $fh;
+    }
+
+    /** @param resource|null $fh */
+    private static function releaseLock($fh): void
+    {
+        if (is_resource($fh)) {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+    }
+
+    // 只往上調、不往下調（已經比較大、或是 -1 不限制就不動）；只影響這一次請求。
+    // 回傳「現在的上限夠不夠」：調完讀回來確認，被 php-fpm 的 php_admin_value 鎖住調不上去就回 false。
+    public static function raiseMemoryLimit(string $to): bool
     {
         $bytes = static function (string $v): int {
             $v = trim($v);
@@ -150,6 +201,8 @@ final class PhotoStore
         if ($bytes((string) ini_get('memory_limit')) < $bytes($to)) {
             @ini_set('memory_limit', $to);
         }
+
+        return $bytes((string) ini_get('memory_limit')) >= $bytes($to);
     }
 
     // 刪檔：舊站的原檔不刪（舊站還在用），只刪新版自己存的
