@@ -64,12 +64,14 @@
         @php($kindLabel = $member->isOnHold() ? '停用' : '停權')
         <p>{{ $kindLabel }}中{{ $member->isOnHold() ? '（帳號有問題）' : '' }}，原因：{{ $member->suspended_reason !== '' ? $member->suspended_reason : '（沒有記錄）' }}。解除後就可以登入，別人也看得到他（如果{{ $kindLabel }}前他自己沒有暫停帳號）。</p>
         @if ($member->legacy_id && (int) $member->legacy_status < 0)
-            <p class="hint">這是從舊站同步過來的狀態。公測期間請到舊站後台解除，15 分鐘內會同步過來；只在這裡解除的話，舊站還是停著，下次同步也不會自動改回來。</p>
+            {{-- 舊站還停著：這裡不給解除（解了會被同步停回去；熊叔叔 2026-12-02 選乙） --}}
+            <p class="hint">這是從舊站同步過來的狀態，舊站那邊還停著。公測期間請到舊站後台解除，大約 15 分鐘內會同步過來；這裡不能解除。</p>
+        @else
+            <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的{{ $kindLabel }}嗎？')">
+                @csrf
+                <button type="submit" class="button">解除{{ $kindLabel }}</button>
+            </form>
         @endif
-        <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的{{ $kindLabel }}嗎？')">
-            @csrf
-            <button type="submit" class="button">解除{{ $kindLabel }}</button>
-        </form>
     @else
         @php($bag = $errors->getBag('suspend'))
         <p>兩種都是：不能登入（已經登入的會被登出）、別人看不到他的檔案和日記、不能傳紙條或送禮物給他。資料都留著，之後可以解除。差別在顯示的文字。</p>
