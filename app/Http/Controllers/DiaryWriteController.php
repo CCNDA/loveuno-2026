@@ -116,11 +116,19 @@ class DiaryWriteController extends Controller
             return response()->json(['ok' => true, 'draft' => false]);
         }
 
-        $draft = DiaryDraft::query()->where('user_id', $user->id)->where('kind', $kind)->first() ?? new DiaryDraft(['kind' => $kind]);
-        $draft->forceFill(['user_id' => $user->id]);
-        $draft->fill(['title' => $title, 'body' => $body, 'visibility' => $data['visibility'] ?? 'public', 'form_token' => $token]);
-        $draft->updated_at = now(); // 內容沒變也要更新時間（「只留當天」看的是最後一次存的時間）
-        $draft->save();
+        $write = function () use ($user, $kind, $title, $body, $data, $token): void {
+            $draft = DiaryDraft::query()->where('user_id', $user->id)->where('kind', $kind)->first() ?? new DiaryDraft(['kind' => $kind]);
+            $draft->forceFill(['user_id' => $user->id]);
+            $draft->fill(['title' => $title, 'body' => $body, 'visibility' => $data['visibility'] ?? 'public', 'form_token' => $token]);
+            $draft->updated_at = now(); // 內容沒變也要更新時間（「只留當天」看的是最後一次存的時間）
+            $draft->save();
+        };
+        try {
+            $write();
+        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            // 兩個請求同時到（寫日記頁＋首頁對話框、或兩台裝置）：另一個先建好了，這一個改成更新它（小布 2026-12-02 審查）
+            $write();
+        }
 
         return response()->json(['ok' => true, 'draft' => true]);
     }

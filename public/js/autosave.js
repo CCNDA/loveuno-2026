@@ -29,13 +29,18 @@
         toast.classList.toggle('toast-error', !!isError);
         toast.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { toast.hidden = true; }, (isError || long) ? 8000 : 4000);
+        // 錯誤（沒有存到）不自動消失，留到按關閉為止：資料沒存，剛好在看別處就會錯過（小布 2026-12-02 審查）
+        toast.setAttribute('data-sticky', isError ? '1' : '0');
+        if (!isError) { toastTimer = setTimeout(function () { toast.hidden = true; }, long ? 8000 : 4000); }
     }
     // 滑鼠停在卡片上、或焦點在關閉鈕上時不要自己消失
     if (toast) {
         toast.addEventListener('mouseenter', function () { clearTimeout(toastTimer); });
         toast.addEventListener('focusin', function () { clearTimeout(toastTimer); });
-        toast.addEventListener('mouseleave', function () { clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, 2500); });
+        var rearm = function () { clearTimeout(toastTimer); if (toast.getAttribute('data-sticky') !== '1') { toastTimer = setTimeout(function () { toast.hidden = true; }, 2500); } };
+        toast.addEventListener('mouseleave', rearm);
+        // 鍵盤 Tab 到關閉鈕再離開：重新計時，不然卡片會一直掛著
+        toast.addEventListener('focusout', rearm);
     }
 
     if (stored) { setTimeout(function () { showToast(stored); }, 50); } // 換字體、語言後重新整理，訊息接著跳
