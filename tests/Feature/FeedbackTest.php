@@ -100,7 +100,7 @@ class FeedbackTest extends TestCase
         $this->actingAs($admin)->get(route('admin.feedback.screenshot', $f))->assertOk()->assertHeader('Content-Type', 'image/jpeg');
 
         $this->actingAs($admin)->get(route('admin.feedback'))->assertOk()->assertSee('回報（3')->assertSee('他送過 2 則')
-            ->assertSee('按送禮物沒有反應')->assertSee('看截圖')->assertDontSee('<a href="/members"', false); // 頁面只是文字
+            ->assertSee('按送禮物沒有反應')->assertSee('<img data-zoom class="shot-thumb" src="' . route('admin.feedback.screenshot', $f) . '"', false)->assertDontSee('看截圖')->assertDontSee('<a href="/members"', false); // 頁面只是文字
         $this->actingAs($admin)->get(route('admin.feedback', ['kind' => 'problem']))->assertSee('按送禮物沒有反應')->assertDontSee('別人的建議內容');
         $this->actingAs($admin)->get(route('admin.feedback', ['user' => $other->id]))->assertSee('別人的建議內容')->assertDontSee('按送禮物沒有反應');
 
