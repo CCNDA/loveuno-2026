@@ -29,3 +29,19 @@ Artisan::command('diaries:purge-drafts', function () {
     $this->info("刪掉 {$n} 份昨天以前的日記草稿");
 })->purpose('日記／代禱草稿只留當天');
 Schedule::command('diaries:purge-drafts')->dailyAt('00:05');
+
+// 縮圖快取（storage/app/thumbs）上限：每天砍到 LOVEUNO_THUMB_CACHE_MB（預設 500）以下，舊的先刪，刪掉的下次有人看會重做。
+// 小布 2026-12-03 複測提醒：日記附圖 7,490 張估 0.7～1.5GB，vm10 磁碟只剩 6.9G（Asana 1220767466375779）。
+Artisan::command('thumbs:prune {--max-mb= : 上限（MB），不給就用設定值}', function () {
+    $mb = (int) ($this->option('max-mb') ?? config('loveuno.thumb_cache_mb', 500));
+    if ($mb < 1) {
+        $this->error('上限至少 1MB。');
+
+        return 1;
+    }
+    [$n, $freed, $left] = \App\Support\PhotoStore::pruneThumbs($mb * 1024 * 1024);
+    $this->info(sprintf('縮圖快取：刪 %d 個（%.1f MB），剩 %.1f MB，上限 %d MB。', $n, $freed / 1048576, $left / 1048576, $mb));
+
+    return 0;
+})->purpose('縮圖快取超過上限就從舊的開始刪');
+Schedule::command('thumbs:prune')->dailyAt('03:50');

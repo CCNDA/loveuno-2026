@@ -359,4 +359,42 @@ class PhotoThumbTest extends TestCase
         $this->assertSame([480, 240], [$ib[0], $ib[1]]);
         $this->assertCount(2, Storage::disk('local')->allFiles('thumbs'));
     }
+
+    // 縮圖快取上限（Asana 1220767466375779）：超過就從最舊的刪到上限以下；沒超過不動；鎖檔不碰
+    public function test_prune_thumbs_deletes_oldest_until_under_limit(): void
+    {
+        Storage::fake('local');
+        $disk = Storage::disk('local');
+        $root = $disk->path('');
+        foreach (['aa/old.jpg' => 400, 'bb/mid.jpg' => 300, 'cc/new.jpg' => 200] as $name => $age) {
+            $disk->put('thumbs/' . $name, str_repeat('x', 1000));
+            touch($root . 'thumbs/' . $name, time() - $age);
+        }
+        $disk->put('thumbs/.big.lock', '');
+
+        $this->assertSame([0, 0, 3000], PhotoStore::pruneThumbs(3000), '剛好等於上限：不刪');
+        $this->assertSame([1, 1000, 2000], PhotoStore::pruneThumbs(2500));
+        $this->assertFalse($disk->exists('thumbs/aa/old.jpg'), '最舊的先刪');
+        $this->assertTrue($disk->exists('thumbs/bb/mid.jpg') && $disk->exists('thumbs/cc/new.jpg'));
+        $this->assertSame([2, 2000, 0], PhotoStore::pruneThumbs(0));
+        $this->assertTrue($disk->exists('thumbs/.big.lock'), '鎖檔不刪');
+        $this->assertSame([0, 0, 0], PhotoStore::pruneThumbs(100), '空的也不出錯');
+    }
+
+    public function test_prune_command_uses_option_and_reports(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('thumbs/aa/a.jpg', str_repeat('x', 2 * 1024 * 1024));
+        Storage::disk('local')->put('thumbs/bb/b.jpg', str_repeat('x', 2 * 1024 * 1024));
+        touch(Storage::disk('local')->path('thumbs/aa/a.jpg'), time() - 100);
+
+        $this->artisan('thumbs:prune', ['--max-mb' => 3])->expectsOutputToContain('刪 1 個')->assertExitCode(0);
+        $this->assertFalse(Storage::disk('local')->exists('thumbs/aa/a.jpg'));
+        $this->assertTrue(Storage::disk('local')->exists('thumbs/bb/b.jpg'));
+        $this->artisan('thumbs:prune', ['--max-mb' => 0])->assertExitCode(1);
+        $this->assertTrue(Storage::disk('local')->exists('thumbs/bb/b.jpg'), '上限給錯不會亂刪');
+        // 排程有掛上
+        $events = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->filter(fn ($e) => str_contains($e->command ?? '', 'thumbs:prune'));
+        $this->assertCount(1, $events);
+    }
 }

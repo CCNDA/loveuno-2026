@@ -19,6 +19,8 @@ return [
 
     // 舊站照片的公開網址（舊站 R2_PUBLIC_URL；熊叔叔 11/22 選甲：新版直接用 R2 原檔、不搬）。只讀，見 App\Support\PhotoStore
     'legacy_photo_url' => env('LEGACY_PHOTO_URL', ''),
+    // 縮圖快取（storage/app/thumbs）總量上限，MB；thumbs:prune 每天砍到這個數以下（公測站磁碟小，2026-12-03）
+    'thumb_cache_mb' => (int) env('LOVEUNO_THUMB_CACHE_MB', 500),
 
     // 開放註冊。11/8 會員大會是展示版，不開放；年底正式開放時才打開（熊叔叔 10/29：預計年底）
     'registration_open' => (bool) env('REGISTRATION_OPEN', false),
