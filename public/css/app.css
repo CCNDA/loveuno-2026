@@ -1464,7 +1464,8 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .topic-meta { display: block; margin-top: 2px; color: var(--muted); font-size: .85rem; }
 .note-form-title { margin: 8px 0 4px; font-size: 1.05rem; color: var(--plum); }
 .note-new-link { margin-top: 12px; justify-content: center; }
-@media (max-width: 640px) { .notes-thread .note-reply { margin-left: 14px; } }
+.notes-thread #thread-title { margin-top: 4px; }
+@media (max-width: 640px) { .notes-thread .note-reply { margin-left: 14px; } .notes-thread .note-head { flex-wrap: wrap; } .notes-thread .note-head .note-time { flex-basis: 100%; } }
 .letter-link:hover .letter-title { text-decoration: underline; }
 .note .note-head { flex-wrap: wrap; }
 .note .note-title { order: 3; flex-basis: 100%; margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--plum); min-width: 0; overflow-wrap: anywhere; }
