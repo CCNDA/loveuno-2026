@@ -50,6 +50,7 @@ class PagesTest extends TestCase
         });
 
         $u = $this->member('我');
+        $this->get('/contact')->assertSee('聯絡單已送出'); // 12/2：送出成功那一次顯示確認區塊（R-mira-1202-23），再進來才是表單
         $this->actingAs($u)->get('/contact?subject=bug')->assertSee('value="' . $u->email . '"', false)->assertSee('value="bug" selected', false);
         $this->actingAs($u)->post('/contact', $this->form(['subject' => 'bug']))->assertRedirect();
         $this->assertSame($u->id, ContactMessage::latest('id')->first()->user_id);

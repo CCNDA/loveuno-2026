@@ -108,6 +108,13 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .error-summary ul { margin: 0; padding-left: 1.2rem; }
 
 .notice { background: #eef6ee; border-left: 4px solid #2f6b35; padding: 8px 12px; border-radius: 4px; }
+/* 送出成功的確認區塊（聯絡單）：比 .notice 明顯，使用者一眼知道送出了、可以離開 */
+.sent-card { margin: 16px 0; padding: 24px 20px; border: 2px solid #2f6b35; border-radius: 12px; background: #eef6ee; text-align: center; }
+.sent-card h2 { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 8px; color: #1f4d25; font-size: 1.4rem; }
+.sent-card h2 svg { width: 28px; height: 28px; flex: none; }
+.sent-card p { margin: 0 0 12px; }
+.sent-card .contact-buttons { margin-bottom: 0; justify-content: center; }
+.sent-card:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .diary-list { list-style: none; padding: 0; margin: 0; }
 .diary-item { border-bottom: 1px solid var(--line); padding: 12px 0; }

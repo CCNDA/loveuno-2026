@@ -20,7 +20,7 @@ class PageController extends Controller
     public function storeContact(Request $request): RedirectResponse
     {
         if (trim((string) $request->input('website')) !== '') {
-            return redirect()->route('contact')->with('status', '我們已經收到您的聯絡內容，客服人員會儘快與您聯絡！'); // 機器人：裝作收到
+            return redirect()->route('contact')->with('contact_sent', true); // 機器人：裝作收到
         }
         $data = $request->validate([
             'name' => ['required', 'string', 'max:30'],
@@ -41,6 +41,6 @@ class PageController extends Controller
         // 寄到愛諾園的信箱（support@loveuno.com）；回覆時直接回信給會員填的 Email
         defer(fn () => Notification::route('mail', config('loveuno.contact_email'))->notify(new ContactReceived($msg)));
 
-        return redirect()->route('contact')->with('status', '我們已經收到您的聯絡內容，客服人員會儘快與您聯絡！');
+        return redirect()->route('contact')->with('contact_sent', true);
     }
 }

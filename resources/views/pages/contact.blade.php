@@ -6,6 +6,14 @@
 @section('content')
 {{-- 設計稿 PageContactUs（姓名、帳號、Email、聯絡事項、聯絡內容）＋舊站 info/contact.php 的提醒文字 --}}
 <h1>聯絡我們</h1>
+@if (session('contact_sent'))
+{{-- 送出成功的那一次：只顯示確認，不再顯示空白表單（小秘 R-mira-1202-23：送出後看不出有沒有送出）。重新整理或再點進來才是表單 --}}
+<section class="sent-card" role="status" aria-labelledby="sent-title" tabindex="-1" id="contact-sent" autofocus>
+    <h2 id="sent-title">@include('partials.icon', ['name' => 'check'])<span>聯絡單已送出</span></h2>
+    <p>我們已經收到您的聯絡內容，客服人員會儘快用您留的 Email 與您聯絡。這一頁可以關掉了。</p>
+    <p class="contact-buttons"><a class="button" href="{{ route('home') }}">回首頁</a> <a class="button button-light" href="{{ route('contact') }}">再寫一張聯絡單</a></p>
+</section>
+@else
 <p>請您填寫以下聯絡表格，我們的客服人員會儘快與您聯絡。</p>
 <ul class="prose">
     <li>請您確實詳述您的問題，若您只寫「無法登入」，我們也無法協助處理。</li>
@@ -70,4 +78,5 @@
 <script src="{{ asset('js/char-count.js') }}?v={{ $appVersion }}" defer></script>
 <script src="{{ asset('js/contact-preview.js') }}?v={{ $appVersion }}" defer></script>
 @if (\App\Support\Turnstile::enabled())<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>@endif
+@endif
 @endsection
