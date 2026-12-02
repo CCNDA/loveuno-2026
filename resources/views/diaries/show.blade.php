@@ -19,11 +19,15 @@
     @include('diaries.partials.interact', ['d' => $diary, 'from' => 'show'])
 </article>
 
+{{-- 自己的日記：修改、刪掉；別人的：檢舉（熊叔叔 12/1「檢舉和刪除是不同角度」「自己和他人」）。圖示＋文字，同個人檔案頁的 .rel-actions --}}
 @if ($diary->isOwnedBy(auth()->user()))
-    <p><a href="{{ route('diaries.edit', $diary) }}">修改這篇</a></p>
+    <ul class="rel-actions diary-owner-actions">
+        <li><a href="{{ route('diaries.edit', $diary) }}">@include('partials.icon', ['name' => 'edit'])<span>修改這篇</span></a></li>
+        <li><a href="{{ route('diaries.delete', $diary) }}">@include('partials.icon', ['name' => 'trash'])<span>刪掉這篇</span></a></li>
+    </ul>
 @elseauth
     {{-- 2026-11-28 小芯：日記頁加檢舉入口（熊叔叔 11/17 乙；檢測表 1-34）。檢舉的對象是作者，表單會先帶好這篇日記的網址 --}}
-    <ul class="danger-links"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}">檢舉這篇日記…</a></li></ul>
+    <ul class="rel-actions"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}">@include('partials.icon', ['name' => 'flag'])<span>檢舉這篇日記</span></a></li></ul>
 @endif
 
 <section aria-labelledby="comments-title" class="comments">
@@ -64,7 +68,7 @@
                             <form method="POST" action="{{ route('diaries.comments.destroy', [$diary, $c]) }}">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="link-button">刪掉這則留言<span class="visually-hidden">（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit($c->body, 20) }}）</span></button>
+                                <button type="submit" class="icon-action">@include('partials.icon', ['name' => 'trash'])<span>刪掉這則留言</span><span class="visually-hidden">（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit($c->body, 20) }}）</span></button>
                             </form>
                         @endif
                     </div>
@@ -74,5 +78,5 @@
     @endif
 </section>
 
-<p><a href="{{ route('home') }}">← 回心情日記牆</a></p>
+<p><a class="back-link" href="{{ route('home') }}">@include('partials.icon', ['name' => 'back'])<span>回心情日記牆</span></a></p>
 @endsection

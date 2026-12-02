@@ -26,5 +26,5 @@
     <button type="submit" name="step" value="send" class="button">確定送出</button>
     <button type="submit" name="step" value="edit" class="button button-light">回去修改</button>
 </form>
-<p><a href="{{ route('members.show', $member) }}">← 不送了，回 {{ $member->name }} 的檔案</a></p>
+<p><a class="back-link" href="{{ route('members.show', $member) }}">@include('partials.icon', ['name' => 'back'])<span>不送了，回 {{ $member->name }} 的檔案</span></a></p>
 @endsection

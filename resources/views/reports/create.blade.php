@@ -45,5 +45,5 @@
 
     <button type="submit" class="button">送出</button>
 </form>
-<p><a href="{{ route('members.show', $member) }}">← 回 {{ $member->name }} 的檔案</a></p>
+<p><a class="back-link" href="{{ route('members.show', $member) }}">@include('partials.icon', ['name' => 'back'])<span>回 {{ $member->name }} 的檔案</span></a></p>
 @endsection

@@ -57,6 +57,6 @@
     </div>
     <button type="submit" class="button">送出</button>
 </form>
-@if ($from !== '')<p><a href="{{ $from }}">← 回剛剛那一頁</a></p>@endif
+@if ($from !== '')<p><a class="back-link" href="{{ $from }}">@include('partials.icon', ['name' => 'back'])<span>回剛剛那一頁</span></a></p>@endif
 <script src="{{ asset('js/feedback.js') }}" defer></script>
 @endsection

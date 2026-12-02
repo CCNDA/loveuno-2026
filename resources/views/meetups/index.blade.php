@@ -49,7 +49,7 @@
     <section class="notes-thread gift-pane" aria-labelledby="date-pane-title">
         @if ($other)
             <h2 id="date-pane-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的約會</h2>
-            <p class="notes-back"><a href="{{ route('meetups.index') }}">← 回約會清單</a></p>
+            <p class="notes-back"><a class="back-link" href="{{ route('meetups.index') }}">@include('partials.icon', ['name' => 'back'])<span>回約會清單</span></a></p>
         @else
             <h2 id="date-pane-title" class="visually-hidden">約會邀請內容</h2>
         @endif

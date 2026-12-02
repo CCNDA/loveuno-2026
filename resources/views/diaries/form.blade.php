@@ -47,6 +47,6 @@
 <script src="{{ asset('js/write-dialog.js') }}?v={{ $appVersion }}" defer></script>
 
 @if ($diary->exists)
-    <p class="danger-zone"><a href="{{ route('diaries.delete', $diary) }}">刪掉這篇日記…</a></p>
+    <ul class="rel-actions danger-zone"><li><a href="{{ route('diaries.delete', $diary) }}">@include('partials.icon', ['name' => 'trash'])<span>刪掉這篇日記</span></a></li></ul>
 @endif
 @endsection

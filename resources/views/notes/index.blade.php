@@ -51,7 +51,7 @@
             <p class="hint">請在左邊選一張紙條。</p>
         @else
             <h2 id="thread-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的往來紙條</h2>
-            <p class="notes-back"><a href="{{ route('notes.index') }}">← 回紙條清單</a></p>
+            <p class="notes-back"><a class="back-link" href="{{ route('notes.index') }}">@include('partials.icon', ['name' => 'back'])<span>回紙條清單</span></a></p>
 
             @if ($notes->isEmpty())
                 <p class="hint">還沒有紙條，寫第一張吧。</p>

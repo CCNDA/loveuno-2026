@@ -15,7 +15,7 @@
         @method('DELETE')
         <button type="submit" class="button">解除封鎖</button>
     </form>
-    <ul class="danger-links"><li><a href="{{ route('reports.create', $member) }}">檢舉這位會員…</a></li></ul>
+    <ul class="rel-actions"><li><a href="{{ route('reports.create', $member) }}">@include('partials.icon', ['name' => 'flag'])<span>檢舉這位會員</span></a></li></ul>
 @else
 @php($p = $member->profile ?? new \App\Models\Profile(['user_id' => $member->id]))
 @if (true)
