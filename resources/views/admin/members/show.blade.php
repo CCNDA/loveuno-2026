@@ -70,6 +70,9 @@
     @else
         @php($pbag = $errors->getBag('phone'))
         <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@endif</p>
+        @if ($phoneOwner ?? null)
+            <p class="notice" role="note">注意：這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>）。號碼不能重複，手動通過的話只會通過認證，不會把這個號碼記成他的。請先確認是不是同一個人開了兩個帳號。</p>
+        @endif
         <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上、或他還沒填過號碼，請他先到認證頁填。</p>
         <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要手動通過這位會員的手機認證嗎？')">
             @csrf

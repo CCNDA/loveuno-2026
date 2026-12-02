@@ -19,11 +19,11 @@
                     <td><a href="{{ route('news.show', $a) }}">{{ $a->title }}</a></td>
                     <td>@if ($a->isPublished())已發佈 {{ $a->published_at->shown()->format('Y/n/j H:i') }}@elseif ($a->published_at)預定 {{ $a->published_at->shown()->format('Y/n/j H:i') }} 發佈@else草稿@endif</td>
                     <td class="table-actions">
-                        <a href="{{ route('admin.news.edit', $a) }}">修改<span class="visually-hidden">「{{ $a->title }}」</span></a>
+                        <a class="back-link" href="{{ route('admin.news.edit', $a) }}">@include('partials.icon', ['name' => 'edit'])<span>修改</span><span class="visually-hidden">「{{ $a->title }}」</span></a>
                         <form method="POST" action="{{ route('admin.news.destroy', $a) }}" onsubmit="return confirm('確定要刪掉這則公告嗎？刪掉就救不回來了。')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="link-button">刪除<span class="visually-hidden">「{{ $a->title }}」</span></button>
+                            <button type="submit" class="icon-action">@include('partials.icon', ['name' => 'trash'])<span>刪除</span><span class="visually-hidden">「{{ $a->title }}」</span></button>
                         </form>
                     </td>
                 </tr>

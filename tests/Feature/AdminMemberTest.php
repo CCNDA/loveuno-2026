@@ -497,10 +497,17 @@ class AdminMemberTest extends TestCase
         $n = $this->member('沒填過號碼的人');
         $n->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => null])->save();
 
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認'])->assertRedirect();
+        // 通過之前，會員頁先提醒這個號碼是誰的（小布 12/2 建議）；沒有撞號的人不會出現提醒
+        $this->actingAs($admin)->get(route('admin.members.show', $m))->assertOk()
+            ->assertSee('這個號碼已經是別的帳號認證過的')->assertSee('#' . $owner->id . ' 號碼的主人');
+        $this->actingAs($admin)->get(route('admin.members.show', $n))->assertOk()->assertDontSee('這個號碼已經是別的帳號認證過的');
+
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認'])->assertRedirect()
+            ->assertSessionHas('status', fn ($s) => str_contains($s, '沒有記成他的號碼'));
         $this->assertNotNull($m->fresh()->phone_verified_at);
         $this->assertNull($m->fresh()->phone);
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'])->assertRedirect();
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'])->assertRedirect()
+            ->assertSessionHas('status', fn ($s) => ! str_contains($s, '沒有記成他的號碼'));
         $this->assertNotNull($n->fresh()->phone_verified_at);
         $this->assertNull($n->fresh()->phone);
     }
