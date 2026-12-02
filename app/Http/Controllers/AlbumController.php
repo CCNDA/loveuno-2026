@@ -96,7 +96,12 @@ class AlbumController extends Controller
     public function show(Request $request, AlbumPhoto $photo): Response
     {
         abort_unless($photo->path !== '' && $photo->visibleTo($request->user()), 404);
-        $img = \App\Support\PhotoStore::read($photo->path);
+        // ?s=t：相簿格子用的小圖（480×480，本機快取；做法同頭像 PhotoStore::thumb）。權限檢查跟大圖同一套，只是內容換成縮圖。
+        // 舊站搬來的相簿照片是 R2 上的原始大圖，會員頁一次九張整張傳很慢（Asana 1220767466375779）。
+        // 快取時間不拉長（跟大圖一樣 1 小時）：相簿照片被審核退回或刪掉以後，別人的瀏覽器不要留太久。
+        $img = $request->query('s') === 't'
+            ? \App\Support\PhotoStore::thumb($photo->path, 480)
+            : \App\Support\PhotoStore::read($photo->path);
         abort_unless($img !== null, 404);
 
         return response($img['bytes'], 200, [

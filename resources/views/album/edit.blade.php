@@ -35,7 +35,7 @@
                 @if ($ph->status === 'rejected')
                     <p class="album-rejected">這張沒有通過管理員審核，已經刪掉了。</p>
                 @else
-                    <img src="{{ route('album.show', $ph) }}" alt="我的相簿第 {{ $i + 1 }} 張" loading="lazy">
+                    <img src="{{ route('album.show', $ph) }}?s=t" alt="我的相簿第 {{ $i + 1 }} 張" loading="lazy">
                 @endif
                 <form method="POST" action="{{ route('album.destroy', $ph) }}">
                     @csrf

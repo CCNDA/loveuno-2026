@@ -230,4 +230,44 @@ class PhotoThumbTest extends TestCase
         $html = $this->actingAs($owner)->get(route('center.account'))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('#/photos/' . $owner->id . '\?v=\d+&amp;s=t"#', $html);
     }
+
+    // 相簿格子也用縮圖（Asana 1220767466375779）：480 正方形、只去 R2 抓一次；點開的大圖照舊；權限同一套
+    public function test_album_grid_uses_thumb_with_same_visibility(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $big = $this->bigJpeg();
+        Http::fake([self::BASE . '/member_photo/image/2019/album.jpg' => Http::response($big, 200), '*' => Http::response('nope', 404)]);
+        $owner = $this->memberWithLegacyPhoto('有相簿的人');
+        $viewer = User::factory()->create();
+        Profile::create(['user_id' => $viewer->id, 'gender' => '男']);
+        $ph = new \App\Models\AlbumPhoto;
+        $ph->forceFill(['user_id' => $owner->id, 'path' => 'legacy:member_photo/image/2019/album.jpg', 'status' => 'approved'])->save();
+
+        $r = $this->actingAs($viewer)->get(route('album.show', $ph) . '?s=t')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $info = getimagesizefromstring($r->getContent());
+        $this->assertSame([480, 480], [$info[0], $info[1]]);
+        $this->assertLessThan(strlen($big) / 3, strlen($r->getContent()));
+        $this->actingAs($viewer)->get(route('album.show', $ph) . '?s=t')->assertOk();
+        Http::assertSentCount(1);
+        // 點開看大圖：原圖
+        $this->assertSame(strlen($big), strlen($this->actingAs($viewer)->get(route('album.show', $ph))->assertOk()->getContent()));
+
+        // 被退回的照片：別人連縮圖也看不到（就算縮圖已經在快取裡）
+        $ph->forceFill(['status' => 'rejected'])->save();
+        $this->actingAs($viewer)->get(route('album.show', $ph) . '?s=t')->assertNotFound();
+        auth()->logout();
+        $this->get(route('album.show', $ph) . '?s=t')->assertRedirect('/login');
+
+        // 畫面：會員頁相簿、管理相簿的格子要的是縮圖；連出去的大圖連結不帶 s=t
+        $ph->forceFill(['status' => 'approved'])->save();
+        $html = $this->actingAs($viewer)->get(route('members.show', ['user' => $owner->id, 'tab' => 'album']))->assertOk()->getContent();
+        $url = route('album.show', $ph);
+        if (str_contains($html, $url)) {
+            $this->assertStringContainsString('<img src="' . $url . '?s=t"', $html);
+            $this->assertStringContainsString('<a href="' . $url . '" target="_blank"', $html);
+        }
+        $mine = $this->actingAs($owner)->get(route('album.edit'))->assertOk()->getContent();
+        $this->assertStringContainsString('<img src="' . $url . '?s=t"', $mine);
+    }
 }
