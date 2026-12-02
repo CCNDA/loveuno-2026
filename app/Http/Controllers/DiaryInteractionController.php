@@ -28,9 +28,17 @@ class DiaryInteractionController extends Controller
 
         // 用 model 刪：公測時留下「會員取消」的紀錄，每天從舊站搬阿們才不會又加回來
         $mine = DiaryPrayer::where('diary_id', $diary->id)->where('user_id', $me->id)->first();
-        $mine?->delete();
-        $deleted = $mine !== null;
-        if (! $deleted) {
+        // want=on／off：頁面的 pray-inline.js 會帶「我要變成哪個狀態」，照它設定而不是切換，
+        // 這樣同一個請求重送（回應途中斷線、重新整理）不會被切回去（小布 2026-12-02 審查）。沒帶 want（沒有 JS）照舊是切換。
+        $want = match ($request->input('want')) {
+            'on' => true,
+            'off' => false,
+            default => $mine === null,
+        };
+        $deleted = ! $want;
+        if (! $want) {
+            $mine?->delete();
+        } elseif ($mine === null) {
             try {
                 DiaryPrayer::create(['diary_id' => $diary->id, 'user_id' => $me->id]);
             } catch (UniqueConstraintViolationException) {

@@ -47,6 +47,38 @@ class NotFoundKeepsLoginTest extends TestCase
         $this->assertContains('web', $fallback->gatherMiddleware(), 'fallback 要走 web 中介層才拿得到登入狀態');
     }
 
+    // 沒帶 session cookie 的 404：不往下跑 session（掃描器亂打網址不會讓 sessions 表一直長；小布 2026-12-02 審查）
+    public function test_unknown_url_without_session_cookie_stops_before_session(): void
+    {
+        $group = app(\Illuminate\Contracts\Http\Kernel::class)->getMiddlewareGroups()['web'];
+        $this->assertSame(\App\Http\Middleware\SkipSessionForUnknownRoutes::class, $group[0], '要排在 web 群組最前面（StartSession 之前）');
+
+        $hit = false;
+        $mw = new \App\Http\Middleware\SkipSessionForUnknownRoutes();
+        $fallback = collect(\Illuminate\Support\Facades\Route::getRoutes()->getRoutes())->first(fn ($r) => $r->isFallback);
+        $req = \Illuminate\Http\Request::create('/wp-login.php');
+        $req->setRouteResolver(fn () => $fallback);
+        try {
+            $mw->handle($req, function () use (&$hit) { $hit = true; return response('x'); });
+            $this->fail('沒帶 cookie 應該直接 404');
+        } catch (\Symfony\Component\HttpKernel\Exception\NotFoundHttpException) {
+            $this->assertFalse($hit, '沒有往下跑（不會開 session）');
+        }
+
+        // 帶著 session cookie：往下跑
+        $req2 = \Illuminate\Http\Request::create('/wp-login.php', 'GET', [], [config('session.cookie') => 'abc']);
+        $req2->setRouteResolver(fn () => $fallback);
+        $mw->handle($req2, function () use (&$hit) { $hit = true; return response('x'); });
+        $this->assertTrue($hit);
+
+        // 真的頁面（不是 fallback）沒帶 cookie：照常往下跑
+        $hit = false;
+        $req3 = \Illuminate\Http\Request::create('/login');
+        $req3->setRouteResolver(fn () => \Illuminate\Support\Facades\Route::getRoutes()->getByName('login'));
+        $mw->handle($req3, function () use (&$hit) { $hit = true; return response('x'); });
+        $this->assertTrue($hit);
+    }
+
     // 不是 GET 的也一樣回 404，不會變成別的錯
     public function test_post_to_unknown_url_is_404(): void
     {
