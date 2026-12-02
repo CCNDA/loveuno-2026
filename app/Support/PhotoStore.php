@@ -163,6 +163,47 @@ final class PhotoStore
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
     }
 
+    // 縮圖快取總量上限：超過就從最久沒動的開始刪到上限以下（thumbs:prune 每天跑）。刪掉的下次有人看會重做。
+    // 回傳 [刪了幾個, 刪掉多少 bytes, 剩多少 bytes]。鎖檔（.big.lock）不算也不刪。
+    /** @return array{0:int,1:int,2:int} */
+    public static function pruneThumbs(int $maxBytes): array
+    {
+        $disk = Storage::disk('local');
+        $files = [];
+        $total = 0;
+        foreach ($disk->allFiles('thumbs') as $f) {
+            if (! str_ends_with($f, '.jpg')) {
+                continue;
+            }
+            try {
+                $size = $disk->size($f);
+                $files[] = [$disk->lastModified($f), $size, $f];
+                $total += $size;
+            } catch (Throwable) {
+                // 列的時候還在、讀的時候被別的行程刪掉：跳過
+            }
+        }
+        usort($files, static fn ($a, $b) => $a[0] <=> $b[0] ?: strcmp($a[2], $b[2])); // 舊的在前
+        $n = 0;
+        $freed = 0;
+        foreach ($files as [, $size, $f]) {
+            if ($total <= $maxBytes) {
+                break;
+            }
+            try {
+                if ($disk->delete($f)) {
+                    $total -= $size;
+                    $freed += $size;
+                    $n++;
+                }
+            } catch (Throwable) {
+                // 刪不掉的留著，下一個
+            }
+        }
+
+        return [$n, $freed, $total];
+    }
+
     // 大圖解碼用的鎖：local 磁碟 thumbs/.big.lock。拿得到回檔案代號，拿不到（別人正在用）或開不了檔回 null。不等待。
     /** @return resource|null */
     private static function bigImageLock()
