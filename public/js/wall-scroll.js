@@ -1,4 +1,4 @@
-// 生活日記牆瀑布流：「載入更多日記」捲進畫面就自動抓下一批接在後面（熊叔叔 11/5）
+// 心情日記牆瀑布流：「載入更多心情日記」捲進畫面就自動抓下一批接在後面（熊叔叔 11/5）
 // 抓失敗就留著連結，使用者自己按也能到下一頁
 (function () {
     var list = document.querySelector('.home-wall .wall-list');
@@ -25,7 +25,7 @@
                     busy = false;
                     watch();
                 })
-                .catch(function () { more.textContent = '載入更多日記'; busy = false; });
+                .catch(function () { more.textContent = '載入更多心情日記'; busy = false; });
         }, { rootMargin: '400px 0px' });
         io.observe(more);
     }

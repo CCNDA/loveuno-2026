@@ -11,9 +11,9 @@ class DiaryController extends Controller
 {
     public function index(Request $request): View|RedirectResponse
     {
-        // ?mine=1：側邊選單「我的日記」（設計稿 Figma 1156:11227）只列自己的
+        // ?mine=1：側邊選單「我的心情日記」（設計稿 Figma 1156:11227）只列自己的
         $mine = $request->boolean('mine');
-        // 大家的日記就是生活日記牆（/）：舊的「心情日記」列表頁拿掉（熊叔叔 11/6 TG「/diaries 應該直接在生活日記牆，心情日記這個應該拿掉了」）
+        // 大家的日記就是心情日記牆（/）：舊的「心情日記」列表頁拿掉（熊叔叔 11/6 TG「/diaries 應該直接在心情日記牆，心情日記這個應該拿掉了」）
         if (! $mine) {
             return redirect()->route('home');
         }

@@ -152,7 +152,7 @@ class Profile extends Model
     }
 
     // 照「實際年齡」篩（跟卡片上顯示的 age() 同一個算法：有生日就算到今天滿幾歲，只有出生年就用今年減出生年）：
-    // 認識朋友、日記牆的好友推薦、歡迎新朋友共用。
+    // 認識朋友、心情日記牆的好友推薦、歡迎新朋友共用。
     // 2026-12-01 熊叔叔：條件設 50 歲卻出現 54 歲 →「年齡不需要 5 歲一格，按限制處理」。原本只比出生年、而且上下限放寬到 5 歲一格。
     public function scopeAgeBetween(\Illuminate\Database\Eloquent\Builder $q, ?int $min, ?int $max): \Illuminate\Database\Eloquent\Builder
     {

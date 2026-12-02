@@ -70,9 +70,9 @@
 <div class="card profile-section">
     <h2 class="profile-section-title">心情日記</h2>
     @if ($diaries->isEmpty())
-        <p>還沒有日記。</p>
+        <p>還沒有心情日記。</p>
     @else
-        {{-- 2026-11-30 熊叔叔 TG：改成日記牆的樣子，不用點進去才看得到內容。內文只露 3 行＋「展開全文」（同 js/wall-expand.js），有附圖就顯示；
+        {{-- 2026-11-30 熊叔叔 TG：改成心情日記牆的樣子，不用點進去才看得到內容。內文只露 3 行＋「展開全文」（同 js/wall-expand.js），有附圖就顯示；
              阿們、留言還是到日記內頁（標題、「看留言、說阿們」都連過去）。 --}}
         <ol class="wall-list member-diary-list">
             @foreach ($diaries as $d)

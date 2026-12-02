@@ -8,7 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-// 性別圖示：認識朋友卡片、日記牆暱稱旁（熊叔叔 2026-12-02「性別圖示的位置是歪的」「日記牆上的暱稱旁應該要有性別識別圖示」）
+// 性別圖示：認識朋友卡片、心情日記牆暱稱旁（熊叔叔 2026-12-02「性別圖示的位置是歪的」「心情日記牆上的暱稱旁應該要有性別識別圖示」）
 class GenderIconTest extends TestCase
 {
     use RefreshDatabase;

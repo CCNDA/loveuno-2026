@@ -1,4 +1,4 @@
-// 寫日記：字數（標題 0/150、內文 0/10000），首頁 ✏️ 跳出對話框（<dialog>，Esc 關、焦點回原按鈕由瀏覽器處理）
+// 寫心情日記：字數（標題 0/150、內文 0/10000），首頁 ✏️ 跳出對話框（<dialog>，Esc 關、焦點回原按鈕由瀏覽器處理）
 (function () {
     Array.prototype.forEach.call(document.querySelectorAll('[data-count]'), function (el) {
         var out = document.getElementById(el.id + '-count');
@@ -7,7 +7,7 @@
         el.addEventListener('input', function () { n.textContent = Array.from(el.value).length; });
     });
     var dlg = document.getElementById('write-dialog');
-    if (!dlg || typeof dlg.showModal !== 'function') { return; } // 沒有 <dialog> 的舊瀏覽器：連結照舊到寫日記頁
+    if (!dlg || typeof dlg.showModal !== 'function') { return; } // 沒有 <dialog> 的舊瀏覽器：連結照舊到寫心情日記頁
     var opener = null;
     // 草稿（熊叔叔 2026-12-01）：打開對話框時，標題和內文都還是空的，就帶入這一種今天存的草稿（伺服器放在 data-drafts）
     var drafts = {};

@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 
-// 寫日記、改日記、刪日記：只有作者本人可以（別人一律 404，不讓人知道這篇存在）
+// 寫心情日記、改日記、刪日記：只有作者本人可以（別人一律 404，不讓人知道這篇存在）
 class DiaryWriteController extends Controller
 {
     // ?kind=prayer：動態牆「寫代禱事項」按鈕進來，預先勾「這是代禱」
@@ -38,7 +38,7 @@ class DiaryWriteController extends Controller
         $jpeg = $this->imageFromRequest($request); // 先轉檔：讀不出來就整篇不存，免得日記存了、照片沒了
         $diary = $request->user()->diaries()->create($data + ['published_on' => now()->toDateString()]);
         $this->saveImage($diary, $jpeg);
-        Points::daily($request->user(), 'diary'); // 寫日記 +3，一天算一次
+        Points::daily($request->user(), 'diary'); // 寫心情日記 +3，一天算一次
         // 發佈了：這一種的草稿清掉（同一張表單存過的另一種也清）
         $token = (string) $request->input('draft_token', '');
         DiaryDraft::query()->where('user_id', $request->user()->id)
@@ -80,7 +80,7 @@ class DiaryWriteController extends Controller
         return redirect()->route('diaries.index', ['mine' => 1])->with('status', '日記刪掉了。');
     }
 
-    // ── 草稿（熊叔叔 2026-12-01：寫日記／代禱也要即時儲存，發佈前是草稿，只留當天）──
+    // ── 草稿（熊叔叔 2026-12-01：寫心情日記／代禱也要即時儲存，發佈前是草稿，只留當天）──
     // 即時存檔（public/js/autosave.js）整張表單 PATCH 過來：存成這位會員「這一種」的草稿。照片不存。
     public function patchDraft(Request $request): JsonResponse
     {
@@ -126,7 +126,7 @@ class DiaryWriteController extends Controller
         try {
             $write();
         } catch (\Illuminate\Database\UniqueConstraintViolationException) {
-            // 兩個請求同時到（寫日記頁＋首頁對話框、或兩台裝置）：另一個先建好了，這一個改成更新它（小布 2026-12-02 審查）
+            // 兩個請求同時到（寫心情日記頁＋首頁對話框、或兩台裝置）：另一個先建好了，這一個改成更新它（小布 2026-12-02 審查）
             $write();
         }
 

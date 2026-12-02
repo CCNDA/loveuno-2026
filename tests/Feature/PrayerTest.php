@@ -203,7 +203,7 @@ class PrayerTest extends TestCase
 
     public function test_comment_from_wall_card(): void
     {
-        // 熊叔叔 10/29「2照設計」：留言框在日記牆卡片上
+        // 熊叔叔 10/29「2照設計」：留言框在心情日記牆卡片上
         $author = $this->member('作者');
         $d = $this->diary($author);
         $v = $this->member('讀者');

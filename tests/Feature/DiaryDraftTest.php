@@ -10,12 +10,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
-// 寫日記／代禱自動存草稿：存主機、每人每種一份、只有本人、只留當天（熊叔叔 2026-12-01；Asana 1221047176231329）
+// 寫心情日記／代禱自動存草稿：存主機、每人每種一份、只有本人、只留當天（熊叔叔 2026-12-01；Asana 1221047176231329）
 class DiaryDraftTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function member(string $name = '寫日記的人'): User
+    private function member(string $name = '寫心情日記的人'): User
     {
         $u = User::factory()->create(['name' => $name]);
         Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990]);

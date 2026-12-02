@@ -1,4 +1,4 @@
-{{-- 生活日記牆的卡片（一批 10 篇）。首頁和「往下拉接下一批」（HomeController，X-Wall-More）共用。$diaries、$scope、$kind --}}
+{{-- 心情日記牆的卡片（一批 10 篇）。首頁和「往下拉接下一批」（HomeController，X-Wall-More）共用。$diaries、$scope、$kind --}}
         @foreach ($diaries as $d)
             <li>
                 <article class="wall-card" id="d{{ $d->id }}" aria-labelledby="wall-d{{ $d->id }}">

@@ -1,4 +1,4 @@
-{{-- 日記牆卡片上的留言（設計稿 DiaryWall 的 CommentZone；熊叔叔 10/29「2照設計」）。
+{{-- 心情日記牆卡片上的留言（設計稿 DiaryWall 的 CommentZone；熊叔叔 10/29「2照設計」）。
      $d->comments 由 HomeController 載入（已排除封鎖對象，舊的在前）。熊叔叔 12/2：留言預設收起，卡片上的「留言 N」是開關（11/6 原本是先顯示最新 2 則＋「更多」）。 --}}
 @php
     $bag = $errors->getBag('comment' . $d->id);

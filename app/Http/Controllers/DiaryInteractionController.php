@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\HttpFoundation\Response;
 
-// 日記牆上的互動：「為你禱告」、留言、看附圖（設計稿首頁 DiaryWall）。
+// 心情日記牆上的互動：「為你禱告」、留言、看附圖（設計稿首頁 DiaryWall）。
 // 看不到的日記（不公開、或有封鎖關係）一律 404，跟日記內頁一樣。
 class DiaryInteractionController extends Controller
 {
@@ -66,7 +66,7 @@ class DiaryInteractionController extends Controller
 
             return redirect()->to($to)->with('status', '只有作者的朋友可以留言。');
         }
-        // 日記牆一頁有 10 張卡片、10 個留言框：錯誤放在這一篇自己的 error bag，才知道是哪一張
+        // 心情日記牆一頁有 10 張卡片、10 個留言框：錯誤放在這一篇自己的 error bag，才知道是哪一張
         $v = Validator::make($request->all(), [
             'body' => ['required', 'string', 'max:500'],
         ], [], ['body' => '留言']);
@@ -81,7 +81,7 @@ class DiaryInteractionController extends Controller
 
         $to = $fromWall ? $this->wallUrl($request) . '#d' . $diary->id : route('diaries.show', $diary) . '#comment-' . $comment->id;
 
-        // 從日記牆留言：回去時讓這一張的留言展開（預設是收起的，不展開會看不到自己剛留的那則；熊叔叔 2026-12-02）
+        // 從心情日記牆留言：回去時讓這一張的留言展開（預設是收起的，不展開會看不到自己剛留的那則；熊叔叔 2026-12-02）
         return redirect()->to($to)->with('status', '留言送出了。')->with('comments_open', $fromWall ? $diary->id : null);
     }
 
@@ -113,7 +113,7 @@ class DiaryInteractionController extends Controller
         abort_unless($diary->isReachableBy($request->user()), 404);
     }
 
-    // 從日記牆、日記列表、日記內頁按的，都回到原來那一頁的那一篇。
+    // 從心情日記牆、日記列表、日記內頁按的，都回到原來那一頁的那一篇。
     // 不用 Referer（可以被帶成外站），也不用 session 的上一頁（頁面上的頭像、附圖也是 GET，會把它蓋掉），
     // 改由表單帶 from＝wall／list（＋page）／show，只認這三種。
     private function backToDiary(Request $request, Diary $diary, string $status): RedirectResponse
