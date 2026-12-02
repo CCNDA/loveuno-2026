@@ -26,17 +26,17 @@ class NoteTest extends TestCase
         $b = $this->member('乙');
 
         $this->befriend($a, $b);
-        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "你好\n第二行"])->assertRedirect("/notes/{$b->id}");
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => "你好\n第二行"])->assertRedirectContains('/notes/thread/');
         $n = Note::firstOrFail();
         $this->assertSame([$a->id, $b->id, null], [$n->sender_id, $n->recipient_id, $n->read_at]);
 
         // 乙的清單有一則未讀
-        $this->actingAs($b)->get('/notes')->assertOk()->assertSee('甲')->assertSee('（未讀）');
-        // 乙打開對話 → 讀過、內容換行保留
-        $this->actingAs($b)->get("/notes/{$a->id}")->assertOk()->assertSee('你好<br />', false);
+        $this->actingAs($b)->get('/notes')->assertOk()->assertSee('甲')->assertSee('（有 1 張未讀）');
+        // 乙打開這個主題 → 讀過、內容換行保留（12/2 討論串：一個主題一頁）
+        $this->actingAs($b)->get(route('notes.thread', $n))->assertOk()->assertSee('你好<br />', false);
         $this->assertNotNull($n->fresh()->read_at);
         // 甲看得到「已讀」
-        $this->actingAs($a)->get("/notes/{$b->id}")->assertSee('已讀');
+        $this->actingAs($a)->get(route('notes.thread', $n))->assertSee('已讀');
     }
 
     public function test_third_party_cannot_see_others_notes(): void
@@ -78,7 +78,7 @@ class NoteTest extends TestCase
         $b = $this->member('乙');
         $this->befriend($a, $b);
         $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '<script>alert(1)</script>']);
-        $this->actingAs($b)->get("/notes/{$a->id}")->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
+        $this->actingAs($b)->get(route('notes.thread', Note::firstOrFail()))->assertDontSee('<script>alert(1)</script>', false)->assertSee('&lt;script&gt;', false);
 
         auth()->logout();
         $this->get('/notes')->assertRedirect('/login');
@@ -111,7 +111,7 @@ class NoteTest extends TestCase
         $this->befriend($a, $b);
         $this->befriend($c, $a);
         $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '給乙']);
-        $this->actingAs($a)->get("/notes/{$b->id}");
+        $this->actingAs($a)->get(route('notes.thread', \App\Models\Note::first()))->assertOk();
         $this->assertNull(\App\Models\Note::first()->read_at); // 自己打開自己寄的，不算對方讀過
 
         $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '乙回甲']);
@@ -120,7 +120,7 @@ class NoteTest extends TestCase
         $html = $this->actingAs($a)->get('/notes')->getContent();
         // 丙最新、排第一；丙 2 則未讀、乙 1 則
         $this->assertLessThan(strpos($html, '乙回甲'), strpos($html, '丙給甲2'));
-        $this->assertSame(3, substr_count($html, '（未讀）')); // 情書清單一封一列：丙 2 封、乙 1 封
+        $this->assertSame(3, substr_count($html, '（有 1 張未讀）')); // 一列一個主題：丙 2 個主題、乙 1 個（都是新紙條）
     }
 
     public function test_rate_limits_are_independent(): void

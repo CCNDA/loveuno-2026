@@ -102,12 +102,13 @@ class NoteWordingAvatarTest extends TestCase
         $me = $this->member('我自己');
         $other = $this->member('布雷克');
         $this->befriend($me, $other);
-        $this->note($other, $me, '他寄的');
-        $this->note($me, $other, '我寄的');
+        // 12/2 討論串：對方開的主題＋我在底下的回覆，看的是主題頁
+        $root = $this->note($other, $me, '他寄的');
+        $this->actingAs($me)->post(route('notes.store', $other), ['thread' => $root->id, 'body' => '我回的'])->assertSessionHasNoErrors();
 
-        $html = $this->actingAs($me)->get(route('notes.show', $other))->assertOk()->getContent();
+        $html = $this->actingAs($me)->get(route('notes.thread', $root))->assertOk()->getContent();
 
-        $this->assertStringContainsString('的往來紙條</h2>', $html);
+        $this->assertStringContainsString('的往來紙條', $html); // 主題頁：h2 是主題標題，「和某某的往來紙條」在標題下面一行
         $this->assertStringContainsString('>回覆紙條</button>', $html);
         foreach (['往來信件', '信件內容', '選一封信', '>回信</button>'] as $old) {
             $this->assertStringNotContainsString($old, $html);

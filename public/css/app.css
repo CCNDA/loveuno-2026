@@ -1451,6 +1451,20 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .letter-dot { width: 8px; height: 8px; border-radius: 50%; background: #e0574a; flex: none; }
 .letter-title { margin: 6px 0 2px; color: #a3442f; font-weight: 700; font-size: .95rem; overflow-wrap: anywhere; }
 .letter-excerpt { margin: 0; color: var(--text); font-size: .88rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 紙條討論串（熊叔叔 2026-12-02）：清單一列＝一個主題；主題頁＝主題那一張＋往內縮的回覆 */
+.letter-replies { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #f6e3d8; color: #7a3524; font-size: .78rem; font-weight: 400; white-space: nowrap; }
+.thread-topic { margin: 4px 0 2px; color: var(--plum); overflow-wrap: anywhere; }
+.thread-with { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+.note-kind { margin: 0; padding: 1px 10px; border-radius: 999px; background: rgba(255, 255, 255, .75); color: #5a4038; font-size: .8rem; white-space: nowrap; }
+.notes-thread .note-reply { margin-left: 28px; }
+.topic-list { list-style: none; margin: 0 0 20px; padding: 0; border-top: 1px solid var(--line); }
+.topic-list a { display: block; min-height: 44px; padding: 12px 4px; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; }
+.topic-list a:hover .topic-title, .topic-list a:focus-visible .topic-title { text-decoration: underline; text-underline-offset: 3px; }
+.topic-title { display: flex; align-items: center; gap: 8px; color: #a3442f; font-weight: 700; overflow-wrap: anywhere; }
+.topic-meta { display: block; margin-top: 2px; color: var(--muted); font-size: .85rem; }
+.note-form-title { margin: 8px 0 4px; font-size: 1.05rem; color: var(--plum); }
+.note-new-link { margin-top: 12px; justify-content: center; }
+@media (max-width: 640px) { .notes-thread .note-reply { margin-left: 14px; } }
 .letter-link:hover .letter-title { text-decoration: underline; }
 .note .note-head { flex-wrap: wrap; }
 .note .note-title { order: 3; flex-basis: 100%; margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--plum); min-width: 0; overflow-wrap: anywhere; }

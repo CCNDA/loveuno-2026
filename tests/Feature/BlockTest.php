@@ -93,7 +93,10 @@ class BlockTest extends TestCase
         $this->assertSame(0, \App\Models\Note::unreadCountFor($b->fresh()));
         // 甲（封鎖的人）還能打開對話把乙寄來的讀掉
         $this->assertSame(1, \App\Models\Note::unreadCountFor($a->fresh()));
+        // 12/2 討論串：打開「那個主題」才算讀過（和乙的主題清單頁不算）
         $this->actingAs($a)->get("/notes/{$b->id}")->assertOk();
+        $this->assertSame(1, \App\Models\Note::unreadCountFor($a->fresh()));
+        $this->actingAs($a)->get(route('notes.thread', \App\Models\Note::where('recipient_id', $a->id)->value('id')))->assertOk();
         $this->assertSame(0, \App\Models\Note::unreadCountFor($a->fresh()));
     }
 
@@ -105,7 +108,7 @@ class BlockTest extends TestCase
         $this->actingAs($a)->delete("/members/{$b->id}/block")->assertRedirect();
         $this->actingAs($b)->get("/members/{$a->id}")->assertOk();
         $this->befriend($b, $a);
-        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '和好'])->assertRedirect("/notes/{$a->id}");
+        $this->actingAs($b)->post("/notes/{$a->id}", ['title' => '標題', 'body' => '和好'])->assertRedirectContains('/notes/thread/');
     }
 
     public function test_cannot_block_self_and_double_block_is_harmless(): void

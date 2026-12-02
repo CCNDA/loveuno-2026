@@ -44,7 +44,7 @@ class NoteLetterTest extends TestCase
         $this->assertStringContainsString('您有 <span class="threads-count">1</span> 封新紙條未讀', $html);
         $this->assertStringContainsString('週末聚會', $html);
         $this->assertStringContainsString('舊紙條沒有標題，內文很長很長很長很長很長…', $html); // 沒標題：內文前 20 字
-        $this->assertSame(2, substr_count($html, 'name="ids[]"'));
+        $this->assertSame(2, substr_count($html, 'name="threads[]"')); // 12/2 討論串：一列一個主題（這兩張各是一個主題）
     }
 
     public function test_delete_only_hides_my_side(): void
@@ -63,10 +63,12 @@ class NoteLetterTest extends TestCase
 
         $this->actingAs($a)->get('/notes')->assertDontSee('第一封')->assertDontSee('回信</span>', false);
         $this->actingAs($a)->get(route('notes.show', $b))->assertDontSee('乙寫給甲');
-        $this->actingAs($b)->get(route('notes.show', $a))->assertSee('乙寫給甲')->assertSee('甲回乙'); // 對方還在
+        // 對方還在（12/2 討論串：內文在主題頁）
+        $this->actingAs($b)->get(route('notes.thread', $n1))->assertSee('乙寫給甲');
+        $this->actingAs($b)->get(route('notes.thread', $n2))->assertSee('甲回乙');
         $this->assertSame(0, Note::unreadCountFor($a));
 
-        $this->actingAs($a)->post(route('notes.destroy'), [])->assertSessionHas('status', '請先勾選要刪除的信。');
+        $this->actingAs($a)->post(route('notes.destroy'), [])->assertSessionHas('status', '請先勾選要刪除的紙條。');
         $this->post(route('notes.destroy'), ['ids' => [$n1->id]]); // 還是登入中的甲，重刪不會出錯
         $this->assertNotNull($n1->fresh()->recipient_deleted_at);
     }

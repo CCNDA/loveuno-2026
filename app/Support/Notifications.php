@@ -33,7 +33,7 @@ class Notifications
         foreach (Note::with('sender')->where('recipient_id', $me->id)->whereNotIn('sender_id', $blocked)
             ->where('created_at', '>=', $since)->latest()->limit(5)->get() as $n) {
             $items[] = ['kind' => 'note', 'at' => $n->created_at, 'unread' => $n->read_at === null, 'user' => $n->sender,
-                'text' => $n->sender->name . ' 傳了紙條給你。', 'action' => '查看紙條', 'url' => route('notes.show', $n->sender)];
+                'text' => $n->sender->name . ' 傳了紙條給你。', 'action' => '查看紙條', 'url' => route('notes.thread', $n->thread_id ?? $n->id) . '#note-' . $n->id];
         }
         foreach (DiaryComment::with('user', 'diary')->whereHas('diary', fn ($q) => $q->where('user_id', $me->id))
             ->where('user_id', '!=', $me->id)->whereNotIn('user_id', $blocked)

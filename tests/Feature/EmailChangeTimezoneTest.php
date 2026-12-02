@@ -64,8 +64,8 @@ class EmailChangeTimezoneTest extends TestCase
         $this->befriend($a, $b);
         $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '標題', 'body' => '你好']);
 
-        $this->actingAs($b)->withUnencryptedCookie('tz', 'Asia/Tokyo')->get("/notes/{$a->id}")->assertSee('22:30');
-        $this->actingAs($b)->withUnencryptedCookie('tz', 'Not/AZone')->get("/notes/{$a->id}")->assertSee('21:30'); // 不認得的時區：台北
+        $this->actingAs($b)->withUnencryptedCookie('tz', 'Asia/Tokyo')->get(route('notes.thread', \App\Models\Note::firstOrFail()))->assertSee('22:30'); // 12/2 討論串：時間在主題頁
+        $this->actingAs($b)->withUnencryptedCookie('tz', 'Not/AZone')->get(route('notes.thread', \App\Models\Note::firstOrFail()))->assertSee('21:30'); // 不認得的時區：台北
         $this->actingAs($b)->get('/center/network')->assertSee('Asia/Taipei');
     }
 }
