@@ -4,7 +4,10 @@
 
 @section('content')
 <h1>{{ $member->name }}（#{{ $member->id }}）</h1>
-<p class="meta"><a href="{{ route('admin.members') }}">回會員管理</a>@unless ($member->deleted_at)・<a href="{{ route('members.show', $member) }}">看他的會員檔案</a>@endunless</p>
+<ul class="rel-actions admin-member-links">
+    <li><a href="{{ route('admin.members') }}">@include('partials.icon', ['name' => 'back'])<span>回會員管理</span></a></li>
+    @unless ($member->deleted_at)<li><a href="{{ route('members.show', $member) }}">@include('partials.icon', ['name' => 'person'])<span>看他的會員檔案</span></a></li>@endunless
+</ul>
 
 <section aria-labelledby="basic-title">
     <h2 id="basic-title">帳號</h2>

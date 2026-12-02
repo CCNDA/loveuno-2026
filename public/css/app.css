@@ -481,6 +481,9 @@ html.fs-large { font-size: 118.75%; }
 
 /* 站務公告、愛的見證 */
 .news-table { width: 100%; border-collapse: collapse; }
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-scroll:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.page-card > .table-scroll { max-width: 52rem; margin-left: auto; margin-right: auto; }
 .news-table th, .news-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .news-table td a { display: inline-flex; align-items: center; min-height: 44px; }
 .table-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }

@@ -8,6 +8,8 @@
 @if ($items->isEmpty())
     <p>還沒有約會紀錄。</p>
 @else
+    {{-- 手機上表格比螢幕寬：只讓表格自己左右捲，不要把整頁撐寬（熊叔叔 12/2「前後台都要注意版面」） --}}
+    <div class="table-scroll" role="region" aria-label="約會紀錄（可以左右捲動）" tabindex="0">
     <table class="news-table">
         <caption class="visually-hidden">所有約會，新的在上面</caption>
         <thead><tr><th scope="col">邀請的人</th><th scope="col">被邀請的人</th><th scope="col">時間地點</th><th scope="col">狀態</th></tr></thead>
@@ -22,6 +24,7 @@
             @endforeach
         </tbody>
     </table>
+    </div>
     {{ $items->links('partials.pagination') }}
 @endif
 @endsection
