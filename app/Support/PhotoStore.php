@@ -100,12 +100,13 @@ final class PhotoStore
     // 頭像用的小圖（置中裁成正方形的 JPEG）。第一次做好存在本機 local 磁碟的 thumbs/，之後直接讀檔：
     // 舊站搬來的頭像是 R2 上的原始大圖（有 4MB 的），頭像最大只顯示 150px，每次整張抓下來再傳出去很慢（熊叔叔 2026-12-02「beta 載入有點慢」）。
     // 快取的檔名用「路徑＋尺寸」算：換照片路徑就變，不會拿到舊圖。做不出縮圖（格式怪、像素太多）就回原圖。
-    public static function thumb(?string $path, int $size = 320): ?array
+    // $crop = false：不裁切，長邊最多 $size（日記附圖用；AvatarImage::fit）。快取檔名另外算，不會跟正方形的混在一起。
+    public static function thumb(?string $path, int $size = 320, bool $crop = true): ?array
     {
         if ($path === null || $path === '') {
             return null;
         }
-        $hash = sha1($path . '|' . $size);
+        $hash = sha1($path . '|' . $size . ($crop ? '' : '|fit'));
         $cache = 'thumbs/' . substr($hash, 0, 2) . '/' . $hash . '.jpg';
         $disk = Storage::disk('local');
         try {
@@ -142,7 +143,7 @@ final class PhotoStore
         if ($tmp !== false) {
             try {
                 file_put_contents($tmp, $img['bytes']);
-                $jpeg = AvatarImage::fromUpload($tmp, $size, $size);
+                $jpeg = $crop ? AvatarImage::fromUpload($tmp, $size, $size) : AvatarImage::fit($tmp, $size);
             } catch (Throwable) {
                 $jpeg = null; // 做不出縮圖：照原本的給
             } finally {

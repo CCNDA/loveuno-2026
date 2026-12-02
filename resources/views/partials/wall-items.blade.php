@@ -16,7 +16,7 @@
                     <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{{ $d->body }}</p>
                     <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden">：{{ $d->title }}</span></button></p>
                     @if ($d->imageVisibleTo(auth()->user()))
-                        <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}" alt="{{ $d->user->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
+                        <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}&amp;s=m" alt="{{ $d->user->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
                     @endif
                     @include('diaries.partials.interact', ['from' => 'wall', 'wallScope' => $scope, 'wallKind' => $kind])
                     @include('diaries.partials.wall-comments', ['wallScope' => $scope, 'wallKind' => $kind])

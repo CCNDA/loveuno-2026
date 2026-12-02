@@ -329,6 +329,8 @@ html.side-menu-open { overflow: hidden; }
 .wall-filter ul { margin: 12px 0 0; } /* 設計稿 #0893c1 字對 #cdeaf3 只有 2.8:1，加深到 5.0:1 */
 .diary-image { display: block; max-width: 100%; height: auto; margin: 12px 0; border-radius: var(--radius); }
 .diary-image-thumb { max-width: 240px; }
+.diary-image-link { display: block; }
+.diary-image-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .diary-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .diary-actions form { margin: 0; }
 .action-button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text); font: inherit; text-decoration: none; cursor: pointer; }
