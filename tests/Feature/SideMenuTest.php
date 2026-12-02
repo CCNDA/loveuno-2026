@@ -46,7 +46,9 @@ class SideMenuTest extends TestCase
     {
         $admin = $this->member('管理員', ['is_admin' => true]);
         $menu = substr($this->actingAs($admin)->get('/')->getContent(), 0);
-        $this->assertStringContainsString('<h2 class="side-menu-sub">管理</h2>', $menu);
+        // 12/2 起：會員站選單只留一個「管理後台」入口，九項在管理後台自己的選單（AdminAreaTest）
+        $this->assertStringContainsString('href="' . route('admin.home') . '"', $menu);
+        $this->assertStringNotContainsString('<h2 class="side-menu-sub">管理</h2>', $menu);
         auth()->logout();
         $this->get('/login')->assertDontSee('id="side-menu"', false)->assertDontSee('menu-toggle', false);
     }

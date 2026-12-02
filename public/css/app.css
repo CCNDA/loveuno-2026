@@ -215,6 +215,18 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .side-menu-list form { margin: 0; }
 .side-menu-sub { font-size: 1rem; margin: 16px 0 4px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 12px; }
 .side-menu-admin a { font-size: 1rem; min-height: 40px; }
+/* 管理後台（body.admin-area）：選單換成管理選單，上面一條「管理後台」標示，跟會員站分得出來（熊叔叔 2026-12-02） */
+.side-menu-area { margin: 12px 0 8px; padding: 6px 12px; border-radius: 8px; background: #634751; color: #fff; font-weight: 700; text-align: center; letter-spacing: .1em; }
+.side-menu-back { margin-top: 12px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 8px; }
+.side-menu-admin-entry { margin-top: 12px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 8px; }
+.admin-area .side-menu-me, .admin-area .side-menu-points { display: none; }
+.admin-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.admin-card a { display: flex; flex-direction: column; gap: 4px; min-height: 104px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--text); text-decoration: none; }
+.admin-card a:hover, .admin-card a:focus-visible { border-color: #634751; }
+.admin-card.has-todo a { border-color: #b5452f; border-width: 2px; }
+.admin-card-title { font-size: 1.15rem; font-weight: 700; }
+.admin-card-todo { color: #9c2f1c; font-weight: 700; }
+.admin-card-desc { color: var(--plum); font-size: .92rem; }
 .side-menu-serve { margin: 24px 0 0; font-size: .85rem; text-align: right; }
 html.side-menu-open { overflow: hidden; }
 
