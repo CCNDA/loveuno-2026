@@ -38,6 +38,26 @@ class PrayInlineTest extends TestCase
         $this->assertSame(1, $d->prayers()->count());
     }
 
+    // 帶 want：照它設定，同一個請求送兩次結果一樣（重送不會被切回去；小布 2026-12-02 審查）
+    public function test_want_makes_request_idempotent(): void
+    {
+        $me = $this->member('我');
+        $d = Diary::factory()->create(['user_id' => $this->member('別人')->id]);
+
+        foreach ([1, 2] as $_) {
+            $this->actingAs($me)->postJson(route('diaries.pray', $d), ['from' => 'wall', 'want' => 'on'])
+                ->assertOk()->assertJson(['on' => true, 'count' => 1]);
+        }
+        $this->assertSame(1, $d->prayers()->count());
+        foreach ([1, 2] as $_) {
+            $this->actingAs($me)->postJson(route('diaries.pray', $d), ['from' => 'wall', 'want' => 'off'])
+                ->assertOk()->assertJson(['on' => false, 'count' => 0]);
+        }
+        $this->assertSame(0, $d->prayers()->count());
+        // 亂給的 want 當成沒帶：照舊切換
+        $this->actingAs($me)->postJson(route('diaries.pray', $d), ['from' => 'wall', 'want' => 'maybe'])->assertJson(['on' => true]);
+    }
+
     // 沒有 JS：照舊轉回原頁
     public function test_plain_form_post_still_redirects(): void
     {

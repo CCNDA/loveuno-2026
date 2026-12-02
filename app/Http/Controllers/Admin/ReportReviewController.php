@@ -27,7 +27,7 @@ class ReportReviewController extends Controller
     {
         abort_unless($report->status === 'open', 409); // 先擋已處理的，再驗證
         // 一頁有好幾件：錯誤放在這一件自己的 error bag，畫面才知道是第幾號沒寫。
-        // 失敗時一律回檢舉頁的這一件，不用「上一頁」：管理員在新分頁開過截圖，上一頁會變成截圖網址
+        // 失敗時一律回檢舉頁的這一件，不用「上一頁」（上一頁不一定是這一頁；12/2 起截圖在同一頁放大、不再開新分頁）
         $v = Validator::make($request->all(), [
             'admin_note' => ['required', 'string', 'max:500'],
         ], [

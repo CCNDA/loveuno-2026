@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // 對不上任何路由、又沒帶 session cookie 的請求：直接 404，不開 session（要在 StartSession 之前，所以用 prepend）
+        $middleware->web(prepend: [\App\Http\Middleware\SkipSessionForUnknownRoutes::class]);
+
         // 選了「简体」就把整頁 HTML 轉成簡體（熊叔叔 10/29「1 3 4 都要」的 3）
         $middleware->web(append: [\App\Http\Middleware\ConvertScript::class]);
 

@@ -1,6 +1,8 @@
 // 阿們／為你禱告：按了當場更新按鈕和人數，不重整頁面（熊叔叔 2026-12-02「日記牆點下阿門應該即時更新不是送出重整頁面」）。
 // 表單 data-pray-inline（diaries/partials/interact）。事件委派，往下拉接上來的卡片也有效。
-// 送不出去（斷線、登入過期、按太快被擋）就退回原本的做法：整張表單送出，讓伺服器的頁面說明原因。
+// 請求帶 want=on／off（照按下去當時的狀態算），伺服器照它設定，所以重送也不會被切回去。
+// 失敗（斷線、登入過期、按太快被擋）就重新載入這一頁，讓伺服器顯示真實狀態；不再自動重送（小布 2026-12-02 審查：
+// 伺服器已經寫入、回應才失敗時，重送會把剛按的切回去）。
 (function () {
     if (!window.fetch || !window.FormData) { return; }
     var live = null;
@@ -27,7 +29,7 @@
         btn.setAttribute('aria-busy', 'true');
         fetch(form.action, {
             method: 'POST',
-            body: new FormData(form),
+            body: (function () { var fd = new FormData(form); fd.set('want', btn.getAttribute('aria-pressed') === 'true' ? 'off' : 'on'); return fd; })(),
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
             credentials: 'same-origin'
         }).then(function (r) {
@@ -43,8 +45,7 @@
         }).catch(function () {
             form.removeAttribute('data-busy');
             btn.removeAttribute('aria-busy');
-            form.removeAttribute('data-pray-inline'); // 退回一般送出，不會再被攔
-            form.submit();
+            window.location.reload();
         });
     });
 })();
