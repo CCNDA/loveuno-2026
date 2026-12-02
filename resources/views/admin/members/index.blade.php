@@ -26,6 +26,8 @@
     <p>找不到符合的會員。</p>
 @else
     <p class="meta">共 {{ $users->total() }} 位，新註冊的在上面。</p>
+    {{-- 手機上表格比螢幕寬：只讓表格自己左右捲，不要把整頁撐寬（熊叔叔 12/2「前後台都要注意版面」） --}}
+    <div class="table-scroll" role="region" aria-label="會員清單（可以左右捲動）" tabindex="0">
     <table class="news-table">
         <caption class="visually-hidden">會員列表</caption>
         <thead><tr><th scope="col">編號</th><th scope="col">暱稱</th><th scope="col">Email</th><th scope="col">狀態</th><th scope="col">註冊</th><th scope="col">最後登入</th></tr></thead>
@@ -42,6 +44,7 @@
             @endforeach
         </tbody>
     </table>
-    {{ $users->links() }}
+    </div>
+    {{ $users->links('partials.pagination') }}
 @endif
 @endsection

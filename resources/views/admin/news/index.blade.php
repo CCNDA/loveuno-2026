@@ -8,6 +8,8 @@
 @if ($items->isEmpty())
     <p>還沒有公告。</p>
 @else
+    {{-- 手機上表格比螢幕寬：只讓表格自己左右捲，不要把整頁撐寬（熊叔叔 12/2「前後台都要注意版面」） --}}
+    <div class="table-scroll" role="region" aria-label="公告清單（可以左右捲動）" tabindex="0">
     <table class="news-table">
         <caption class="visually-hidden">所有公告，新增的在上面</caption>
         <thead><tr><th scope="col">標題</th><th scope="col">狀態</th><th scope="col">動作</th></tr></thead>
@@ -28,5 +30,6 @@
             @endforeach
         </tbody>
     </table>
+    </div>
 @endif
 @endsection
