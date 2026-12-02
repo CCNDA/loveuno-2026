@@ -52,6 +52,10 @@ final class PhotoStore
     }
 
     // 讀出照片內容與 Content-Type；沒有、讀不到、不是圖片都回 null（呼叫端回 404）
+    // 舊站照片（R2）單檔大小上限：超過就當作沒有這張，不整個讀進記憶體再傳出去（Asana 1220767466375779）。
+    // 20MB：公測站實際有 15MB 多的手機原圖；php-fpm 記憶體上限 256M、同時 5 個行程，20MB 一張還撐得住。測試會改小。
+    public static int $legacyMaxBytes = 20 * 1024 * 1024;
+
     public static function read(?string $path): ?array
     {
         if ($path === null || $path === '') {
@@ -67,14 +71,24 @@ final class PhotoStore
             return null;
         }
         try {
-            $res = Http::timeout(10)->connectTimeout(5)->withoutRedirecting()->get($url);
+            $max = self::$legacyMaxBytes;
+            // on_headers：一收到標頭、還沒開始收內容就看 Content-Length，太大直接中斷（丟例外 → 下面當作沒有這張）
+            $res = Http::timeout(10)->connectTimeout(5)->withoutRedirecting()
+                ->withOptions(['on_headers' => static function ($r) use ($max): void {
+                    if ((int) $r->getHeaderLine('Content-Length') > $max) {
+                        throw new \RuntimeException('legacy photo too large');
+                    }
+                }])->get($url);
         } catch (Throwable) {
             return null;
         }
-        if (! $res->successful()) {
+        if (! $res->successful() || (int) $res->header('Content-Length') > self::$legacyMaxBytes) {
             return null;
         }
         $bytes = $res->body();
+        if (strlen($bytes) > self::$legacyMaxBytes) {
+            return null; // 沒有 Content-Length（分段傳輸）的也擋
+        }
         $info = @getimagesizefromstring($bytes);
         if (! $info || ! in_array($info['mime'] ?? '', self::MIMES, true)) {
             return null;
