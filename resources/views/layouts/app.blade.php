@@ -30,7 +30,7 @@
     <script>try { if (localStorage.getItem('lu-menu') === 'collapsed') { document.documentElement.classList.add('side-menu-collapsed'); } } catch (e) {}</script>@endauth
     <meta name="theme-color" content="#E5BBA2">
 </head>
-<body @auth class="has-bottom-nav has-side-menu" @endauth>
+<body @auth class="has-bottom-nav has-side-menu{{ auth()->user()->is_admin && request()->routeIs('admin.*') ? ' admin-area' : '' }}" @endauth>
     @auth @php($unreadNotes = \App\Models\Note::unreadCountFor(auth()->user())) @endauth
     <a class="skip-link" href="#main">跳到主要內容</a>
 

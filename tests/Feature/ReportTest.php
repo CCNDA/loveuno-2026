@@ -112,7 +112,8 @@ class ReportTest extends TestCase
         $this->actingAs($me)->get("/admin/reports/{$r->id}/screenshot")->assertForbidden();
         $this->actingAs($bad)->get('/')->assertDontSee('檢舉（');
 
-        $this->actingAs($admin)->get('/')->assertSee('檢舉（1');
+        // 12/2 起管理選單在管理後台裡；會員站選單的入口顯示待處理總數
+        $this->actingAs($admin)->get(route('admin.home'))->assertSee('檢舉（1');
         $this->actingAs($admin)->get('/admin/reports')->assertOk()
             ->assertSee('第 ' . $r->id . ' 號：廣告')->assertSee('被檢舉人')->assertSee('檢舉人')
             ->assertSee('&lt;script&gt;x&lt;/script&gt;賣保健食品', false);

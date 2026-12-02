@@ -220,6 +220,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
 
     // 管理員
     Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Admin\DashboardController::class, 'index'])->name('admin.home');
         Route::get('/photos', [PhotoReviewController::class, 'index'])->name('admin.photos');
         Route::post('/photos/{profile}', [PhotoReviewController::class, 'decide'])->name('admin.photos.decide');
         Route::get('/verifications', [VerificationReviewController::class, 'index'])->name('admin.verifications');
