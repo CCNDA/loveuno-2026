@@ -20,6 +20,10 @@ final class PhotoStore
 
     private const MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
+    // 做縮圖時原圖的像素上限。GD 解開一張圖大約要「寬×高×4」bytes，PHP 記憶體上限 128M：
+    // 2000 萬像素約 80MB，再大就可能把記憶體用完——那是 fatal error，try/catch 接不到，那張頭像會每次 500（小布 2026-12-02 審查）。
+    public const THUMB_MAX_PIXELS = 20_000_000;
+
     public static function isLegacy(?string $path): bool
     {
         return is_string($path) && str_starts_with($path, self::LEGACY_PREFIX);
@@ -89,6 +93,11 @@ final class PhotoStore
         $img = self::read($path);
         if ($img === null) {
             return null;
+        }
+        // 只讀標頭取寬高（不解碼）：太大的不做縮圖，直接給原圖，也不寫快取
+        $info = @getimagesizefromstring($img['bytes']);
+        if (! $info || $info[0] * $info[1] > self::THUMB_MAX_PIXELS) {
+            return $img;
         }
         $tmp = tempnam(sys_get_temp_dir(), 'luth');
         if ($tmp === false) {
