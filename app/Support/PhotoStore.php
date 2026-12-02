@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -70,24 +71,39 @@ final class PhotoStore
         if ($url === null) {
             return null;
         }
+        $max = self::$legacyMaxBytes;
+        $declared = 0; // on_headers 看到的 Content-Length（超過上限才記）
         try {
-            $max = self::$legacyMaxBytes;
             // on_headers：一收到標頭、還沒開始收內容就看 Content-Length，太大直接中斷（丟例外 → 下面當作沒有這張）
             $res = Http::timeout(10)->connectTimeout(5)->withoutRedirecting()
-                ->withOptions(['on_headers' => static function ($r) use ($max): void {
-                    if ((int) $r->getHeaderLine('Content-Length') > $max) {
+                ->withOptions(['on_headers' => static function ($r) use ($max, &$declared): void {
+                    $len = (int) $r->getHeaderLine('Content-Length');
+                    if ($len > $max) {
+                        $declared = $len;
                         throw new \RuntimeException('legacy photo too large');
                     }
                 }])->get($url);
         } catch (Throwable) {
+            if ($declared > 0) {
+                self::logTooLarge($path, $declared);
+            }
+
             return null;
         }
-        if (! $res->successful() || (int) $res->header('Content-Length') > self::$legacyMaxBytes) {
+        if (! $res->successful()) {
+            return null;
+        }
+        if ((int) $res->header('Content-Length') > $max) {
+            self::logTooLarge($path, (int) $res->header('Content-Length'));
+
             return null;
         }
         $bytes = $res->body();
-        if (strlen($bytes) > self::$legacyMaxBytes) {
-            return null; // 沒有 Content-Length（分段傳輸）的也擋
+        if (strlen($bytes) > $max) {
+            // 沒有 Content-Length（分段傳輸）的：這裡已經整個讀進記憶體了，只擋得住「再傳出去」。R2 的 GET 都會帶 Content-Length，實際碰不到（小布 2026-12-03）
+            self::logTooLarge($path, strlen($bytes));
+
+            return null;
         }
         $info = @getimagesizefromstring($bytes);
         if (! $info || ! in_array($info['mime'] ?? '', self::MIMES, true)) {
@@ -161,6 +177,16 @@ final class PhotoStore
         }
 
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
+    }
+
+    // 超過單檔上限被擋的舊站照片記一行，之後才知道是哪幾張（要不要另外縮小搬回）。只記儲存路徑與大小，不記完整網址。
+    private static function logTooLarge(string $path, int $bytes): void
+    {
+        try {
+            Log::warning('legacy photo over size limit', ['path' => $path, 'bytes' => $bytes, 'max' => self::$legacyMaxBytes]);
+        } catch (Throwable) {
+            // 記不了 log 不影響回應
+        }
     }
 
     // 縮圖快取總量上限：超過就從最久沒動的開始刪到上限以下（thumbs:prune 每天跑）。刪掉的下次有人看會重做。
