@@ -100,7 +100,11 @@ class DiaryInteractionController extends Controller
     public function image(Request $request, Diary $diary): Response
     {
         abort_unless($diary->imageVisibleTo($request->user()), 404);
-        $img = \App\Support\PhotoStore::read($diary->image_path);
+        // ?s=m：頁面上顯示用的縮小版（長邊最多 960、不裁切，本機快取）。舊站搬來的附圖是 R2 上的原圖，
+        // 心情日記牆一頁十幾張整張傳很慢（Asana 1220767466375779）。權限檢查同一套；不帶 s 是原圖（點開看大圖）。
+        $img = $request->query('s') === 'm'
+            ? \App\Support\PhotoStore::thumb($diary->image_path, 960, false)
+            : \App\Support\PhotoStore::read($diary->image_path);
         abort_unless($img !== null, 404);
 
         return response($img['bytes'], 200, [

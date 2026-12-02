@@ -31,7 +31,7 @@
     @include('diaries.partials.form-fields')
     @if ($diary->exists && $diary->image_path)
         <div class="field">
-            <img class="diary-image diary-image-thumb" src="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}" alt="目前附的照片">
+            <img class="diary-image diary-image-thumb" src="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}&amp;s=m" alt="目前附的照片">
             <p class="hint">選一張新的就會換掉這張。</p>
             <div class="field-check">
                 <input id="remove_image" name="remove_image" type="checkbox" value="1">

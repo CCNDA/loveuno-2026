@@ -309,4 +309,54 @@ class PhotoThumbTest extends TestCase
 
         $this->actingAs($viewer)->get(route('photos.show', $owner))->assertNotFound();
     }
+
+    // 日記附圖的縮小版（Asana 1220767466375779）：長邊 960、不裁切、只抓一次 R2；不帶 s 是原圖；權限同一套
+    public function test_diary_image_medium_is_fitted_not_cropped_and_cached(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        $big = $this->bigJpeg(2400, 1200);
+        Http::fake([self::BASE . '/member_photo/image/2019/diary.jpg' => Http::response($big, 200), '*' => Http::response('nope', 404)]);
+        $owner = $this->memberWithLegacyPhoto('寫日記的人');
+        $viewer = User::factory()->create();
+        Profile::create(['user_id' => $viewer->id, 'gender' => '男']);
+        $d = $owner->diaries()->create(['title' => '有附圖', 'body' => '內文', 'visibility' => 'public', 'published_on' => now()->toDateString()]);
+        $d->forceFill(['image_path' => 'legacy:member_photo/image/2019/diary.jpg', 'image_updated_at' => now()])->save();
+
+        $r = $this->actingAs($viewer)->get(route('diaries.image', $d) . '?s=m')->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $info = getimagesizefromstring($r->getContent());
+        $this->assertSame([960, 480], [$info[0], $info[1]], '等比例縮小、沒有裁成正方形');
+        $this->assertLessThan(strlen($big) / 2, strlen($r->getContent()));
+        $this->actingAs($viewer)->get(route('diaries.image', $d) . '?s=m')->assertOk();
+        Http::assertSentCount(1);
+        $this->assertSame(strlen($big), strlen($this->actingAs($viewer)->get(route('diaries.image', $d))->assertOk()->getContent()), '不帶 s 是原圖');
+
+        // 畫面：牆上的卡片要縮小版；單篇頁顯示縮小版、連結是原圖
+        $wall = $this->actingAs($viewer)->get('/')->assertOk()->getContent();
+        if (str_contains($wall, route('diaries.image', $d))) {
+            $this->assertMatchesRegularExpression('#<img class="diary-image" src="' . preg_quote(route('diaries.image', $d), '#') . '\\?v=\\d+&amp;s=m"#', $wall);
+        }
+        $show = $this->actingAs($viewer)->get(route('diaries.show', $d))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#<a class="diary-image-link" href="' . preg_quote(route('diaries.image', $d), '#') . '\\?v=\\d+" target="_blank"#', $show);
+        $this->assertMatchesRegularExpression('#<img class="diary-image" src="' . preg_quote(route('diaries.image', $d), '#') . '\\?v=\\d+&amp;s=m"#', $show);
+
+        // 只給自己看的日記：別人連縮小版也拿不到（就算快取裡已經有）
+        $d->forceFill(['visibility' => 'private'])->save();
+        $this->actingAs($viewer)->get(route('diaries.image', $d) . '?s=m')->assertNotFound();
+    }
+
+    // 正方形縮圖和不裁切的縮小版，同一張、同一個尺寸也是兩個快取檔
+    public function test_crop_and_fit_use_different_cache_files(): void
+    {
+        Storage::fake('local');
+        config(['loveuno.legacy_photo_url' => self::BASE]);
+        Http::fake([self::BASE . '/member_photo/image/2019/big.jpg' => Http::response($this->bigJpeg(1600, 800), 200), '*' => Http::response('nope', 404)]);
+        $a = PhotoStore::thumb('legacy:member_photo/image/2019/big.jpg', 480);
+        $b = PhotoStore::thumb('legacy:member_photo/image/2019/big.jpg', 480, false);
+        $ia = getimagesizefromstring($a['bytes']);
+        $ib = getimagesizefromstring($b['bytes']);
+        $this->assertSame([480, 480], [$ia[0], $ia[1]]);
+        $this->assertSame([480, 240], [$ib[0], $ib[1]]);
+        $this->assertCount(2, Storage::disk('local')->allFiles('thumbs'));
+    }
 }
