@@ -26,7 +26,7 @@
                         </dl>
                         <p class="prose">{!! nl2br(e($r->description)) !!}</p>
                         @if ($r->screenshot_path)
-                            <p><a href="{{ route('admin.reports.screenshot', $r) }}" target="_blank" rel="noopener">看附的圖片<span class="visually-hidden">（第 {{ $r->id }} 號，開新視窗）</span></a></p>
+                            <p class="shot-thumb-wrap"><img data-zoom class="shot-thumb" src="{{ route('admin.reports.screenshot', $r) }}" alt="第 {{ $r->id }} 號檢舉附的圖片（點了放大）" loading="lazy" width="160" height="120"></p>
                         @endif
                         @php($bag = $errors->getBag('report' . $r->id))
                         <form method="POST" action="{{ route('admin.reports.close', $r) }}" class="form" novalidate>

@@ -56,7 +56,8 @@
         </dl>
         <p class="prose">{!! nl2br(e($f->body)) !!}</p>
         @if ($f->screenshot_path)
-            <p><a href="{{ route('admin.feedback.screenshot', $f) }}">看截圖<span class="visually-hidden">（第 {{ $f->id }} 則）</span></a></p>
+            {{-- 先顯示縮圖，點了在同一頁放大（zoom.js 的 data-zoom；熊叔叔 2026-12-02：不要另開視窗跳出去） --}}
+            <p class="shot-thumb-wrap"><img data-zoom class="shot-thumb" src="{{ route('admin.feedback.screenshot', $f) }}" alt="第 {{ $f->id }} 則回報附的截圖（點了放大）" loading="lazy" width="160" height="120"></p>
         @endif
         <form method="POST" action="{{ route('admin.feedback.status', $f) }}" class="review-actions">
             @csrf

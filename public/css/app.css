@@ -1113,6 +1113,10 @@ main.auth-card .button-secondary { background: #fff; color: var(--plum); border:
 /* 圖片放大（封面上的經文字太小） */
 .zoom-dialog { width: min(1200px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 0; border-radius: 8px; background: #fff; }
 .zoom-dialog::backdrop { background: rgba(43, 33, 29, .75); }
+/* 後台回報／檢舉附的截圖：先顯示縮圖，點了用上面的 zoom-dialog 放大（熊叔叔 2026-12-02） */
+.shot-thumb { width: 160px; height: 120px; object-fit: cover; object-position: top; border: 1px solid var(--line, #e5d8cf); border-radius: 8px; background: #fff; }
+.shot-thumb:focus-visible { outline: 3px solid var(--plum, #5a3d7a); outline-offset: 2px; }
+.zoom-dialog { overflow: auto; }
 .zoom-dialog img { display: block; width: 100%; height: auto; }
 .zoom-dialog .dialog-close { position: absolute; top: 4px; right: 4px; background: rgba(255,255,255,.9); border-radius: 50%; }
 .cover-preset-grid .zoom-btn { position: absolute; top: 8px; right: 8px; z-index: 1; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255,255,255,.9); cursor: pointer; font-size: 1.1rem; }
