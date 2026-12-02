@@ -18,7 +18,7 @@ class ExpirePhoneVerification extends Command
     public function handle(): int
     {
         $q = User::whereNotNull('phone_verified_at')->where('phone_verified_at', '<', Phone::cutoff());
-        $n = $this->option('dry-run') ? $q->count() : $q->update(['phone_verified_at' => null]);
+        $n = $this->option('dry-run') ? $q->count() : $q->update(['phone_verified_at' => null, 'phone_manual_at' => null]);
         $this->info(sprintf('%s %d 位', $this->option('dry-run') ? '到期（沒有改）' : '已改成要重新認證', $n));
 
         return self::SUCCESS;

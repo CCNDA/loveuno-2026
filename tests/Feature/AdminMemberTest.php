@@ -356,4 +356,42 @@ class AdminMemberTest extends TestCase
         $m->forceFill(['phone_verified_at' => null, 'phone' => null])->save();
         $this->actingAs($m)->get('/members')->assertRedirect(route('phone.notice'));
     }
+
+    // 後台手動通過手機認證（舊站有的功能；熊叔叔 2026-12-02）
+    public function test_admin_can_manually_pass_phone_verification(): void
+    {
+        $admin = $this->admin();
+        $m = $this->member('收不到簡訊的人');
+        $m->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => '0912345678'])->save();
+
+        $this->actingAs($admin)->get(route('admin.members.show', $m))->assertOk()->assertSee('手動通過手機認證')->assertSee('0912345678');
+        // 核對方式必填
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), [])->assertSessionHasErrorsIn('phone', ['note']);
+        $this->assertNull($m->fresh()->phone_verified_at);
+
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '來訊號碼相同'])->assertRedirect(route('admin.members.show', $m));
+        $f = $m->fresh();
+        $this->assertNotNull($f->phone_verified_at);
+        $this->assertNotNull($f->phone_manual_at);
+        $this->assertNull($f->phone, '不替會員填號碼');
+        $this->assertSame(1, AdminAction::where('action', 'phone_verify')->where('user_id', $m->id)->count());
+        // 會員可以用會員功能了
+        $this->actingAs($f)->get('/members')->assertOk();
+        // 已經有效：再按不會多一筆紀錄
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '再按一次'])->assertRedirect();
+        $this->assertSame(1, AdminAction::where('action', 'phone_verify')->count());
+        // 一般會員不能用這條
+        $this->actingAs($this->member('路人'))->post(route('admin.members.phone-verify', $m), ['note' => 'x'])->assertForbidden();
+    }
+
+    // 到期（12 個月）時手動通過的記號一起清掉
+    public function test_manual_phone_verification_expires_like_normal(): void
+    {
+        $m = $this->member('一年前手動通過的人');
+        $m->forceFill(['phone' => null, 'phone_verified_at' => now()->subMonths(12)->subDay(), 'phone_manual_at' => now()->subMonths(12)->subDay()])->save();
+        $this->artisan('phone:expire')->assertSuccessful();
+        $f = $m->fresh();
+        $this->assertNull($f->phone_verified_at);
+        $this->assertNull($f->phone_manual_at);
+    }
 }

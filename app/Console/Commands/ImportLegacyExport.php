@@ -144,7 +144,7 @@ class ImportLegacyExport extends Command
                 }
                 if (! array_key_exists('phone', $m)) {
                     DB::table('users')->where('id', $user->id)->whereNull('phone_verified_at')->update(['phone_verified_at' => now()]);
-                } elseif ($user->phone === null) { // 新版已經認證過號碼的不蓋掉
+                } elseif ($user->phone === null && $user->phone_manual_at === null) { // 新版已經認證過號碼、或後台手動通過的不蓋掉
                     [$phone, $at] = $this->legacyPhone($m['phone']);
                     if ($phone !== null && User::where('phone', $phone)->whereKeyNot($user->id)->exists()) {
                         $phoneSkipped[] = $id;
@@ -295,9 +295,10 @@ class ImportLegacyExport extends Command
         }
         [$phone] = Phone::normalize((string) ($p['country_code'] ?: '886'), (string) ($p['mobile'] ?? ''));
         $at = (string) ($p['verified_at'] ?? '');
-        if ($phone === null || $at === '' || str_starts_with($at, '0000')) {
+        if ($at === '' || str_starts_with($at, '0000')) {
             return [null, null];
         }
+        // 沒有號碼但有認證時間＝舊站後台「手動通過」的（只改狀態、不填號碼）：一樣算認證過，號碼留空（熊叔叔 2026-12-02）
         try {
             return [$phone, Carbon::parse($at)];
         } catch (Throwable) {

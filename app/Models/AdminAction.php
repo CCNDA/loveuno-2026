@@ -17,6 +17,7 @@ class AdminAction extends Model
         'points' => '加減積點',
         'rename' => '改暱稱',
         'role' => '改管理員權限',
+        'phone_verify' => '手動通過手機認證',
     ];
 
     public const ROLE_CHANGES = [

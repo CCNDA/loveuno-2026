@@ -121,6 +121,29 @@ class MemberAdminController extends Controller
             : sprintf('%s（#%d）已經停權：不能登入，別人也看不到。', $user->name, $user->id));
     }
 
+    // 手動通過手機認證（舊站後台「手動通過」；熊叔叔 2026-12-02）。用在收不到簡訊的會員：
+    // 管理員核對過身分（會員用要認證的那支手機傳簡訊來、號碼對得上）之後按。不改會員填的號碼。
+    public function phoneVerify(Request $request, User $user): RedirectResponse
+    {
+        abort_if($user->deleted_at !== null, 422, '已註銷的帳號不用認證。');
+        $data = $request->validateWithBag('phone', ['note' => ['required', 'string', 'max:200']], [], ['note' => '核對方式']);
+
+        $done = DB::transaction(function () use ($request, $user, $data) {
+            $fresh = User::whereKey($user->id)->lockForUpdate()->first();
+            if ($fresh->phone_verified_at !== null && ! \App\Support\Phone::expireIfDue($fresh)) {
+                return false; // 已經認證過、還沒到期
+            }
+            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $fresh->phone ?? $fresh->phone_pending]);
+            $user->forceFill(['phone_verified_at' => now(), 'phone_manual_at' => now()])->save();
+
+            return true;
+        });
+
+        return $this->back($user, $done
+            ? sprintf('%s（#%d）的手機認證已經手動通過。', $user->name, $user->id)
+            : '這位會員的手機認證還有效，不用再通過。');
+    }
+
     public function unsuspend(Request $request, User $user): RedirectResponse
     {
         // 公測期間（新舊站並行）：舊站還停著的（legacy_status < 0）不能在這裡解除。這裡解了，下次同步又會照舊站停回去，
