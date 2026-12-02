@@ -6,7 +6,7 @@
     $showPhoto = $prof && auth()->check() && $prof->photoVisibleTo(auth()->user());
 @endphp
 @if ($showPhoto)
-    <img class="avatar avatar-{{ $size ?? 'md' }} avatar-photo" src="{{ route('photos.show', $user) }}?v={{ $prof->photo_updated_at?->timestamp }}" alt="" loading="lazy">
+    <img class="avatar avatar-{{ $size ?? 'md' }} avatar-photo" src="{{ route('photos.show', $user) }}?v={{ $prof->photo_updated_at?->timestamp }}&amp;s=t" alt="" loading="lazy" decoding="async">
 @else
     <span class="avatar avatar-{{ $size ?? 'md' }}" style="background: {{ $palette[$user->id % count($palette)] }}" aria-hidden="true">{{ grapheme_substr($user->name, 0, 1) ?: mb_substr($user->name, 0, 1) }}</span>
 @endif
