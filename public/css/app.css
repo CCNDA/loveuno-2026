@@ -181,14 +181,12 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
         background: var(--surface); border-top: 1px solid var(--line);
         padding-bottom: env(safe-area-inset-bottom);
     }
-    /* 12/2 改名後前兩項是 5 個字（心情日記牆、寫心情日記），等寬會貼在一起：前兩欄給寬一點，字的大小不變（11/17 設計師要大字） */
-    .bottom-nav ul { display: grid; grid-template-columns: 1.25fr 1.25fr 1fr 1fr 1fr; list-style: none; margin: 0; padding: 0; }
+    .bottom-nav ul { display: grid; grid-template-columns: repeat(5, 1fr); list-style: none; margin: 0; padding: 0; }
     .bottom-nav a {
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
         min-height: 60px; font-size: .95rem; color: var(--text); text-decoration: none; /* 11/17 設計師建議：手機底部選單字放大、加深（原 .85rem、--muted） */
     }
     .bottom-nav a[aria-current="page"] { color: var(--brand-dark); font-weight: 700; background: #fbefe8; }
-    @media (max-width: 359px) { .bottom-nav a { font-size: .85rem; } } /* 很窄的手機（320px）才縮字，不然 5 個字放不下 */
     .bn-icon { width: 24px; height: 24px; object-fit: contain; }
     body.has-bottom-nav { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
     /* 用 Tab 移到頁面下方時，焦點不要被底部選單蓋住 */
@@ -528,7 +526,9 @@ html.fs-large { font-size: 118.75%; }
 .rel-actions { display: flex; flex-wrap: wrap; gap: 0 9px; list-style: none; margin: 0; padding: 0; }
 .rel-actions a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--button); text-decoration: none; }
 .rel-actions a:hover span, .rel-actions a:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
-.rel-actions svg { flex: none; }
+.rel-actions svg, .rel-actions img { flex: none; }
+.rel-actions.wall-write { gap: 0 14px; }
+.rel-actions.wall-write a { gap: 4px; padding: 0; }
 .home-wall .wall-head { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .home-wall .wall-head h2 { color: var(--button); }
 .wall-write a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }

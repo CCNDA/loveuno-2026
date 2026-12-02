@@ -42,10 +42,12 @@
     <section aria-labelledby="wall-title" class="card home-wall">
         <div class="wall-head">
             <h2 id="wall-title">心情日記牆</h2>
-            <p class="wall-write">
-                <a href="{{ route('diaries.create') }}" data-write-dialog="0">寫心情日記</a>
-                <a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1">寫代禱事項</a>
-            </p>
+            {{-- 圖示＋文字，跟個人檔案頁的「檢舉／封鎖」（.rel-actions）同一種呈現，不用底線文字連結（熊叔叔 2026-12-02）。
+                 圖示用站上本來就代表這兩件事的：寫（底部選單的筆）、代禱（阿們按鈕的禱告手）。 --}}
+            <ul class="rel-actions wall-write">
+                <li><a href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="20" height="20"><span>寫心情日記</span></a></li>
+                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}" alt="" width="20" height="20"><span>寫代禱事項</span></a></li>
+            </ul>
         </div>
         @php
             // 兩組篩選互相保留：換「看誰的」時，「看哪一種」不變
