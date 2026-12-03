@@ -83,6 +83,9 @@ class ToSimplified
     //   ・自動換：<button>、<nav>、<th>、<option> 裡「標籤之間的字」，以及 placeholder 屬性
     //   ・要標 data-ui-terms 才換：其他元素（含 <label>）裡的字，還有那個標籤自己的 alt／title／aria-label
     //   ・一律不碰：沒標記的元素的 alt／title／aria-label（常直接帶暱稱、日記標題），和所有其他屬性
+    //   ・data-no-ui-terms：標了這個的元素整段不改詞（字照樣轉簡體）。按鈕、導覽裡要放暱稱、標題、留言內文時，
+    //     包在 <span data-no-ui-terms>…</span> 裡（例：<button>展開全文<span class="visually-hidden" data-no-ui-terms>：{{ $d->title }}</span></button>）。
+    //     tests/Feature/ScriptTest.php 有跨行的守門測試，忘了包會紅。
     // 樣板裡 <label>、alt、aria-label 帶會員內容的（例：「寫給 {{ $other->name }}」）就不要標 data-ui-terms。
     // 對照表的 key 用繁體寫，執行時先轉成簡體字形（例：積點→积点），因為這一步在整頁轉簡體之後。
     public const UI_TERMS = [
@@ -123,7 +126,18 @@ class ToSimplified
 
             return $r === null ? $x[0] : $r;
         };
-        $out = $html;
+        // 先把標了 data-no-ui-terms 的元素整段換成記號，換完用詞再放回去（記號帶這一次的隨機字串，會員猜不到）
+        $keep = [];
+        $nonce = bin2hex(random_bytes(8));
+        $out = preg_replace_callback('#<(\w+)\b[^>]*\bdata-no-ui-terms\b[^>]*>.*?</\1>#is', function (array $x) use (&$keep, $nonce): string {
+            $key = "\u{E002}" . $nonce . '-' . count($keep) . "\u{E003}";
+            $keep[$key] = $x[0];
+
+            return $key;
+        }, $html);
+        if ($out === null) {
+            return $html; // 保護這一步失敗：整頁都不改詞（只是留著臺灣用詞），也不要冒險改到會員內容
+        }
         foreach ([
             ['#<(button|nav|th|option)\b[^>]*>.*?</\1>#is', $textOnly],
             ['#<(\w+)\b[^>]*\bdata-ui-terms\b[^>]*>.*?</\1>#is', $textOnly],
@@ -134,6 +148,6 @@ class ToSimplified
             $out = $r === null ? $out : $r; // 正規式失敗就少換這一種，不要整頁壞掉
         }
 
-        return $out;
+        return strtr($out, $keep);
     }
 }

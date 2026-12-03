@@ -82,7 +82,7 @@
                         <p class="meta"><time datetime="{{ $d->published_on->toDateString() }}">{{ $d->published_on->format('Y-m-d') }}</time>・<span class="tag {{ $d->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $d->is_prayer ? '代禱事項' : '心情日記' }}</span>@if ($d->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif</p>
                         <h3 id="mdiary-{{ $d->id }}" class="wall-title"><a href="{{ route('diaries.show', $d) }}">{{ $d->title }}</a></h3>
                         <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{{ $d->body }}</p>
-                        <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden">：{{ $d->title }}</span></button></p>
+                        <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden" data-no-ui-terms>：{{ $d->title }}</span></button></p>
                         @if ($d->imageVisibleTo(auth()->user()))
                             <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}&amp;s=m" alt="{{ $member->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
                         @endif

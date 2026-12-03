@@ -101,22 +101,81 @@ class ScriptTest extends TestCase
         }
     }
 
+    public function test_ui_terms_skip_elements_marked_no_ui_terms(): void
+    {
+        // 小布 12/3 退回 0d336d8：按鈕裡報讀用的暱稱、標題、留言內文也會被改詞 → 包在 data-no-ui-terms 裡的整段不改詞
+        $out = ToSimplified::html('<button type="submit">解除封鎖<span class="visually-hidden" data-no-ui-terms>：網路小設定</span></button>'
+            . '<button>刪掉這則留言<span class="visually-hidden" data-no-ui-terms>（訊息達人：我的相簿設定好了）</span></button>'
+            . '<nav><a href="/x">個人檔案</a><span data-no-ui-terms>搜尋王</span></nav>');
+        $this->assertStringContainsString('>解除屏蔽<span class="visually-hidden" data-no-ui-terms>：网路小设定</span></button>', $out);
+        $this->assertStringContainsString('data-no-ui-terms>（讯息达人：我的相簿设定好了）</span>', $out); // 字轉了、詞沒換
+        $this->assertStringContainsString('>个人资料</a><span data-no-ui-terms>搜寻王</span></nav>', $out);
+        $this->assertStringNotContainsString("\u{E002}", $out); // 記號都放回去了
+    }
+
+    // 跨行掃樣板：button／nav／th／option 整段，去掉內層標籤後看「標籤之間的字」裡的 {{ }}，回傳帶會員欄位的那些。
+    // $honourMarker=true：包在 data-no-ui-terms 裡的不算（應該是 0）；false：連包住的也算（陽性對照，證明掃得到）。
+    private function memberFieldsInAutoSwappedText(bool $honourMarker): array
+    {
+        $found = [];
+        foreach (\Illuminate\Support\Facades\File::allFiles(resource_path('views')) as $f) {
+            $src = $f->getContents();
+            preg_match_all('#<(button|nav|th|option)\b[^>]*>.*?</\1>#is', $src, $els, PREG_OFFSET_CAPTURE);
+            foreach ($els[0] as [$seg, $pos]) {
+                if ($honourMarker) {
+                    $seg = preg_replace('#<(\w+)\b[^>]*\bdata-no-ui-terms\b[^>]*>.*?</\1>#is', '', $seg);
+                }
+                $text = preg_replace('#<[^>]*>#s', "\0", $seg); // 標籤連屬性整個拿掉
+                preg_match_all('#\{\{(?!--)(.*?)\}\}|\{!!(.*?)!!\}#s', $text, $dyn);
+                foreach ($dyn[0] as $expr) {
+                    if (preg_match('#->(name|title|nickname|body|subject|content|intro|reason)\b|Str::limit#', $expr)) {
+                        $found[] = $f->getRelativePathname() . ':' . (substr_count($src, "\n", 0, $pos) + 1) . ' ' . trim($expr);
+                    }
+                }
+            }
+        }
+
+        return $found;
+    }
+
+    public function test_views_keep_member_fields_out_of_auto_swapped_text(): void
+    {
+        // 會自動改詞的地方（button／nav／th／option 標籤之間的字）不可以直接放會員欄位，要包 data-no-ui-terms
+        $this->assertSame([], $this->memberFieldsInAutoSwappedText(true));
+        // 陽性對照：不看標記的話，掃描器至少抓得到小布 12/3 列的那 14 處（之後樣板增加只會更多）
+        $all = $this->memberFieldsInAutoSwappedText(false);
+        $this->assertGreaterThanOrEqual(14, count($all), implode("\n", $all));
+    }
+
     public function test_views_have_no_dynamic_placeholder_and_no_member_fields_in_marked_tags(): void
     {
-        // placeholder 一律會改詞、data-ui-terms 標籤的屬性也會：這兩種地方不可以放會員內容。
+        // placeholder 一律會改詞、data-ui-terms 標籤的屬性與 label 的字也會：這些地方不可以放會員內容。
         // 以後真的需要動態 placeholder，先確認不是會員寫的字，再來改這個測試。
         $bad = [];
+        $member = '#->(name|title|nickname|body|subject|content|intro|reason)\b|Str::limit#';
         foreach (\Illuminate\Support\Facades\File::allFiles(resource_path('views')) as $f) {
-            foreach (explode("\n", $f->getContents()) as $i => $line) {
-                $where = $f->getRelativePathname() . ':' . ($i + 1);
-                if (preg_match('#placeholder="[^"]*\{\{#', $line)) {
-                    $bad[] = $where . ' 動態 placeholder';
+            $src = $f->getContents();
+            $where = fn (int $pos): string => $f->getRelativePathname() . ':' . (substr_count($src, "\n", 0, $pos) + 1);
+            if (preg_match_all('#placeholder="[^"]*\{\{#', $src, $m, PREG_OFFSET_CAPTURE)) {
+                foreach ($m[0] as [, $pos]) {
+                    $bad[] = $where($pos) . ' 動態 placeholder';
                 }
-                if (preg_match('#<\w+\b[^>]*\bdata-ui-terms\b[^>]*>#', $line, $m) && preg_match('#->(name|title|nickname|body|subject)\b#', $m[0])) {
-                    $bad[] = $where . ' data-ui-terms 的標籤屬性裡有會員欄位';
+            }
+            // 標了 data-ui-terms 的開頭標籤（可以跨行）：屬性裡不可以有會員欄位
+            // 樣板的屬性裡會有 {{ $a->b }}：「->」的 > 不是標籤結尾
+            preg_match_all('#<\w+\b(?:->|[^>])*\bdata-ui-terms\b(?:->|[^>])*>#s', $src, $tags, PREG_OFFSET_CAPTURE);
+            foreach ($tags[0] as [$tag, $pos]) {
+                if (preg_match($member, $tag)) {
+                    $bad[] = $where($pos) . ' data-ui-terms 的標籤屬性裡有會員欄位';
                 }
-                if (preg_match('#<label\b[^>]*\bdata-ui-terms\b[^>]*>.*->(name|title|nickname|body|subject)\b#', $line)) {
-                    $bad[] = $where . ' data-ui-terms 的 label 裡有會員欄位';
+            }
+            // 標了 data-ui-terms 的整個元素（可以跨行）：標籤之間的字不可以有會員欄位，除非包在 data-no-ui-terms 裡
+            preg_match_all('#<(\w+)\b[^>]*\bdata-ui-terms\b[^>]*>.*?</\1>#is', $src, $els, PREG_OFFSET_CAPTURE);
+            foreach ($els[0] as [$seg, $pos]) {
+                $seg = preg_replace('#<(\w+)\b[^>]*\bdata-no-ui-terms\b[^>]*>.*?</\1>#is', '', $seg);
+                $text = preg_replace('#<[^>]*>#s', "\0", $seg);
+                if (preg_match($member, $text)) {
+                    $bad[] = $where($pos) . ' data-ui-terms 的元素裡有會員欄位';
                 }
             }
         }

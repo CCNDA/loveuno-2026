@@ -40,8 +40,8 @@
                             @if ($bag->has('reason'))<p id="reason-{{ $v->id }}-error" class="field-error" role="alert">{{ $bag->first('reason') }}</p>@endif
                         </div>
                         <div class="review-actions">
-                            <button type="submit" name="decision" value="approve" class="button">通過<span class="visually-hidden">（{{ $v->user->name }}）</span></button>
-                            <button type="submit" name="decision" value="reject" class="button button-secondary">不通過<span class="visually-hidden">（{{ $v->user->name }}）</span></button>
+                            <button type="submit" name="decision" value="approve" class="button">通過<span class="visually-hidden" data-no-ui-terms>（{{ $v->user->name }}）</span></button>
+                            <button type="submit" name="decision" value="reject" class="button button-secondary">不通過<span class="visually-hidden" data-no-ui-terms>（{{ $v->user->name }}）</span></button>
                         </div>
                     </form>
                 </article>
