@@ -33,6 +33,9 @@ class LocalizeBigPhoto extends Command
 
     private const MAX_OUT_BYTES = 5 * 1024 * 1024; // 縮好的檔最多 5MB：超過代表沒縮到
 
+    // shrink 的像素上限：1.5 億（網站上傳是 4,000 萬）。只在開發機手動跑、記憶體先調到 2G；測試站演練時 4,800 萬像素的圖被原本的上限擋下
+    private const SHRINK_MAX_PIXELS = 150_000_000;
+
     public function handle(): int
     {
         return match ($this->argument('action')) {
@@ -57,11 +60,11 @@ class LocalizeBigPhoto extends Command
         if (! is_file($in) || $out === '' || $max < 200 || $max > 4096) {
             return $this->fail2('用法：photos:localize-big shrink <原檔> <輸出檔> --max=1200（200～4096）');
         }
-        PhotoStore::raiseMemoryLimit('1024M'); // 4,000 萬像素以上的 JPEG 解開要幾百 MB；所以只在開發機跑
+        PhotoStore::raiseMemoryLimit('2048M'); // 4,000 萬像素以上的 JPEG 解開要幾百 MB；所以只在開發機跑
         try {
-            $jpeg = AvatarImage::fit($in, $max);
+            $jpeg = AvatarImage::fit($in, $max, self::SHRINK_MAX_PIXELS);
         } catch (\Throwable $e) {
-            return $this->fail2('縮不了：' . class_basename($e));
+            return $this->fail2('縮不了：' . $e->getMessage());
         }
         file_put_contents($out, $jpeg);
         $info = getimagesizefromstring($jpeg);

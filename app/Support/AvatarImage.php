@@ -36,9 +36,10 @@ class AvatarImage
     }
 
     // 日記附圖：不裁切，長邊超過 $max 才等比例縮小（設計稿日記卡片的大圖）
-    public static function fit(string $path, int $max = 1200): string
+    // $maxPixels：像素上限，預設跟上傳一樣（MAX_PIXELS）。只有開發機手動縮超大舊照片（photos:localize-big shrink）會另外給大一點的。
+    public static function fit(string $path, int $max = 1200, ?int $maxPixels = null): string
     {
-        $src = self::load($path);
+        $src = self::load($path, $maxPixels ?? self::MAX_PIXELS);
         $sw = imagesx($src);
         $sh = imagesy($src);
         $scale = min(1, $max / max($sw, $sh));
@@ -52,13 +53,13 @@ class AvatarImage
     }
 
     // 檢查格式與像素數、讀成 GD 圖、照 EXIF 方向轉正
-    private static function load(string $path): \GdImage
+    private static function load(string $path, int $maxPixels = self::MAX_PIXELS): \GdImage
     {
         $info = @getimagesize($path);
         if (! $info || ! in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
             throw new RuntimeException('不是支援的圖片格式');
         }
-        if ($info[0] * $info[1] > self::MAX_PIXELS) {
+        if ($info[0] * $info[1] > $maxPixels) {
             throw new RuntimeException('圖片像素太多');
         }
         $src = @imagecreatefromstring((string) file_get_contents($path));
