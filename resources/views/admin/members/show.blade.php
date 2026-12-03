@@ -245,7 +245,11 @@
 @if (auth()->user()->is_super_admin && ! $member->deleted_at && ! $member->is_admin && ! $member->is(auth()->user()))
 <section aria-labelledby="delete-title">
     <h2 id="delete-title">代為註銷</h2>
-    <p>會員要求刪除帳號時用。會清掉個資、照片、日記、相簿、認證、好友、積點；<strong>會員編號、紙條、禮物、檢舉紀錄留著</strong>。<strong>註銷後不能恢復</strong>。只是暫時不讓他登入，請用上面的「停權」。</p>
+    <p>會員要求刪除帳號時用。會清掉個資、照片、日記、相簿、認證、好友、積點；<strong>會員編號、紙條、禮物、檢舉紀錄留著</strong>。<strong>註銷後不能恢復</strong>。只是暫時不讓他登入，請用上面的「停用／停權」。</p>
+    @if ($member->legacy_id && config('loveuno.beta_audit'))
+    {{-- 公測期間（新舊站並行）：這裡只清新版；舊站的帳號不會跟著刪（2026-12-03） --}}
+    <p class="hint" id="delete-legacy-note"><strong>這位會員是從舊站同步過來的。</strong>在這裡註銷只會清掉新版的資料，之後的同步也不會再把他的資料搬回來；但<strong>舊站的帳號還在</strong>，請記得也到舊站後台刪除。</p>
+    @endif
     @php($dbag = $errors->getBag('delete'))
     <form method="POST" action="{{ route('admin.members.delete', $member) }}" class="form" novalidate onsubmit="return confirm('確定要註銷 #{{ $member->id }} 嗎？註銷後不能恢復。')">
         @csrf

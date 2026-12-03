@@ -13,10 +13,10 @@ class LogoutSuspended
 {
     public const MESSAGE = '很抱歉，這個帳號已經被停權了。有問題請用「聯絡我們」跟我們聯繫。';
 
-    public const DELETED_MESSAGE = '這個帳號已經註銷了。有問題請用「聯絡我們」跟我們聯繫。';
-
     // 停用（帳號有問題）：熊叔叔 12/1 TG「對方登入要顯示帳號有問題請聯繫我們」。原因只給後台看，這裡不帶原因。
     public const MESSAGE_HOLD = '您的帳號有問題，請用「聯絡我們」與我們聯繫。';
+
+    public const DELETED_MESSAGE = '這個帳號已經註銷了。有問題請用「聯絡我們」跟我們聯繫。';
 
     public static function messageFor(\App\Models\User $user): string
     {
@@ -27,7 +27,8 @@ class LogoutSuspended
     {
         $user = $request->user();
         if ($user !== null && ($user->suspended_at !== null || $user->deleted_at !== null)) {
-            $message = $user->deleted_at !== null ? self::DELETED_MESSAGE : self::messageFor($user); // 註銷優先；其餘分停用／停權兩種文字
+            // 註銷的優先（註銷時帳號可能同時是停權／停用中）
+            $message = $user->deleted_at !== null ? self::DELETED_MESSAGE : self::messageFor($user);
             Auth::logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();
