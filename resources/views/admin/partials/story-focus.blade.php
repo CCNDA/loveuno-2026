@@ -10,7 +10,7 @@
     <p class="story-focus-nums">
         <label>左右 <input name="x" type="number" min="0" max="100" value="{{ $s->photo_focus_x ?? 50 }}" class="input-short">%</label>
         <label>上下 <input name="y" type="number" min="0" max="100" value="{{ $s->photo_focus_y ?? 30 }}" class="input-short">%</label>
-        <button type="submit" class="button button-light">設定焦點<span class="visually-hidden">「{{ $s->title }}」</span></button>
+        <button type="submit" class="button button-light">設定焦點<span class="visually-hidden" data-no-ui-terms>「{{ $s->title }}」</span></button>
     </p>
 </form>
 @endif

@@ -78,8 +78,8 @@
                             {{-- 照設計稿 2529:26799：直接「不參加」「參加」（熊叔叔 11/6）；想寫一句話的到詳細頁 --}}
                             <form method="POST" action="{{ route('meetups.respond', $m) }}" class="meetup-quick">
                                 @csrf
-                                <button type="submit" name="decision" value="decline" class="button button-light">不參加<span class="visually-hidden">：{{ $m->meet_on->format('Y/n/j') }} {{ $who?->name ?? '已註銷會員' }} 的邀請</span></button>
-                                <button type="submit" name="decision" value="accept" class="button note-send">參加<span class="visually-hidden">：{{ $m->meet_on->format('Y/n/j') }} {{ $who?->name ?? '已註銷會員' }} 的邀請</span></button>
+                                <button type="submit" name="decision" value="decline" class="button button-light">不參加<span class="visually-hidden" data-no-ui-terms>：{{ $m->meet_on->format('Y/n/j') }} {{ $who?->name ?? '已註銷會員' }} 的邀請</span></button>
+                                <button type="submit" name="decision" value="accept" class="button note-send">參加<span class="visually-hidden" data-no-ui-terms>：{{ $m->meet_on->format('Y/n/j') }} {{ $who?->name ?? '已註銷會員' }} 的邀請</span></button>
                             </form>
                             <p class="meetup-more"><a href="{{ route('meetups.show', $m) }}">想先寫一句話再回覆<span class="visually-hidden">（{{ $who?->name ?? '已註銷會員' }}）</span></a></p>
                         @else

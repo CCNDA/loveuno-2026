@@ -23,7 +23,7 @@
                         <form method="POST" action="{{ route('admin.news.destroy', $a) }}" onsubmit="return confirm('確定要刪掉這則公告嗎？刪掉就救不回來了。')">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="icon-action">@include('partials.icon', ['name' => 'trash'])<span>刪除</span><span class="visually-hidden">「{{ $a->title }}」</span></button>
+                            <button type="submit" class="icon-action">@include('partials.icon', ['name' => 'trash'])<span>刪除</span><span class="visually-hidden" data-no-ui-terms>「{{ $a->title }}」</span></button>
                         </form>
                     </td>
                 </tr>

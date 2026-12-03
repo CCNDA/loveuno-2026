@@ -35,8 +35,8 @@ document.addEventListener('click', function (e) {
                     <input id="married-{{ $s->id }}" name="set_married" type="checkbox" value="1" checked>
                     <label for="married-{{ $s->id }}">通過時，同時把{{ $s->male?->name }}、{{ $s->female?->name }}的婚姻狀況改成「已婚」（就不會出現在認識朋友）</label>
                 </div>
-                <button type="submit" name="decision" value="approve" class="button">通過（公開）<span class="visually-hidden">「{{ $s->title }}」</span></button>
-                <button type="submit" name="decision" value="reject" class="button button-secondary">不通過<span class="visually-hidden">「{{ $s->title }}」</span></button>
+                <button type="submit" name="decision" value="approve" class="button">通過（公開）<span class="visually-hidden" data-no-ui-terms>「{{ $s->title }}」</span></button>
+                <button type="submit" name="decision" value="reject" class="button button-secondary">不通過<span class="visually-hidden" data-no-ui-terms>「{{ $s->title }}」</span></button>
             </form>
         </article>
     @empty
@@ -52,7 +52,7 @@ document.addEventListener('click', function (e) {
                 @include('admin.partials.story-focus')
                 <form method="POST" action="{{ route('admin.love-stories.decide', $s) }}" class="inline-form" onsubmit="return confirm('確定要撤下這篇嗎？照片會刪掉。')">
                     @csrf
-                    <button type="submit" name="decision" value="reject" class="link-button">撤下<span class="visually-hidden">「{{ $s->title }}」</span></button>
+                    <button type="submit" name="decision" value="reject" class="link-button">撤下<span class="visually-hidden" data-no-ui-terms>「{{ $s->title }}」</span></button>
                 </form>
             </li>
         @empty

@@ -18,7 +18,7 @@
                 <form method="POST" action="{{ route('blocks.destroy', $b) }}" class="inline-form">
                     @csrf
                     @method('DELETE')
-                    <button type="submit" class="link-button">解除封鎖<span class="visually-hidden">：{{ $b->name }}</span></button>
+                    <button type="submit" class="link-button">解除封鎖<span class="visually-hidden" data-no-ui-terms>：{{ $b->name }}</span></button>
                 </form>
             </li>
         @endforeach
