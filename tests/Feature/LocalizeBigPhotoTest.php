@@ -80,6 +80,20 @@ class LocalizeBigPhotoTest extends TestCase
         $this->artisan('photos:localize-big', ['action' => 'shrink', 'a' => "{$this->dir}/nope.jpg", 'b' => $out])->assertFailed();
     }
 
+    // 測試站演練抓到的：超過網站上傳像素上限（4,000 萬）的圖，shrink 也要縮得了；網站上傳的上限不變
+    public function test_shrink_accepts_images_above_upload_pixel_limit(): void
+    {
+        $this->assertSame(40_000_000, \App\Support\AvatarImage::MAX_PIXELS);
+        $in = $this->jpeg(7000, 6000, 'huge.jpg'); // 4,200 萬像素
+        $out = "{$this->dir}/huge-small.jpg";
+        $this->artisan('photos:localize-big', ['action' => 'shrink', 'a' => $in, 'b' => $out, '--max' => 2048])->assertSuccessful();
+        $info = getimagesize($out);
+        $this->assertSame(2048, max($info[0], $info[1]));
+        // 一般路徑（上傳、縮圖）還是擋
+        $this->expectException(\RuntimeException::class);
+        \App\Support\AvatarImage::fit($in, 1200);
+    }
+
     public function test_apply_swaps_avatar_to_local_file_and_serves_it(): void
     {
         Http::fake(['*' => Http::response('should not be fetched', 500)]);
