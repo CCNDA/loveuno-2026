@@ -26,7 +26,7 @@
     @php($me = auth()->user())
     @foreach ([['name', '姓名', 'text', 30, $me?->name, 'name'], ['email', '回覆用的 Email', 'email', 100, $me?->email, 'email']] as [$key, $label, $type, $max, $default, $ac])
         <div class="field">
-            <label for="{{ $key }}">{{ $label }}</label>
+            <label data-ui-terms for="{{ $key }}">{{ $label }}</label>
             <input id="{{ $key }}" name="{{ $key }}" type="{{ $type }}" maxlength="{{ $max }}" autocomplete="{{ $ac }}" value="{{ old($key, $default) }}" required
                    @error($key) aria-invalid="true" aria-describedby="{{ $key }}-error" @enderror>
             @error($key)<p id="{{ $key }}-error" class="field-error">{{ $message }}</p>@enderror

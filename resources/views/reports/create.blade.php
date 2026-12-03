@@ -22,7 +22,7 @@
     </div>
 
     <div class="field">
-        <label for="reason">檢舉原因</label>
+        <label data-ui-terms for="reason">檢舉原因</label>
         <select id="reason" name="reason" required
                 @error('reason') aria-invalid="true" aria-describedby="reason-error" @enderror>
             <option value="">請選擇檢舉原因</option>

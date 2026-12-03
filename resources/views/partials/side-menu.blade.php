@@ -13,7 +13,7 @@
         <a class="side-menu-points" href="{{ route('center.points') }}"><span aria-hidden="true">♥</span> {{ number_format((int) $me->points) }} 點<span class="visually-hidden">（愛積點）</span></a>
         {{-- 在管理後台（admin.* 路由）時，整個選單換成管理選單；其他時候是會員站選單（熊叔叔 2026-12-02 選甲） --}}
         @if ($me->is_admin && request()->routeIs('admin.*'))
-        <nav aria-label="管理後台選單">
+        <nav data-ui-terms aria-label="管理後台選單">
             <p class="side-menu-area">管理後台</p>
             <ul class="side-menu-list side-menu-admin">
                 <li><a href="{{ route('admin.home') }}" @if(request()->routeIs('admin.home')) aria-current="page" @endif>總覽</a></li>
@@ -32,7 +32,7 @@
             </ul>
         </nav>
         @else
-        <nav aria-label="選單">
+        <nav data-ui-terms aria-label="選單">
             <ul class="side-menu-list">
                 <li><a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>心情日記牆</a></li>
                 <li><a href="{{ route('diaries.index', ['mine' => 1]) }}" @if(request()->routeIs('diaries.index') && request()->boolean('mine')) aria-current="page" @endif>我的心情日記</a></li>

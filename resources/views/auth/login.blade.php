@@ -15,7 +15,7 @@
         <h1>登入帳號</h1>
         <p class="auth-sub">舊站的帳號可以直接登入</p>
         @if (config('loveuno.registration_open'))
-            <nav class="auth-tabs" aria-label="登入或註冊">
+            <nav data-ui-terms class="auth-tabs" aria-label="登入或註冊">
                 <a href="{{ route('login') }}" aria-current="page">登入</a>
                 <a href="{{ route('register') }}">註冊</a>
             </nav>

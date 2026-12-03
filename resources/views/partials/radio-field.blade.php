@@ -13,7 +13,7 @@
             <span class="radio-opt">
                 <input id="{{ $name }}-{{ $loop->index }}" name="{{ $name }}" type="radio" value="{{ $v }}" @checked($current === (string) $v)
                        @if (! empty($required)) required @endif @error($name) aria-invalid="true" @enderror>
-                <label for="{{ $name }}-{{ $loop->index }}">{{ $text }}</label>
+                <label data-ui-terms for="{{ $name }}-{{ $loop->index }}">{{ $text }}</label>
             </span>
         @endforeach
     </div>

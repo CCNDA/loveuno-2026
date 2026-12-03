@@ -17,7 +17,7 @@
         @endif
         @php([$label, $max] = \App\Support\LoveHistory::TEXTS[$key])
         <div class="field">
-            <label for="{{ $key }}">{{ $label }}（可以不寫）</label>
+            <label data-ui-terms for="{{ $key }}">{{ $label }}（可以不寫）</label>
             <p id="{{ $key }}-hint" class="hint">{{ $max }} 字以內。</p>
             <textarea id="{{ $key }}" name="{{ $key }}" rows="4" maxlength="{{ $max }}"
                       aria-describedby="{{ $key }}-hint @error($key) {{ $key }}-error @enderror"
