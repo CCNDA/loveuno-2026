@@ -68,7 +68,9 @@ class ImportLegacyContent extends Command
 
             return self::FAILURE;
         }
-        $this->users = DB::table('users')->whereNotNull('legacy_id')->pluck('id', 'legacy_id')->all();
+        // 在新版註銷的帳號不算在內：legacy_id 還留著，不排除的話，下一輪同步會把這個人的日記、相簿、好友又從舊站搬回來
+        // （2026-12-03 小芯；tests/Feature/DeletedAccountSyncTest.php。舊站那邊的帳號要另外在舊站後台刪）
+        $this->users = DB::table('users')->whereNotNull('legacy_id')->whereNull('deleted_at')->pluck('id', 'legacy_id')->all();
         $this->manifest = json_decode((string) file_get_contents("{$dir}/content_manifest.json"), true) ?: [];
 
         // 先日記、代禱，再回覆（回覆要對到上面那一層）

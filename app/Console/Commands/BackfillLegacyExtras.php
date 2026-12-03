@@ -29,10 +29,11 @@ class BackfillLegacyExtras extends Command
     {
         $legacy = DB::connection('legacy');
         $dry = (bool) $this->option('dry-run');
-        $map = DB::table('users')->whereNotNull('legacy_id')->pluck('id', 'legacy_id')->all();   // 舊站編號 → 新版 id
+        // 在新版註銷的帳號不補（不然認證會被補回來；2026-12-03）
+        $map = DB::table('users')->whereNotNull('legacy_id')->whereNull('deleted_at')->pluck('id', 'legacy_id')->all();   // 舊站編號 → 新版 id
 
         $dates = 0;
-        $current = DB::table('users')->whereNotNull('legacy_id')->pluck('created_at', 'id')->all();   // 新版 id → 目前的 created_at
+        $current = DB::table('users')->whereNotNull('legacy_id')->whereNull('deleted_at')->pluck('created_at', 'id')->all();   // 新版 id → 目前的 created_at
         $legacy->table('basic')->select(['id', 'join_date'])->orderBy('id')->chunk(2000, function ($rows) use ($map, $current, $dry, &$dates) {
             foreach ($rows as $r) {
                 $uid = $map[(int) $r->id] ?? null;
