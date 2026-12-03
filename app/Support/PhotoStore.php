@@ -36,6 +36,13 @@ final class PhotoStore
     // 測試用：換掉「調高記憶體上限」的做法（模擬被 php_admin_value 鎖住、調不上去）。平常是 null
     public static ?\Closure $raiseMemoryUsing = null;
 
+    // 「舊站那張照片縮小後存成新站的檔」用的檔名：由舊站路徑算出來，固定不變（photos:localize-big、ImportLegacyExport 共用）。
+    // 同步看到會員的照片是這個檔名，就知道它是同一張舊站照片縮小來的，不要蓋回去（2026-12-03）。
+    public static function localizedName(string $legacyPath, string $prefix = ''): string
+    {
+        return $prefix . 'lg-' . sha1($legacyPath) . '.jpg';
+    }
+
     public static function isLegacy(?string $path): bool
     {
         return is_string($path) && str_starts_with($path, self::LEGACY_PREFIX);

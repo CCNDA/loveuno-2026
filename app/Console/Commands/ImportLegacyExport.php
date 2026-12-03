@@ -169,7 +169,10 @@ class ImportLegacyExport extends Command
                 if (\App\Support\PhotoStore::isLegacy($photo)) {
                     // 舊站 R2 原檔直接用（熊叔叔 11/22 選甲）：路徑要合規才收
                     $ref = \App\Support\PhotoStore::legacyRef('member_photo/image', substr($photo, strlen('legacy:member_photo/image/')));
-                    if ($ref !== null && $ref === $photo && $profile->photo_path !== $ref) {
+                    // 2026-12-03：這張舊站照片如果已經縮小存成新站的檔（photos:localize-big，檔名由舊站路徑算），就不要蓋回去——
+                    // 不然同步一跑就改回 20～40MB 的原圖路徑，還會把新檔刪掉。會員在舊站真的換照片（$ref 不同）才照舊覆蓋。
+                    if ($ref !== null && $ref === $photo && $profile->photo_path !== $ref
+                        && $profile->photo_path !== \App\Support\PhotoStore::localizedName($ref)) {
                         $old = $profile->photo_path;
                         $profile->forceFill(['photo_path' => $ref, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
                         \App\Support\PhotoStore::delete($old);
