@@ -22,6 +22,6 @@ class RegisterAttemptOnExistingAccount extends Notification
             ->line('如果是您自己，直接登入就可以了。')
             ->action('登入愛諾園', route('login'))
             ->line('如果不是您，請不用理會這封信，您的帳號沒有任何改變。')
-            ->salutation('愛諾園 CCNDA');
+            ->salutation('愛諾園祝您平安、喜樂！');
     }
 }

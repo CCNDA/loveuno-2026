@@ -25,6 +25,6 @@ class VerifyNewEmail extends Notification
             ->line('您申請把愛諾園的登入電子郵件換成這個信箱。請登入愛諾園後按下面的按鈕確認，連結 60 分鐘內有效。')
             ->action('確認換成這個信箱', $this->url)
             ->line('如果這不是您申請的，請不用理會這封信。')
-            ->salutation('愛諾園 CCNDA');
+            ->salutation('愛諾園祝您平安、喜樂！');
     }
 }

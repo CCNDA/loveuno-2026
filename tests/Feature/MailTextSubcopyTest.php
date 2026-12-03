@@ -16,7 +16,7 @@ class MailTextSubcopyTest extends TestCase
     private function message(): MailMessage
     {
         return (new MailMessage)->subject('測試')->greeting('您好')->line('第一段')
-            ->action('到身份認證', self::URL)->line('第二段')->salutation('愛諾園 CCNDA');
+            ->action('到身份認證', self::URL)->line('第二段')->salutation('愛諾園祝您平安、喜樂！');
     }
 
     public function test_plain_text_prints_the_url_once_and_no_markdown_link(): void
@@ -28,7 +28,7 @@ class MailTextSubcopyTest extends TestCase
         $this->assertStringContainsString('到身份認證: ' . self::URL, $text);
         $this->assertStringNotContainsString('按鈕按不動', $text);
         $this->assertStringNotContainsString("If you're having trouble", $text);
-        $this->assertStringContainsString('愛諾園 CCNDA', $text); // 署名還在
+        $this->assertStringContainsString('愛諾園祝您平安、喜樂！', $text); // 署名還在
     }
 
     public function test_html_version_keeps_the_fallback_sentence_in_chinese(): void
@@ -42,7 +42,7 @@ class MailTextSubcopyTest extends TestCase
 
     public function test_plain_text_without_a_button_is_unchanged(): void
     {
-        $m = (new MailMessage)->subject('測試')->greeting('您好')->line('只有一段')->salutation('愛諾園 CCNDA');
+        $m = (new MailMessage)->subject('測試')->greeting('您好')->line('只有一段')->salutation('愛諾園祝您平安、喜樂！');
         $text = (string) app(Markdown::class)->renderText('notifications::email', $m->data());
 
         $this->assertStringContainsString('只有一段', $text);
