@@ -24,6 +24,6 @@ class EmailChanged extends Notification
             ->greeting($this->name . ' 您好：')
             ->line('您在愛諾園的登入電子郵件剛剛換成另一個信箱了。')
             ->line('如果不是您本人換的，請馬上寫信到 ' . config('loveuno.contact_email') . ' 跟我們聯繫。')
-            ->salutation('愛諾園 CCNDA');
+            ->salutation('愛諾園祝您平安、喜樂！');
     }
 }

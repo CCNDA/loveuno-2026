@@ -44,7 +44,7 @@ class AppServiceProvider extends ServiceProvider
             ->line('謝謝您加入愛諾園！請按下面的按鈕驗證電子郵件，連結 60 分鐘內有效。')
             ->action('驗證電子郵件', $url)
             ->line('如果這不是您申請的，請不用理會這封信。')
-            ->salutation('愛諾園 CCNDA'));
+            ->salutation('愛諾園祝您平安、喜樂！'));
 
         // 重設密碼信改中文（連結 60 分鐘有效＝config auth.passwords.users.expire）
         ResetPassword::toMailUsing(fn ($notifiable, string $token) => (new MailMessage)
@@ -53,7 +53,7 @@ class AppServiceProvider extends ServiceProvider
             ->line('有人申請重設您在愛諾園的密碼。請按下面的按鈕設定新密碼，連結 60 分鐘內有效，只能用一次。')
             ->action('重設密碼', route('password.reset', ['token' => $token, 'email' => $notifiable->getEmailForPasswordReset()]))
             ->line('如果這不是您申請的，請不用理會這封信，您的密碼不會改變。')
-            ->salutation('愛諾園 CCNDA'));
+            ->salutation('愛諾園祝您平安、喜樂！'));
 
         // 畫面上顯示幾點幾分時用 ->shown()：換成會員所在的時區（DisplayTimezone；熊叔叔 10/29「直接偵測」）
         \Illuminate\Support\Carbon::macro('shown', function () {
