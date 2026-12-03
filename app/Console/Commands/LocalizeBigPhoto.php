@@ -164,7 +164,11 @@ class LocalizeBigPhoto extends Command
             return $this->fail2("{$kind} #{$id} 現在的檔不是當時換上去的那一個（可能會員自己換過照片了），沒有動。");
         }
         $set = [$k['col'] => $entry['old']] + ($k['touch'] ? [$k['touch'] => now()] : []);
-        DB::table($k['table'])->where($k['key'], $id)->where($k['col'], $cur)->update($set);
+        $n = DB::table($k['table'])->where($k['key'], $id)->where($k['col'], $cur)->update($set);
+        if ($n !== 1) {
+            // 那一列剛好被別人改了：資料沒改回去，新檔就不能刪（刪了會變破圖；小布 2026-12-03）
+            return $this->fail2("{$kind} #{$id} 的資料沒有改到（更新 {$n} 列），新站那個檔沒有刪，請重查。");
+        }
         Storage::disk('avatars')->delete($cur);
         $this->info("{$kind} #{$id} 改回舊站照片了，新站那個檔已刪。");
 
