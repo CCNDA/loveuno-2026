@@ -56,7 +56,7 @@
                     <li><a href="{{ route('me') }}" class="header-me">@include('partials.avatar', ['user' => auth()->user(), 'size' => 'sm'])<span class="header-me-name">{{ auth()->user()->name }}<span class="visually-hidden">（我的檔案）</span></span></a></li>
                 </ul>
             @endauth
-            <nav aria-label="主選單">
+            <nav data-ui-terms aria-label="主選單">
                 <ul class="nav">
                     @guest
                         <li><a class="header-login" href="{{ route('login') }}" @if(request()->routeIs('login')) aria-current="page" @endif>登入@if (config('loveuno.registration_open'))<span aria-hidden="true">/</span><span class="visually-hidden">或</span>註冊@endif</a></li>
@@ -83,7 +83,7 @@
     @auth
         {{-- 手機底部選單（照 loveuno-web 切版：心情日記牆／寫心情日記／認識朋友／傳紙條／我的檔案） --}}
         {{-- 底部選單的字是刻意用短的（日記牆、寫日記）：五格放不下長的名稱。12/2 用詞統一成「心情日記」時這裡不改（熊叔叔 12/2「手機底部選單不用改，當時刻意縮字」） --}}
-    <nav class="bottom-nav" aria-label="手機快速選單">
+    <nav data-ui-terms class="bottom-nav" aria-label="手機快速選單">
             <ul>
                 <li><a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif><img class="bn-icon" src="{{ asset('images/brand/nav-wall.svg') }}" alt="" width="24" height="24">日記牆</a></li>
                 <li><a href="{{ route('diaries.create') }}" @if(request()->routeIs('diaries.create')) aria-current="page" @endif><img class="bn-icon" src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="24" height="24">寫日記</a></li>

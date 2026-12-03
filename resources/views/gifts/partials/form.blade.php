@@ -32,7 +32,7 @@
     </fieldset>
 
     <div class="field">
-        <label for="{{ $fp }}message">簡訊（可以不寫）</label>
+        <label data-ui-terms for="{{ $fp }}message">簡訊（可以不寫）</label>
         <p id="{{ $fp }}message-hint" class="hint">您可以寫一句 20 個中文字以內的簡訊與禮物一起傳送。</p>
         <input id="{{ $fp }}message" name="message" type="text" maxlength="20" value="{{ $useOld ? old('message') : '' }}" data-count
                @if (! ($inDialog ?? false) && session('gift_edit')) autofocus @endif {{-- 從確認頁「回去修改」回來：游標直接在簡訊欄 --}}

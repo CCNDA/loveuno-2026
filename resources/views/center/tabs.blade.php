@@ -17,7 +17,7 @@
 </nav>
 @if ($current === 'profile')
     {{-- 個人檔案底下的小分頁 --}}
-    <nav class="center-subtabs" aria-label="個人檔案">
+    <nav data-ui-terms class="center-subtabs" aria-label="個人檔案">
         <ul>
             <li><a href="{{ route('profile.edit') }}" @if(($sub ?? '') === 'info') aria-current="page" @endif>個人資料</a></li>
             <li><a href="{{ route('profile.intro') }}" @if(($sub ?? '') === 'intro') aria-current="page" @endif>自我介紹</a></li>

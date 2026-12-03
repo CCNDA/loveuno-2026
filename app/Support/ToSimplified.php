@@ -78,9 +78,12 @@ class ToSimplified
     }
 
     // ── 介面用詞對照（2026-11-27 小芯；熊叔叔 11/19 TG「甲 大陸為主，加用詞對照」「甲 照這份做」，Asana 1220543504229658）
-    // 只換「介面」：按鈕、表單標籤、導覽列、表格標題、下拉選項，以及 placeholder／title／aria-label／alt 屬性，
-    // 另外任何標了 data-ui-terms 的元素也換。會員寫的內容（日記、自我介紹、暱稱、留言…）不在這些元素裡，不會被改詞
-    // （字還是會轉簡體，只是「登入」不會變「登录」）。
+    // 只換「介面」的字，會員寫的內容（日記、自我介紹、暱稱、留言、標題…）只轉字、不改詞（「登入」不會變「登录」）。
+    // 2026-12-03 照小布審查收窄範圍——寧可少換（留著臺灣用詞），也不要改到會員自己取的名字：
+    //   ・自動換：<button>、<nav>、<th>、<option> 裡「標籤之間的字」，以及 placeholder 屬性
+    //   ・要標 data-ui-terms 才換：其他元素（含 <label>）裡的字，還有那個標籤自己的 alt／title／aria-label
+    //   ・一律不碰：沒標記的元素的 alt／title／aria-label（常直接帶暱稱、日記標題），和所有其他屬性
+    // 樣板裡 <label>、alt、aria-label 帶會員內容的（例：「寫給 {{ $other->name }}」）就不要標 data-ui-terms。
     // 對照表的 key 用繁體寫，執行時先轉成簡體字形（例：積點→积点），因為這一步在整頁轉簡體之後。
     public const UI_TERMS = [
         '登入' => '登录', '登出' => '退出登录', '積點' => '积分', '封鎖' => '屏蔽', '檢舉' => '举报',
@@ -107,13 +110,30 @@ class ToSimplified
     public static function uiTerms(string $html): string
     {
         $map = self::uiMap();
-        $swap = fn (array $x): string => strtr($x[0], $map);
-        $out = preg_replace_callback('#<(button|label|nav|th|option)\b[^>]*>.*?</\1>#is', $swap, $html);
-        $out = $out === null ? $html : $out;
-        $out2 = preg_replace_callback('#<(\w+)\b[^>]*\bdata-ui-terms\b[^>]*>.*?</\1>#is', $swap, $out);
-        $out = $out2 === null ? $out : $out2;
-        $out3 = preg_replace_callback('#\s(placeholder|title|aria-label|alt)\s*=\s*"[^"]*"#i', $swap, $out);
+        // 只換「>…<」之間的字：屬性在標籤裡面，碰不到。
+        // （會員內容經過 e() 之後 > 都變成 &gt;，不會讓屬性被誤認成標籤之間的字）
+        $textOnly = function (array $x) use ($map): string {
+            $r = preg_replace_callback('#>[^<]+<#', fn (array $t): string => strtr($t[0], $map), $x[0]);
 
-        return $out3 === null ? $out : $out3;
+            return $r === null ? $x[0] : $r;
+        };
+        // 標了 data-ui-terms 的那個標籤：它自己的 alt／title／aria-label 也換
+        $ownAttrs = function (array $x) use ($map): string {
+            $r = preg_replace_callback('#\s(title|aria-label|alt)\s*=\s*"[^"]*"#i', fn (array $t): string => strtr($t[0], $map), $x[0]);
+
+            return $r === null ? $x[0] : $r;
+        };
+        $out = $html;
+        foreach ([
+            ['#<(button|nav|th|option)\b[^>]*>.*?</\1>#is', $textOnly],
+            ['#<(\w+)\b[^>]*\bdata-ui-terms\b[^>]*>.*?</\1>#is', $textOnly],
+            ['#<\w+\b[^>]*\bdata-ui-terms\b[^>]*>#i', $ownAttrs],
+            ['#\splaceholder\s*=\s*"[^"]*"#i', fn (array $x): string => strtr($x[0], $map)],
+        ] as [$re, $fn]) {
+            $r = preg_replace_callback($re, $fn, $out);
+            $out = $r === null ? $out : $r; // 正規式失敗就少換這一種，不要整頁壞掉
+        }
+
+        return $out;
     }
 }

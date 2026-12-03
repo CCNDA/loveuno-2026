@@ -17,7 +17,7 @@
         @foreach (\App\Models\Feedback::KINDS as $value => $label)
             <div class="field-check">
                 <input id="kind-{{ $value }}" name="kind" type="radio" value="{{ $value }}" @checked(old('kind') === $value)>
-                <label for="kind-{{ $value }}">{{ $label }}</label>
+                <label data-ui-terms for="kind-{{ $value }}">{{ $label }}</label>
             </div>
         @endforeach
         @error('kind')<p id="kind-error" class="field-error">{{ $message }}</p>@enderror

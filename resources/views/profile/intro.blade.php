@@ -52,7 +52,7 @@
             @include('partials.select-field', ['name' => 'verse_book', 'label' => '聖經書卷', 'options' => $O::BIBLE_BOOKS, 'value' => $profile->verse_book])
             @foreach ([['verse_chapter', '章', $profile->verse_chapter], ['verse_verse', '節', $profile->verse_verse]] as [$key, $label, $value])
                 <div class="field">
-                    <label for="{{ $key }}">{{ $label }}</label>
+                    <label data-ui-terms for="{{ $key }}">{{ $label }}</label>
                     <input id="{{ $key }}" name="{{ $key }}" type="number" inputmode="numeric" min="1" value="{{ old($key, $value) }}" class="input-short"
                            @error($key) aria-invalid="true" aria-describedby="{{ $key }}-error" @enderror>
                     @error($key)<p id="{{ $key }}-error" class="field-error">{{ $message }}</p>@enderror
@@ -74,7 +74,7 @@
                 @foreach ($options as $i => $opt)
                     <div class="field-check">
                         <input id="{{ $key }}-{{ $i }}" name="{{ $key }}[]" type="checkbox" value="{{ $opt }}" @checked(in_array($opt, $chosen, true))>
-                        <label for="{{ $key }}-{{ $i }}">{{ $opt }}</label>
+                        <label data-ui-terms for="{{ $key }}-{{ $i }}">{{ $opt }}</label>
                     </div>
                 @endforeach
             </div>
@@ -87,7 +87,7 @@
 
     @foreach ([['intro', '自我介紹（必填）', 2000, $profile->intro, '請簡短的寫一篇 30 字以上的自我介紹。'], ['hope', '期待認識的人', 1000, $profile->hope, '可以不填。']] as [$key, $label, $max, $value, $extra])
         <div class="field">
-            <label for="{{ $key }}">{{ $label }}</label>
+            <label data-ui-terms for="{{ $key }}">{{ $label }}</label>
             <p id="{{ $key }}-hint" class="hint">{{ $extra }}最多 {{ $max }} 字。請不要寫電話、住址等聯絡方式。</p>
             <textarea id="{{ $key }}" name="{{ $key }}" rows="6" maxlength="{{ $max }}"
                       aria-describedby="{{ trim($key . '-hint' . ($errors->has($key) ? ' ' . $key . '-error' : '')) }}"

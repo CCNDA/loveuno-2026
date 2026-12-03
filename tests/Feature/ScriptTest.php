@@ -51,11 +51,11 @@ class ScriptTest extends TestCase
     {
         // 介面元素：換成大陸用詞
         $out = ToSimplified::html('<nav><a href="/login">登入</a><a href="/logout">登出</a></nav><button>儲存設定</button>'
-            . '<label>電子信箱</label><input placeholder="搜尋會員"><table><tr><th>積點</th></tr></table><span data-ui-terms>我的相簿</span>');
+            . '<label data-ui-terms>電子信箱</label><input placeholder="搜尋會員"><table><tr><th>積點</th></tr></table><span data-ui-terms>我的相簿</span>');
         $this->assertStringContainsString('>登录</a>', $out);
         $this->assertStringContainsString('>退出登录</a>', $out); // 登出→退出登录，不會再被「登入」那條改一次
         $this->assertStringContainsString('<button>保存设置</button>', $out);
-        $this->assertStringContainsString('<label>电子邮箱</label>', $out);
+        $this->assertStringContainsString('<label data-ui-terms>电子邮箱</label>', $out);
         $this->assertStringContainsString('placeholder="搜索会员"', $out);
         $this->assertStringContainsString('<th>积分</th>', $out);
         $this->assertStringContainsString('>我的相册</span>', $out);
@@ -64,6 +64,63 @@ class ScriptTest extends TestCase
         $out = ToSimplified::html('<p class="diary">今天登入網路，看到相簿裡的照片，想封鎖那個人。</p><h2>我的個人檔案</h2>');
         $this->assertStringContainsString('今天登入网路，看到相簿里的照片，想封锁那个人。', $out);
         $this->assertStringContainsString('<h2>我的个人档案</h2>', $out);
+    }
+
+    public function test_ui_terms_leave_member_names_in_labels_and_attributes(): void
+    {
+        // 小布 12/1 審查：label、alt、title、aria-label 常直接帶暱稱或日記標題，沒標 data-ui-terms 的不可以改詞
+        $out = ToSimplified::html('<label for="body">寫給 網路小設定</label>'
+            . '<img src="/a.jpg" alt="訊息達人 的相簿第 1 張" title="搜尋王">'
+            . '<nav class="member-tabs" aria-label="網路小設定 的檔案"><a href="/x" title="封鎖高手">相簿</a></nav>'
+            . '<button aria-label="檢舉 訊息達人"><img alt="訊息達人">檢舉</button>');
+        $this->assertStringContainsString('<label for="body">写给 网路小设定</label>', $out); // 字轉了、詞沒換
+        $this->assertStringContainsString('alt="讯息达人 的相簿第 1 张"', $out);
+        $this->assertStringContainsString('title="搜寻王"', $out);
+        $this->assertStringContainsString('aria-label="网路小设定 的档案"', $out);
+        $this->assertStringContainsString('title="封锁高手"', $out);
+        $this->assertStringContainsString('>相册</a>', $out); // nav 裡標籤之間的字照換
+        $this->assertStringContainsString('<button aria-label="检举 讯息达人"><img alt="讯息达人">举报</button>', $out);
+    }
+
+    public function test_ui_terms_opt_in_covers_own_attributes_only(): void
+    {
+        // 標了 data-ui-terms：自己的 aria-label／alt 換；裡面別的標籤的屬性不換
+        $out = ToSimplified::html('<nav data-ui-terms aria-label="主選單"><a href="/m/1"><img alt="設定達人">個人檔案</a></nav>'
+            . '<img data-ui-terms src="/b.jpg" alt="我的相簿第 2 張">');
+        $this->assertStringContainsString('aria-label="主菜单"', $out);
+        $this->assertStringContainsString('<img alt="设定达人">个人资料</a>', $out);
+        $this->assertStringContainsString('alt="我的相册第 2 张"', $out);
+    }
+
+    public function test_ui_terms_are_stable_when_applied_twice(): void
+    {
+        // 同一段字可能被兩條規則各換一次（例如標了 data-ui-terms 的 nav）：換過的結果裡不可以再出現對照表的 key
+        $map = ToSimplified::uiMap();
+        foreach ($map as $to) {
+            $this->assertSame($to, strtr($to, $map), "「{$to}」會被再換一次");
+        }
+    }
+
+    public function test_views_have_no_dynamic_placeholder_and_no_member_fields_in_marked_tags(): void
+    {
+        // placeholder 一律會改詞、data-ui-terms 標籤的屬性也會：這兩種地方不可以放會員內容。
+        // 以後真的需要動態 placeholder，先確認不是會員寫的字，再來改這個測試。
+        $bad = [];
+        foreach (\Illuminate\Support\Facades\File::allFiles(resource_path('views')) as $f) {
+            foreach (explode("\n", $f->getContents()) as $i => $line) {
+                $where = $f->getRelativePathname() . ':' . ($i + 1);
+                if (preg_match('#placeholder="[^"]*\{\{#', $line)) {
+                    $bad[] = $where . ' 動態 placeholder';
+                }
+                if (preg_match('#<\w+\b[^>]*\bdata-ui-terms\b[^>]*>#', $line, $m) && preg_match('#->(name|title|nickname|body|subject)\b#', $m[0])) {
+                    $bad[] = $where . ' data-ui-terms 的標籤屬性裡有會員欄位';
+                }
+                if (preg_match('#<label\b[^>]*\bdata-ui-terms\b[^>]*>.*->(name|title|nickname|body|subject)\b#', $line)) {
+                    $bad[] = $where . ' data-ui-terms 的 label 裡有會員欄位';
+                }
+            }
+        }
+        $this->assertSame([], $bad);
     }
 
     public function test_ui_terms_keep_form_values(): void

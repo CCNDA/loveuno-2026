@@ -26,7 +26,7 @@
             @csrf
             @foreach ([['company', '公司(學校)名稱', 'text', 50, 'organization'], ['company_url', '公司(學校)首頁網址', 'url', 200, 'url'], ['company_email', '公司(學校) Email', 'email', 100, 'work email']] as [$key, $label, $type, $max, $ac])
                 <div class="field">
-                    <label for="{{ $key }}">{{ $label }}</label>
+                    <label data-ui-terms for="{{ $key }}">{{ $label }}</label>
                     @if ($key === 'company_email')<div class="verify-row">@endif
                     <input id="{{ $key }}" name="{{ $key }}" type="{{ $type }}" maxlength="{{ $max }}" autocomplete="{{ $ac }}" value="{{ $jobErrors->any() ? old($key) : $job?->{$key} }}" required
                            @if ($jobErrors->has($key)) aria-invalid="true" aria-describedby="{{ $key }}-error" @endif>

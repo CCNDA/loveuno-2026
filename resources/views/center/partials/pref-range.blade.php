@@ -2,13 +2,13 @@
 <fieldset id="pref_{{ $k }}_min" tabindex="-1" class="field">
     <legend>{{ $label }}</legend>
     <div class="age-range">
-        <label for="pref_{{ $k }}_min_input" class="visually-hidden">{{ $label }}下限</label>
+        <label data-ui-terms for="pref_{{ $k }}_min_input" class="visually-hidden">{{ $label }}下限</label>
         <input id="pref_{{ $k }}_min_input" name="pref_{{ $k }}_min" type="number" inputmode="numeric" min="{{ $lo }}" max="{{ $hi }}"
                value="{{ old('pref_' . $k . '_min', $profile->{'pref_' . $k . '_min'}) }}"
                @error('pref_' . $k . '_min') aria-invalid="true" aria-describedby="pref_{{ $k }}_min-error" @enderror>
         @if ($unit)<span aria-hidden="true">{{ $unit }}</span>@endif
         <span aria-hidden="true">～</span>
-        <label for="pref_{{ $k }}_max" class="visually-hidden">{{ $label }}上限</label>
+        <label data-ui-terms for="pref_{{ $k }}_max" class="visually-hidden">{{ $label }}上限</label>
         <input id="pref_{{ $k }}_max" name="pref_{{ $k }}_max" type="number" inputmode="numeric" min="{{ $lo }}" max="{{ $hi }}"
                value="{{ old('pref_' . $k . '_max', $profile->{'pref_' . $k . '_max'}) }}"
                @error('pref_' . $k . '_max') aria-invalid="true" aria-describedby="pref_{{ $k }}_max-error" @enderror>

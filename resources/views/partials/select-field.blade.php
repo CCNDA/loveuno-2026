@@ -6,7 +6,7 @@
     $desc = trim((isset($hint) && $hint ? $fid . '-hint' : '') . ($errors->has($name) ? ' ' . $fid . '-error' : ''));
 @endphp
 <div class="field">
-    <label for="{{ $fid }}">{{ $label }}</label>
+    <label data-ui-terms for="{{ $fid }}">{{ $label }}</label>
     @if (isset($hint) && $hint)<p id="{{ $fid }}-hint" class="hint">{{ $hint }}</p>@endif
     <select id="{{ $fid }}" name="{{ $name }}" @if (! empty($required)) required @endif @if ($desc !== '') aria-describedby="{{ $desc }}" @endif @error($name) aria-invalid="true" @enderror>
         <option value="">請選擇</option>

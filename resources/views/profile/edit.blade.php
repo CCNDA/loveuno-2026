@@ -23,7 +23,7 @@
     {{-- 迴圈變數不能叫 $hint：下面 select-field 會撿到最後一個「例如：老師、工程師、學生」（11/5 抓到） --}}
     @foreach ($fields as [$key, $label, $max, $value, $fieldHint])
         <div class="field">
-            <label for="{{ $key }}">{{ $label }}</label>
+            <label data-ui-terms for="{{ $key }}">{{ $label }}</label>
             @if ($fieldHint)<p id="{{ $key }}-hint" class="hint">{{ $fieldHint }}</p>@endif
             @php($desc = trim(($fieldHint ? $key . '-hint' : '') . ($errors->has($key) ? ' ' . $key . '-error' : '')))
             <input id="{{ $key }}" name="{{ $key }}" type="{{ $key === 'home_phone' ? 'tel' : 'text' }}" maxlength="{{ $max }}" value="{{ old($key, $value) }}"
@@ -70,7 +70,7 @@
 
     @foreach ([['height', '身高（cm）', $profile->height, 120, 230], ['weight', '體重（kg）', $profile->weight, 30, 200]] as [$key, $label, $value, $min, $max])
         <div class="field">
-            <label for="{{ $key }}">{{ $label }}</label>
+            <label data-ui-terms for="{{ $key }}">{{ $label }}</label>
             <input id="{{ $key }}" name="{{ $key }}" type="number" inputmode="numeric" min="{{ $min }}" max="{{ $max }}" value="{{ old($key, $value) }}" class="input-short"
                    @error($key) aria-invalid="true" aria-describedby="{{ $key }}-error" @enderror>
             @error($key)<p id="{{ $key }}-error" class="field-error">{{ $message }}</p>@enderror
