@@ -22,7 +22,7 @@
 @endunless
 
 <form method="POST" action="{{ $diary->exists ? route('diaries.update', $diary) : route('diaries.store') }}" class="form form-wide diary-form" enctype="multipart/form-data" novalidate
-      @unless ($diary->exists) data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="已儲存草稿" @endunless>
+      @unless ($diary->exists) data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="草稿已自動存好" data-autosave-delay="3000" data-autosave-quiet="draft-status" @endunless>
     @csrf
     @unless ($diary->exists)<input type="hidden" name="draft_token" value="{{ $draftToken ?? '' }}">@endunless
     @if ($diary->exists) @method('PUT') @endif
@@ -42,6 +42,7 @@
 
     @include('diaries.partials.visibility-field')
 
+    @unless ($diary->exists)<p id="draft-status" class="hint draft-status" hidden></p>@endunless
     <button type="submit" class="button pill-submit">{{ $diary->exists ? '存檔' : '發佈' }}</button>
 </form>
 <script src="{{ asset('js/write-dialog.js') }}?v={{ $appVersion }}" defer></script>
