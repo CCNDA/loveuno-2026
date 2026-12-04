@@ -1546,3 +1546,7 @@ main.page-card.wrap-wide { max-width: 75rem; }
 /* 寫日記：草稿自動存好的那一行小字（不跳卡片；熊叔叔 2026-12-05） */
 .draft-status { margin: 0 0 8px; }
 .draft-status::before { content: "✓ "; color: #2f6b35; font-weight: 700; }
+/* 首頁「心情日記牆」標題在手機被擠成兩行（熊叔叔 2026-12-05 截圖）：標題不斷行，右邊兩個「寫…」放不下就整排換到標題下面 */
+.wall-head { flex-wrap: wrap; }
+.wall-head h2 { white-space: nowrap; }
+.rel-actions.wall-write { flex-wrap: wrap; justify-content: flex-end; }
