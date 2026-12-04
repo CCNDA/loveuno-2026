@@ -14,9 +14,9 @@
     <div class="diary-body">{!! nl2br(e($diary->body)) !!}</div>
     @if ($diary->imageVisibleTo(auth()->user()))
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
-        <a class="diary-image-link" href="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}" target="_blank" rel="noopener">
+        <a class="diary-image-link" href="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}" data-zoom-href>
             <img class="diary-image" src="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}&amp;s=m"
-                 alt="{{ $diary->user->name }} 這篇日記附的照片（開新視窗看原圖）" loading="lazy">
+                 alt="{{ $diary->user->name }} 這篇日記附的照片（點了放大看原圖）" loading="lazy">
         </a>
     @endif
     @include('diaries.partials.interact', ['d' => $diary, 'from' => 'show'])
