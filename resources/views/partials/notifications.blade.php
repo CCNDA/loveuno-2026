@@ -10,7 +10,11 @@
         <span class="visually-hidden">通知</span>@if($notifCount > 0)<span class="badge header-badge" aria-hidden="true">{{ $notifCount }}</span><span class="visually-hidden">，有 {{ $notifCount }} 則新通知</span>@endif
     </summary>
     <div class="notif-panel">
-        <h2 class="notif-title">新通知</h2>
+        {{-- 右上角的 ×（熊叔叔 2026-12-05：手機上浮動框會蓋住鈴鐺，沒有地方關）。沒有 JS 時不顯示（這顆要靠 js/notifications.js），照舊點鈴鐺開關 --}}
+        <div class="notif-head">
+            <h2 class="notif-title">新通知</h2>
+            <button type="button" class="notif-close" data-notif-close aria-label="關閉通知" hidden>×</button>
+        </div>
         @if (empty($notifs))
             <p class="notif-empty">最近兩週沒有新通知。</p>
         @else

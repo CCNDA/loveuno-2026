@@ -1550,3 +1550,9 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .wall-head { flex-wrap: wrap; }
 .wall-head h2 { white-space: nowrap; }
 .rel-actions.wall-write { flex-wrap: wrap; justify-content: flex-end; }
+/* 通知浮動框右上角的 ×（熊叔叔 2026-12-05）：44px 好按，跟標題同一排 */
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px -6px 2px 0; }
+.notif-head .notif-title { margin: 0; }
+.notif-close { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--text); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.notif-close:hover { background: #f3e9e4; }
+.notif-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
