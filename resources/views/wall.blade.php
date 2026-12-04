@@ -43,10 +43,11 @@
         <div class="wall-head">
             <h2 id="wall-title">心情日記牆</h2>
             {{-- 圖示＋文字，跟個人檔案頁的「檢舉／封鎖」（.rel-actions）同一種呈現，不用底線文字連結（熊叔叔 2026-12-02）。
-                 圖示用站上本來就代表這兩件事的：寫（底部選單的筆）、代禱（阿們按鈕的禱告手）。 --}}
+                 圖示用站上本來就代表這兩件事的：寫（底部選單的筆）、代禱（阿們按鈕的禱告手）。
+                 字用短的「寫日記／寫代禱」（熊叔叔 2026-12-05：手機上標題才不會被擠到換行）。 --}}
             <ul class="rel-actions wall-write">
-                <li><a href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="20" height="20"><span>寫心情日記</span></a></li>
-                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}" alt="" width="20" height="20"><span>寫代禱事項</span></a></li>
+                <li><a href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="20" height="20"><span>寫日記</span></a></li>
+                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}" alt="" width="20" height="20"><span>寫代禱</span></a></li>
             </ul>
         </div>
         @php
