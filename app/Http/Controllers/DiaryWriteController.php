@@ -46,7 +46,7 @@ class DiaryWriteController extends Controller
                 ->when($token !== '', fn ($q2) => $q2->orWhere('form_token', $token)))
             ->delete();
 
-        return redirect()->route('diaries.show', $diary)->with('status', '日記發表了。');
+        return redirect()->route('diaries.show', $diary)->with('status', '日記發表了。')->with('diary_saved', 'published');
     }
 
     public function edit(Request $request, Diary $diary): View
@@ -68,7 +68,7 @@ class DiaryWriteController extends Controller
             $this->deleteImage($diary);
         }
 
-        return redirect()->route('diaries.show', $diary)->with('status', '日記改好了。');
+        return redirect()->route('diaries.show', $diary)->with('status', '日記改好了。')->with('diary_saved', 'updated');
     }
 
     public function destroy(Request $request, Diary $diary): RedirectResponse

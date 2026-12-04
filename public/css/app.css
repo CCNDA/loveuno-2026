@@ -1536,3 +1536,10 @@ main.page-card.wrap-wide { max-width: 75rem; }
     .news-table.table-cards td a { min-height: 0; }
     .news-table.table-cards td.card-title a { min-height: 44px; }
 }
+/* 單篇日記頁（2026-12-05；公測回饋「日記的儲存網頁顯示太過平凡」）：卡片樣式沿用 .wall-card，這裡只調單篇頁的字級與間距 */
+.diary-single { margin-top: 16px; padding: 20px; }
+.diary-single h1 { margin: 12px 0; font-size: 1.5rem; line-height: 1.4; }
+.diary-single .diary-body { line-height: 1.9; font-size: 1.05rem; }
+.diary-single .diary-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.diary-saved { margin-bottom: 0; }
+@media (max-width: 480px) { .diary-single { padding: 16px; } .diary-single h1 { font-size: 1.3rem; } }

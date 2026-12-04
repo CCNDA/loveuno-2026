@@ -3,14 +3,29 @@
 @section('title', $diary->title)
 
 @section('content')
-<article class="diary" id="d{{ $diary->id }}">
+{{-- 剛存好的那一次：確認卡片（跟「聯絡單已送出」同一種 .sent-card），告訴他存好了、誰看得到、接下來可以去哪。
+     公測回饋 2026-12-04「日記的儲存網頁顯示太過平凡」；重新整理就不再出現 --}}
+@if (session('diary_saved'))
+<section class="sent-card diary-saved" role="status" aria-labelledby="diary-saved-title" tabindex="-1" id="diary-saved">
+    <h2 id="diary-saved-title">@include('partials.icon', ['name' => 'check'])<span>{{ ($diary->is_prayer ? '代禱事項' : '日記') . (session('diary_saved') === 'updated' ? '改好了' : '發表了') }}</span></h2>
+    <p>@if ($diary->visibility === 'private')這一篇只有您自己看得到。@else看得到這一篇的會員，現在可以在日記牆讀到它了。@endif</p>
+    <p class="contact-buttons"><a class="button" href="{{ route('home') }}">去日記牆看看</a> <a class="button button-light" href="{{ route('diaries.create', $diary->is_prayer ? ['kind' => 'prayer'] : []) }}">再寫一篇</a></p>
+</section>
+@endif
+{{-- 單篇日記用跟日記牆一樣的卡片（.wall-card：頭像、名字、日期在上，白底圓角），不再是一路排下來的純文字 --}}
+<article class="diary wall-card diary-single" id="d{{ $diary->id }}">
+    <header class="wall-card-head">
+        @include('partials.avatar', ['user' => $diary->user])
+        <div>
+            <p class="wall-author"><a href="{{ route('members.show', $diary->user) }}">{{ $diary->user->name }}</a></p>
+            <p class="meta">
+                <time datetime="{{ $diary->published_on->toDateString() }}">{{ $diary->published_on->format('Y 年 n 月 j 日') }}</time>
+                ・<span class="tag {{ $diary->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $diary->is_prayer ? '代禱事項' : '心情日記' }}</span>
+                @if ($diary->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif
+            </p>
+        </div>
+    </header>
     <h1>{{ $diary->title }}</h1>
-    <p class="meta">
-        <a href="{{ route('members.show', $diary->user) }}">{{ $diary->user->name }}</a>
-        ・<time datetime="{{ $diary->published_on->toDateString() }}">{{ $diary->published_on->format('Y 年 n 月 j 日') }}</time>
-        ・<span class="tag {{ $diary->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $diary->is_prayer ? '代禱事項' : '心情日記' }}</span>
-        @if ($diary->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif
-    </p>
     <div class="diary-body">{!! nl2br(e($diary->body)) !!}</div>
     @if ($diary->imageVisibleTo(auth()->user()))
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}

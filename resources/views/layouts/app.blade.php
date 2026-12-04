@@ -74,7 +74,7 @@
     @auth<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>@endauth
 
     <main id="main" tabindex="-1" class="@yield('main_class', 'wrap')">
-        @if (session('status'))
+        @if (session('status') && ! session('diary_saved'))
             <p class="notice" role="status">{{ session('status') }}</p>
         @endif
         @yield('content')
