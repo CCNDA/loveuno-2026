@@ -110,7 +110,7 @@
         <button type="button" class="dialog-close" data-close><span aria-hidden="true">×</span><span class="visually-hidden">關閉</span></button>
     </div>
     <form method="POST" action="{{ route('diaries.store') }}" class="diary-form" enctype="multipart/form-data" novalidate
-          data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="已儲存草稿">
+          data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="草稿已自動存好" data-autosave-delay="3000" data-autosave-quiet="w-draft-status">
         @csrf
         <input type="hidden" name="draft_token" value="{{ \Illuminate\Support\Str::random(32) }}">
         <p class="hint draft-hint" id="w-draft-note">寫到一半會自動存成草稿（照片不會存），只留到今天半夜 12 點。</p>
@@ -124,6 +124,7 @@
             <p class="write-preview-body"></p>
             <img class="write-preview-img" alt="" hidden>
         </section>
+        <p id="w-draft-status" class="hint draft-status" hidden></p>
         <p class="write-dialog-actions"><button type="button" class="pill-link write-preview-btn" aria-controls="write-preview" aria-expanded="false" hidden>預覽</button> <button type="submit" class="button pill-submit">發佈</button></p>
     </form>
 </dialog>
