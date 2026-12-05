@@ -25,6 +25,8 @@ class DiaryInteractionController extends Controller
     {
         $this->authorizeReach($request, $diary);
         $me = $request->user();
+        // 自己的日記不能替自己按阿們／禱告：作者那顆是看名單的連結（熊叔叔 2026-12-05），直接送 POST 也擋（小布 2026-12-05）
+        abort_if($diary->isOwnedBy($me), 403);
 
         // 用 model 刪：公測時留下「會員取消」的紀錄，每天從舊站搬阿們才不會又加回來
         $mine = DiaryPrayer::where('diary_id', $diary->id)->where('user_id', $me->id)->first();
