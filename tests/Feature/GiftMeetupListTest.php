@@ -50,18 +50,26 @@ class GiftMeetupListTest extends TestCase
 
         $html = $this->actingAs($a)->get('/gifts')->assertOk()->getContent();
         $this->assertStringContainsString('您有 <span class="threads-count">2</span> 個新禮物', $html);
-        $this->assertSame(3, substr_count($html, 'name="ids[]"'));
+        $this->assertSame(3, substr_count($html, 'name="ids[]"')); // 勾選在右邊三張禮物卡上
         $this->assertStringContainsString('送你一份「雲彩圍繞」', $html);
         $this->assertStringContainsString('送出一份「恩雨滋潤」', $html);
         $this->assertStringNotContainsString('乙給丙', $html);
+        // 左邊清單同一個人一列（熊叔叔 2026-12-05）：乙兩份（收到 1・送出 1）、丙一份（收到 1）→ 兩列，最新的（乙，11/03）在前
+        $this->assertSame(2, substr_count($html, 'letter-person'));
+        $this->assertStringContainsString('共 2 份禮物', $html);
+        $this->assertStringContainsString('收到 1・送出 1', $html);
+        $this->assertStringContainsString('共 1 份禮物', $html);
+        $this->assertLessThan(strpos($html, 'gifts?with=' . $c->id), strpos($html, 'gifts?with=' . $b->id));
 
-        // 只看跟乙的：卡片只有 g1、g3（左邊清單還是 3 列）
+        // 只看跟乙的：卡片只有 g1、g3（左邊清單還是兩個人兩列，乙那列標成目前）
         $pane = $this->actingAs($a)->get('/gifts?with=' . $b->id)->assertOk()->getContent();
         $this->assertStringContainsString('id="gift-' . $g1->id . '"', $pane);
         $this->assertStringContainsString('id="gift-' . $g3->id . '"', $pane);
         $this->assertStringNotContainsString('id="gift-' . $g2->id . '"', $pane);
         $this->assertStringContainsString('has-thread', $pane);
-        $this->assertSame(3, substr_count($pane, 'name="ids[]"'));
+        $this->assertSame(2, substr_count($pane, 'name="ids[]"')); // 只有跟乙的兩張卡可以勾
+        $this->assertSame(2, substr_count($pane, 'letter-person'));
+        $this->assertSame(1, preg_match_all('/letter-person\s+is-current/', $pane)); // 只有乙那一列標成目前
 
         // 刪 g1（收到的）、g3（送出的）、other（不是我的）→ 只刪 2 份，乙那邊還看得到
         $this->actingAs($a)->post(route('gifts.destroy'), ['ids' => [$g1->id, $g3->id, $other->id]])->assertRedirect('/gifts')

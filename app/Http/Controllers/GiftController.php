@@ -69,8 +69,24 @@ class GiftController extends Controller
             ->first(fn (User $u) => (int) $u->id === $with) : null;
         $cards = $other ? $letters->filter(fn (Gift $g) => in_array((int) $other->id, [$g->sender_id, $g->recipient_id], true))->values() : $letters;
         $unopened = $letters->where('recipient_id', (int) $me->id)->whereNull('opened_at')->pluck('id');
+        // 左邊清單同一個人整理成一則（熊叔叔 2026-12-05）：$letters 已經是新的在前，所以每組的第一份就是最新的
+        $newIds = $unopened->all();
+        $people = $letters->groupBy(fn (Gift $g) => $g->sender_id === (int) $me->id ? $g->recipient_id : $g->sender_id)
+            ->map(function ($list) use ($me, $newIds) {
+                $latest = $list->first();
+                $got = $list->where('recipient_id', (int) $me->id)->count();
 
-        $view = view('gifts.index', ['letters' => $letters, 'cards' => $cards, 'other' => $other, 'newIds' => $unopened->all()]);
+                return [
+                    'user' => $latest->sender_id === (int) $me->id ? $latest->recipient : $latest->sender,
+                    'latest' => $latest,
+                    'count' => $list->count(),
+                    'got' => $got,
+                    'sent' => $list->count() - $got,
+                    'new' => $list->whereIn('id', $newIds)->count(),
+                ];
+            })->values();
+
+        $view = view('gifts.index', ['letters' => $letters, 'people' => $people, 'cards' => $cards, 'other' => $other, 'newIds' => $newIds]);
         // 打開這頁就算看過了（畫面上先標「新」，下次就不標）
         if ($unopened->isNotEmpty()) {
             Gift::whereIn('id', $unopened)->update(['opened_at' => now()]);
