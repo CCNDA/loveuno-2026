@@ -1560,4 +1560,8 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .letter-person { display: block; }
 .letter-count { margin-left: 4px; color: var(--muted); font-weight: 400; font-size: .85rem; }
 .gift-del-form { display: none; }
-.gift-letter-head .gift-del-check { width: 20px; height: 20px; flex: none; margin: 0 2px 0 0; }
+.gift-letter-head { position: relative; padding-right: 48px; }
+.gift-letter-head .gift-del-check { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; margin: 0; }
+.gift-del-bar { margin: 0 0 12px; text-align: right; }
+.gift-del-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font: inherit; }
+.gift-del-btn svg { width: 18px; height: 18px; }

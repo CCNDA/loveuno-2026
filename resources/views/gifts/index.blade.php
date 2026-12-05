@@ -17,9 +17,6 @@
     <section class="notes-threads" aria-labelledby="gift-list-title">
             <h2 id="gift-list-title" class="letters-head"><img src="{{ asset('images/brand/gift.svg') }}" alt="" width="24" height="24">
                 @if (count($newIds) > 0)<span>您有 <span class="threads-count">{{ count($newIds) }}</span> 個新禮物</span>@else<span>禮物清單</span>@endif
-                @if ($letters->isNotEmpty())
-                    <button type="submit" form="letters-form" class="letters-del" aria-label="刪除勾選的禮物（只刪除您這邊）"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h2v-8h-2zm4 0v8h2v-8h-2z" fill="currentColor"/></svg></button>
-                @endif
             </h2>
             @if ($letters->isEmpty())
                 <p class="hint" style="padding: 12px 14px">還沒有禮物。到「認識朋友」找一位，在他的檔案頁按「送禮物」。</p>
@@ -56,6 +53,8 @@
         @if ($cards->isEmpty())
             <p class="hint">還沒有禮物。</p>
         @else
+            {{-- 刪除：勾右上角的框，再按這顆（放在卡片上面，手機點進一個人之後也看得到） --}}
+            <p class="gift-del-bar"><button type="submit" form="letters-form" class="pill-link gift-del-btn">@include('partials.icon', ['name' => 'trash'])<span>刪除勾選的禮物</span></button></p>
             <ul class="gift-cards">
                 @foreach ($cards as $g)
                     @php($mine = $g->sender_id === (int) $me->id)
