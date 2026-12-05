@@ -1556,3 +1556,8 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .notif-close { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--text); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
 .notif-close:hover { background: #f3e9e4; }
 .notif-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* 我的禮物：左邊清單一個人一列（熊叔叔 2026-12-05）；勾選搬到右邊禮物卡的標題列 */
+.letter-person { display: block; }
+.letter-count { margin-left: 4px; color: var(--muted); font-weight: 400; font-size: .85rem; }
+.gift-del-form { display: none; }
+.gift-letter-head .gift-del-check { width: 20px; height: 20px; flex: none; margin: 0 2px 0 0; }
