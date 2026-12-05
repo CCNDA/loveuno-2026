@@ -51,7 +51,7 @@
 @if ($amens !== null)
 {{-- 只有作者看得到：誰按了阿們／為你禱告（熊叔叔 2026-12-05）。日記卡片上阿們那顆（自己的日記）會連到這裡 --}}
 <section aria-labelledby="amens-title" class="amens" id="amens" tabindex="-1">
-    <h2 id="amens-title">{{ $diary->is_prayer ? '為你禱告的人' : '說阿們的人' }}（{{ $amens->count() }}）</h2>
+    <h2 id="amens-title">{{ $diary->is_prayer ? '為你禱告的人' : '說阿們的人' }}（{{ $diary->amens_count }}）</h2>
     @if ($amens->isEmpty())
         <p class="hint">還沒有人{{ $diary->is_prayer ? '按「為你禱告」' : '按「阿們」' }}。</p>
     @else

@@ -1,5 +1,5 @@
 {{-- 日記卡片下面的互動列（設計稿 DiaryWall：禱告圖示＋人數、留言圖示＋則數）。
-     $d 要先用 Diary::withInteractions() 查（prayers_count、comments_count、prayed_by_me）。
+     $d 要先用 Diary::withInteractions() 查（prayers_count、amens_count、comments_count、prayed_by_me）。
      $from：wall／list／show，按完回到哪一頁；$page：列表第幾頁。 --}}
 <div class="diary-actions">
     {{-- 代禱事項是「為你禱告」、心情日記是「阿們」（熊叔叔 11/24 甲：心情日記也加回阿們） --}}
@@ -8,7 +8,7 @@
     <a class="action-button" href="{{ route('diaries.show', $d) }}#amens">
         <img src="{{ asset('images/brand/pray.svg') }}" alt="" width="24" height="24">
         <span>{{ $d->is_prayer ? '為你禱告' : '阿們' }}</span>
-        <span class="action-count">{{ $d->prayers_count }}<span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}，看是誰</span></span>
+        <span class="action-count">{{ $d->amens_count }}<span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}，看是誰</span></span>
     </a>
     @else
     <form method="POST" action="{{ route('diaries.pray', $d) }}" data-pray-inline>
