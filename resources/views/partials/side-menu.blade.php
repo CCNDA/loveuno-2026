@@ -1,5 +1,5 @@
 {{-- 側邊選單：照設計稿 Figma 1156:11227 的項目和順序（熊叔叔 2026-11-05「figma 應該有規劃選單的結構」）。
-     設計稿下面的 App Store／Google Play 不放（新版是網頁，design-deviations #42）；會員中心設計稿沒有獨立一項，點頭像／暱稱進去。
+     設計稿下面的 App Store／Google Play 不放（新版是網頁，design-deviations #42）；會員中心設計稿沒有獨立一項，原本只能點頭像／暱稱進去；熊叔叔 2026-12-05 要選單也有一項，加在「我的禮物」下面。
      管理員的項目設計稿沒有，放在最後「管理」一段。
      寬螢幕（≥1200px，設計稿 Index 電腦版）固定在左邊開著（CSS 蓋過 hidden，沒有 JS 也看得到），☰／✕ 可以收起來；窄螢幕是 ☰ 打開的抽屜，role=dialog 由 side-menu.js 打開時才加。 --}}
 @php($me = auth()->user())
@@ -42,6 +42,8 @@
                 {{-- 11/11 熊叔叔：會員頁是給別人看的，自己的入口放左邊選單（原本只有會員頁上方小膠囊連得到「我的朋友」） --}}
                 <li><a href="{{ route('friends.index') }}" @if(request()->routeIs('friends.*')) aria-current="page" @endif>我的朋友</a></li>
                 <li><a href="{{ route('gifts.index') }}" @if(request()->routeIs('gifts.index')) aria-current="page" @endif>我的禮物</a></li>
+                {{-- 2026-12-05 熊叔叔 TG「選單要加一個會員中心」：帳號管理（通知方式、密碼…）、愛積點、交友條件原本只能點頭像進去，選單上看不到 --}}
+                <li><a href="{{ route('center.account') }}" @if(request()->routeIs('center.*', 'settings.*')) aria-current="page" @endif>會員中心</a></li>
                 <li><a href="{{ route('love-stories.index') }}" @if(request()->routeIs('love-stories.*')) aria-current="page" @endif>愛的見證</a></li>
                 <li><a href="{{ route('about') }}" @if(request()->routeIs('about')) aria-current="page" @endif>關於愛諾園</a></li>
                 <li><a href="{{ config('loveuno.links.devote') }}" rel="noopener">支持奉獻</a></li>
