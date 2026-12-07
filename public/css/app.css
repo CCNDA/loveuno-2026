@@ -571,7 +571,7 @@ html.fs-large { font-size: 118.75%; }
 .ad-label { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
 /* 2026-12-07 日記牆每 10 篇一格廣告：手機 1 個、48rem 以上 2 個並排（熊叔叔 TG） */
 .wall-ad { padding: 16px 0; border-bottom: 1px solid var(--line); }
-.wall-ad-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.wall-ad-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } /* 8px：電腦版主欄最窄約 610px，兩個 300 才排得下一列 */
 .wall-ad-pair .ad-gpt { margin: 0; }
 .wall-ad-wide { display: none; }
 @media (min-width: 48rem) { .wall-ad-wide { display: block; } }
