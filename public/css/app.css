@@ -569,6 +569,9 @@ html.fs-large { font-size: 118.75%; }
 .wall-expand-btn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ad-slot { width: 300px; max-width: 100%; margin: 0 auto; }
 .ad-label { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
+/* 2026-12-07 日記牆每 10 篇一格廣告：只在單欄版面（手機）；電腦版兩欄時只放右欄（熊叔叔 TG「電腦版只要右側，動態牆不要有」） */
+.wall-ad { padding: 16px 0; border-bottom: 1px solid var(--line); }
+@media (min-width: 64rem) { .wall-ad { display: none; } }
 .ad-gpt { width: 300px; max-width: 100%; min-height: 250px; margin: 0 auto; background: #f3efe9; border-radius: 8px; overflow: hidden; }
 .ad-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 300px; max-width: 100%; height: 250px; box-sizing: border-box; padding: 16px;
     border-radius: var(--radius); background: var(--header); color: var(--header-text); text-align: center; text-decoration: none; }
@@ -1498,6 +1501,8 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .member-dialog-notes { margin: 0 0 12px; padding-left: 1.2em; }
 .member-dialog-notes li { color: #9a3d2b; font-size: .9rem; }
 .member-dialog-to { margin: 0 0 8px; color: var(--plum); }
+.love-mail-stamp { flex: none; align-self: flex-end; width: 60px; height: auto; margin: -8px 4px -14px auto; pointer-events: none; } /* 情書右上方郵戳（設計稿 235:10810），稍微壓在分隔線上 */
+@media (max-width: 40rem) { .love-mail-stamp { width: 48px; margin: -4px 2px -10px auto; } }
 .member-dialog .form { max-width: none; }
 @media (max-width: 40rem) { .member-dialog { padding: 14px 14px 20px; border-width: 10px; } }
 

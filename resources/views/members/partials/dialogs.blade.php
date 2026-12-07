@@ -44,6 +44,8 @@
     <dialog id="dlg-note" class="member-dialog airmail" aria-labelledby="dlg-note-title" @if ($which === 'note') data-open @endif>
         <div class="member-dialog-head">
             <h2 id="dlg-note-title">傳紙條給 {{ $member->name }}</h2>
+            {{-- LOVE MAIL 郵戳（設計稿 235:10810／235:10785，小鹿驗收第 8 題）；純裝飾 --}}
+            <img class="love-mail-stamp" src="{{ asset('images/love-mail-stamp.svg') }}?v={{ $appVersion }}" alt="" width="69" height="65" aria-hidden="true">
             <button type="button" class="dialog-close" data-close aria-label="關閉">×</button>
         </div>
         <form method="POST" action="{{ route('notes.store', $member) }}" class="form form-wide" novalidate>

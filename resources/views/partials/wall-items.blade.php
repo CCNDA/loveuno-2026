@@ -1,4 +1,8 @@
 {{-- 心情日記牆的卡片（一批 10 篇）。首頁和「往下拉接下一批」（HomeController，X-Wall-More）共用。$diaries、$scope、$kind --}}
+        @php
+            // 2026-12-07 每 10 篇插一格廣告：這一批前面已經有幾篇（第 2 批從 10 開始算）
+            $wallOffset = method_exists($diaries, 'currentPage') ? ($diaries->currentPage() - 1) * $diaries->perPage() : 0;
+        @endphp
         @foreach ($diaries as $d)
             <li>
                 <article class="wall-card" id="d{{ $d->id }}" aria-labelledby="wall-d{{ $d->id }}">
@@ -22,4 +26,7 @@
                     @include('diaries.partials.wall-comments', ['wallScope' => $scope, 'wallKind' => $kind])
                 </article>
             </li>
+            @if (($wallOffset + $loop->iteration) % 10 === 0)
+                @include('partials.wall-feed-ad', ['n' => intdiv($wallOffset + $loop->iteration, 10)])
+            @endif
         @endforeach

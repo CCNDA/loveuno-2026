@@ -80,7 +80,8 @@ return [
 
     // 廣告位（partials/ad-slot，300x250）接 Google Ad Manager（熊叔叔 2026-12-01；版位語法小秘 12/1 從 Ad Manager 回讀）。
     // enabled 沒開：第一個版位放協會的奉獻支持、其他不顯示，也不會載入 Google 的 script。
-    // units 的順序＝頁面上由上到下；同一個版位同一頁只能放一次。改這裡之後公測站要跑 config:cache。
+    // units 的順序＝頁面上由上到下。2026-12-07 起手機版日記牆每 10 篇再插一格（第一個），同一個版位會在同一頁出現好幾次，
+    // 靠不同的 div id 區分（右欄 div-gpt-ad-LoveunoA、牆裡 div-gpt-ad-feed1…）。改這裡之後公測站要跑 config:cache。
     'gam' => [
         'enabled' => (bool) env('LOVEUNO_GAM_ENABLED', false),
         'network' => env('LOVEUNO_GAM_NETWORK', '1002710'),
