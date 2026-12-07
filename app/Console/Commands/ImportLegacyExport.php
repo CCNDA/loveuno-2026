@@ -35,6 +35,9 @@ class ImportLegacyExport extends Command
     /** @var int[] 新版編號已被占用、只好用自動編號的舊站會員 */
     private array $idTaken = [];
 
+    /** @var int[] 增量同步想補手機、但那支號碼已經在別的帳號的舊站會員 */
+    private array $phoneTakenOnUpdate = [];
+
     public function handle(): int
     {
         // 從舊站匯入：標成 sync → 照樣記 audit、不排回寫（防兩邊來回打轉；11/21 發現原本沒標。Asana 1220564106252789）
@@ -210,13 +213,19 @@ class ImportLegacyExport extends Command
         if ($phoneSkipped) {
             $this->warn(sprintf('手機已經在別的帳號、沒有搬的 %d 位（要在新版重新認證）：%s', count($phoneSkipped), implode(', ', $phoneSkipped)));
         }
+        if ($this->phoneTakenOnUpdate) {
+            $this->warn(sprintf('增量同步：舊站認證過的手機已經在別的帳號、沒有補的 %d 位（要在新版重新認證）：%s', count($this->phoneTakenOnUpdate), implode(', ', $this->phoneTakenOnUpdate)));
+        }
 
         return self::SUCCESS;
     }
 
     // 公測增量同步（Asana 1220564106252789）：已經搬過的會員，用舊站的新值更新新版。
     // - 會員在新版自己改過的欄位（beta_audits 有 actor=user:… 的紀錄）以新版為準，不蓋
-    // - 不動 email、密碼、手機（安全相關；新版改密碼不會留內容紀錄，分不出誰新）、照片（要重新審核，另外處理）
+    // - 不動 email、密碼（安全相關；新版改密碼不會留內容紀錄，分不出誰新）、照片（要重新審核，另外處理）
+    // - 手機只「補空的」：新版這個會員完全沒有手機資料（沒號碼、沒認證、沒手動通過），舊站有認證過 → 照初次匯入同一套規則補上。
+    //   新版已經有任何手機資料就不動。起因：舊站先註冊、15 分內被同步、之後才去舊站做手機認證的會員，
+    //   公測站一直沒有認證 →「認識朋友」不列（熊叔叔 2026-12-06 TG，13 位；Asana 1221213667624617）
     // - 舊站停權（status 負數）→ 新版也停權；新版註銷的不動
     // 回傳有沒有改到東西
     private function updateFromLegacy(User $user, array $m): bool
@@ -263,6 +272,18 @@ class ImportLegacyExport extends Command
                 DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status]);
             }
             $changed = true;
+        }
+
+        if (array_key_exists('phone', $m) && $user->phone === null && $user->phone_verified_at === null && $user->phone_manual_at === null) {
+            [$phone, $at] = $this->legacyPhone($m['phone']);
+            if ($at !== null) {
+                if ($phone !== null && User::withoutGlobalScopes()->where('phone', $phone)->whereKeyNot($user->id)->exists()) {
+                    $this->phoneTakenOnUpdate[] = (int) $user->legacy_id; // 一支手機一個帳號（10/29「2c」）
+                } else {
+                    DB::table('users')->where('id', $user->id)->update(['phone' => $phone, 'phone_verified_at' => $at]);
+                    $changed = true;
+                }
+            }
         }
 
         $profile = $user->profile;

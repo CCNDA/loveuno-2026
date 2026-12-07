@@ -104,4 +104,51 @@ class LegacyIncrementalImportTest extends TestCase
         $this->artisan('legacy:import-export', ['dir' => $this->dir])->assertSuccessful();
         $this->assertSame('舊名', $u->fresh()->name);
     }
+
+    // 舊站先註冊、被同步之後才做手機認證：新版沒有任何手機資料 → 補上（Asana 1221213667624617）
+    public function test_phone_verified_later_on_legacy_is_filled_when_new_site_has_none(): void
+    {
+        $u = $this->member(1000711);
+        $u->forceFill(['phone' => null, 'phone_verified_at' => null])->save();
+        $this->export(1000711, ['phone' => ['country_code' => '886', 'mobile' => '0912345678', 'verified_at' => now()->subHour()->format('Y-m-d H:i:s')]]);
+        $this->run_();
+        $u->refresh();
+        $this->assertSame('0912345678', $u->phone);
+        $this->assertNotNull($u->phone_verified_at);
+        $this->assertTrue(User::whereKey($u->id)->phoneVerified()->exists(), '補上之後「認識朋友」的手機條件成立');
+    }
+
+    public function test_phone_not_overwritten_when_new_site_already_has_phone_data(): void
+    {
+        $verified = $this->member(1000712);
+        $verified->forceFill(['phone' => '0922222222', 'phone_verified_at' => now()->subDay()])->save();
+        $manual = $this->member(1000713);
+        $manual->forceFill(['phone' => null, 'phone_verified_at' => now()->subDay(), 'phone_manual_at' => now()->subDay()])->save();
+        $legacyPhone = ['country_code' => '886', 'mobile' => '0912345678', 'verified_at' => now()->subHour()->format('Y-m-d H:i:s')];
+        foreach ([1000712, 1000713] as $lid) {
+            $this->export($lid, ['phone' => $legacyPhone]);
+            $this->run_();
+        }
+        $this->assertSame('0922222222', $verified->refresh()->phone, '新版自己認證過的號碼不蓋');
+        $this->assertNull($manual->refresh()->phone, '後台手動通過的不蓋');
+    }
+
+    public function test_phone_not_filled_when_unverified_on_legacy_missing_key_or_taken(): void
+    {
+        $a = $this->member(1000714);
+        $a->forceFill(['phone' => null, 'phone_verified_at' => null])->save();
+        $this->export(1000714, ['phone' => ['country_code' => '886', 'mobile' => '0912345678', 'verified_at' => '0000-00-00 00:00:00']]);
+        $this->run_();
+        $this->assertNull($a->refresh()->phone_verified_at, '舊站沒認證過：不補');
+
+        $this->export(1000714); // 匯出檔沒有 phone 欄位
+        $this->run_();
+        $this->assertNull($a->refresh()->phone_verified_at, '沒有 phone 欄位：不補（增量不假設已認證）');
+
+        User::factory()->create(['phone' => '0933333333']);
+        $this->export(1000714, ['phone' => ['country_code' => '886', 'mobile' => '0933333333', 'verified_at' => now()->subHour()->format('Y-m-d H:i:s')]]);
+        $this->artisan('legacy:import-export', ['dir' => $this->dir, '--update-from-legacy' => true])
+            ->expectsOutputToContain('沒有補的 1 位')->assertSuccessful();
+        $this->assertNull($a->refresh()->phone, '同一支手機已經在別的帳號：不補');
+    }
 }
