@@ -20,6 +20,7 @@
     @endif
     <script src="{{ asset('js/tz.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/error-focus.js') }}?v={{ $appVersion }}" defer></script>
+    <script src="{{ asset('js/motion.js') }}?v={{ $appVersion }}" defer></script>
     @auth<script src="{{ asset('js/side-menu.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/notifications.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/autosave.js') }}?v={{ $appVersion }}" defer></script>

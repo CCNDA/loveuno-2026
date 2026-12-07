@@ -109,7 +109,7 @@
             <p class="notice" role="status">{{ auth()->user()->hasBlocked($other) ? '您已封鎖這位會員' : ($other->deleted_at ? '這位會員已經註銷帳號' : '這位會員暫停了帳號') }}，這裡只能看以前的紙條，不能再寄。要檢舉的話，這些紙條可以當作證據。</p>
             @elseif ($root)
             {{-- 回覆這個主題：不用標題 --}}
-            <form method="POST" action="{{ route('notes.store', $other) }}" class="form note-form" novalidate>
+            <form method="POST" action="{{ route('notes.store', $other) }}" class="form note-form" data-note-fly novalidate>
                 @csrf
                 <input type="hidden" name="thread" value="{{ $root->id }}">
                 @include('partials.errors', ['title' => '回覆沒有送出'])
@@ -127,7 +127,7 @@
             <ul class="rel-actions note-new-link"><li><a href="{{ route('notes.show', $other) }}#new-note">@include('partials.icon', ['name' => 'edit'])<span>想聊別的事？寫一張新紙條給 {{ $other->name }}</span></a></li></ul>
             @else
             {{-- 新紙條＝新主題：標題必填 --}}
-            <form method="POST" action="{{ route('notes.store', $other) }}" class="form note-form" id="new-note" novalidate>
+            <form method="POST" action="{{ route('notes.store', $other) }}" class="form note-form" id="new-note" data-note-fly novalidate>
                 @csrf
                 <h3 class="note-form-title">寫一張新紙條</h3>
                 @include('partials.errors', ['title' => '紙條沒有送出'])
