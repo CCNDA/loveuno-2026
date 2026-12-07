@@ -22,6 +22,7 @@
                     var oldP = more.closest('.wall-more'), newP = doc.querySelector('.wall-more');
                     if (newP) { oldP.replaceWith(document.adoptNode(newP)); } else { oldP.remove(); }
                     if (status) { status.textContent = '又載入了 ' + items.length + ' 篇日記'; }
+                    document.dispatchEvent(new CustomEvent('wall:more')); // js/ads.js 補上新一批裡的廣告格（2026-12-07）
                     busy = false;
                     watch();
                 })
