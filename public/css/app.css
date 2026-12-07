@@ -573,8 +573,10 @@ html.fs-large { font-size: 118.75%; }
 .wall-ad { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .wall-ad-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } /* 8px：電腦版主欄最窄約 610px，兩個 300 才排得下一列 */
 .wall-ad-pair .ad-gpt { margin: 0; }
+.wall-ad aside { container-type: inline-size; }
 .wall-ad-wide { display: none; }
-@media (min-width: 48rem) { .wall-ad-wide { display: block; } }
+/* 看主欄實際多寬，不看螢幕：電腦版 1200～1279px 時右欄把主欄擠到 530～600px，兩個排不下就只放一個，不要疊成兩列 */
+@container (min-width: 608px) { .wall-ad-wide { display: block; } }
 .ad-gpt { width: 300px; max-width: 100%; min-height: 250px; margin: 0 auto; background: #f3efe9; border-radius: 8px; overflow: hidden; }
 .ad-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 300px; max-width: 100%; height: 250px; box-sizing: border-box; padding: 16px;
     border-radius: var(--radius); background: var(--header); color: var(--header-text); text-align: center; text-decoration: none; }
