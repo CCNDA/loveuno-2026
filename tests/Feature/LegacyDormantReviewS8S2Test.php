@@ -88,6 +88,35 @@ class LegacyDormantReviewS8S2Test extends TestCase
             array_merge($this->closed(1000501), ['modify_date' => '2026-12-02 11:00:00']), $a->id));
     }
 
+    // 小布 2026-12-07 審 a7391a1 B2：舊站封鎖的人，新版管理員幫他改暱稱回寫（modify_date 對得到回寫）→ 下次同步不能因此解除封鎖
+    public function test_b2_admin_rename_write_back_does_not_lift_legacy_block(): void
+    {
+        // 先是排程關閉（modify_date 早於排進佇列）→ 久未登入
+        $blocked = fn (int $id, string $mod) => array_merge($this->closed($id), ['modify_date' => $mod]);
+        $this->import([$blocked(1000521, '2026-11-30 10:00:00'), $blocked(1000522, '2026-11-30 10:00:00')]);
+        $this->assertTrue($this->u(1000521)->legacy_dormant);
+        $this->assertNull($this->u(1000521)->suspended_at);
+
+        // 舊站管理員恢復（同步一次），再封鎖成 -1／-1：modify_date 在關閉（12/3）之後 → 管理員動的 → 停權
+        $restored = fn (int $id) => array_merge($this->closed($id), ['status' => 2, 'complete1' => 1, 'modify_date' => '2026-12-04 09:00:00']);
+        $this->import([$restored(1000521), $restored(1000522)], update: true);
+        $this->assertFalse($this->u(1000521)->legacy_dormant);
+        $this->import([$blocked(1000521, '2026-12-04 10:00:00'), $blocked(1000522, '2026-12-04 10:00:00')], update: true);
+        $a = $this->u(1000521);
+        $this->assertNotNull($a->suspended_at);
+        $this->assertFalse($a->legacy_dormant);
+
+        // 新版管理員幫 1000521 改暱稱，legacy:push-outbox 回寫舊站、寫 modify_date（同一分鐘記 sent_at）
+        DB::table('legacy_outbox')->insert(['model' => 'User', 'record_id' => (string) $a->id, 'action' => 'updated', 'payload' => '{}',
+            'status' => 'sent', 'attempts' => 1, 'sent_at' => '2026-12-05 10:00:03', 'created_at' => '2026-12-05 09:59:50', 'updated_at' => '2026-12-05 10:00:03']);
+        $this->import([$blocked(1000521, '2026-12-05 10:00:00'), $blocked(1000522, '2026-12-05 10:00:00')], update: true);
+
+        $a = $this->u(1000521);
+        $this->assertNotNull($a->suspended_at, '管理員改暱稱的回寫不能解掉舊站封鎖');
+        $this->assertFalse($a->legacy_dormant);
+        $this->assertNotNull($this->u(1000522)->suspended_at, '對照：沒有回寫的照樣停權');
+    }
+
     public function test_s2_sync_never_lifts_suspension_made_in_new_site_admin(): void
     {
         $this->import([$this->row(1000511, ['status' => -1, 'complete1' => -1, 'check_status' => 3,

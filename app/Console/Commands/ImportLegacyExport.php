@@ -256,7 +256,9 @@ class ImportLegacyExport extends Command
             $changed = true;
         }
         $status = (int) ($m['status'] ?? 2);
-        $kind = self::memberKind($m, $user->id);
+        // 上次同步時是舊站封鎖／停用中的人登不進新版，不會自己改暱稱回寫；這時對到的回寫只可能是新版管理員做的（例如幫他改不雅暱稱），
+        // 不能拿來當「本人回寫」把封鎖解掉（小布 2026-12-07 審 a7391a1 B2）
+        $kind = self::memberKind($m, $user->legacyBlocked() ? null : $user->id);
         // 上次同步已經認定是久未登入關閉、舊站還是同一個 -1／-1：照舊當久未登入。
         // 他在新版改暱稱會回寫舊站、更新 modify_date，不能因此被 closedByDormantCron 改判成封鎖而停權
         if ($kind === 'suspended' && $user->legacy_dormant && (int) $user->legacy_status === -1 && $status === -1 && (int) ($m['complete1'] ?? 0) === -1) {
