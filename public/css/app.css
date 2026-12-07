@@ -569,6 +569,12 @@ html.fs-large { font-size: 118.75%; }
 .wall-expand-btn { background: none; border: 0; padding: 0; color: var(--brand); cursor: pointer; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .ad-slot { width: 300px; max-width: 100%; margin: 0 auto; }
 .ad-label { margin: 0 0 4px; font-size: .8rem; color: var(--muted); }
+/* 2026-12-07 日記牆每 10 篇一格廣告：手機 1 個、48rem 以上 2 個並排（熊叔叔 TG） */
+.wall-ad { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.wall-ad-pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.wall-ad-pair .ad-gpt { margin: 0; }
+.wall-ad-wide { display: none; }
+@media (min-width: 48rem) { .wall-ad-wide { display: block; } }
 .ad-gpt { width: 300px; max-width: 100%; min-height: 250px; margin: 0 auto; background: #f3efe9; border-radius: 8px; overflow: hidden; }
 .ad-box { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 300px; max-width: 100%; height: 250px; box-sizing: border-box; padding: 16px;
     border-radius: var(--radius); background: var(--header); color: var(--header-text); text-align: center; text-decoration: none; }

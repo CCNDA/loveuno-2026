@@ -86,6 +86,61 @@ class AdSlotTest extends TestCase
         $this->assertSame(0, substr_count(substr($html, strpos($html, 'div-gpt-ad-LoveunoA')), 'welcome-new'));
     }
 
+    private function wallWith(int $count, bool $more = false, int $page = 1): string
+    {
+        $me = User::factory()->create();
+        Profile::create(['user_id' => $me->id, 'gender' => '女', 'birth_year' => 1990]);
+        $other = User::factory()->create();
+        Profile::create(['user_id' => $other->id, 'gender' => '男', 'birth_year' => 1990]);
+        foreach (range(1, $count) as $i) {
+            $other->diaries()->create(['title' => '牆廣告測試' . $i, 'body' => '內容', 'visibility' => 'public', 'is_prayer' => false,
+                'published_on' => now()->subDays(40 - $i)->toDateString()]);
+        }
+
+        return $this->actingAs($me)->get('/?kind=diary' . ($page > 1 ? '&page=' . $page : ''), $more ? ['X-Wall-More' => '1'] : [])->assertOk()->getContent();
+    }
+
+    // 2026-12-07 熊叔叔 TG：日記牆每 10 篇一格廣告，手機 1 個、電腦 2 個橫排
+    public function test_wall_feed_ad_after_every_ten_diaries(): void
+    {
+        $this->gam(true);
+        $html = $this->wallWith(12);
+
+        $this->assertSame(1, substr_count($html, 'class="wall-ad"'));                       // 第一批 10 篇 → 1 格
+        $this->assertStringContainsString('id="div-gpt-ad-feed1-a"', $html);
+        $this->assertStringContainsString('id="div-gpt-ad-feed1-b" class="ad-gpt wall-ad-wide" data-gpt-unit="/1002710/LoveunoB"', $html);
+        $this->assertStringContainsString('id="div-gpt-ad-feed1-a" class="ad-gpt" data-gpt-unit="/1002710/LoveunoA"', $html);
+        // 插在第 10 篇（牆廣告測試3）後面、載入更多之前
+        $this->assertGreaterThan(strpos($html, '牆廣告測試3'), strpos($html, 'div-gpt-ad-feed1-a'));
+        $this->assertLessThan(strpos($html, 'data-wall-more'), strpos($html, 'div-gpt-ad-feed1-a'));
+        $this->assertSame(1, substr_count($html, 'id="div-gpt-ad-LoveunoA"'));              // 右欄那兩個照舊
+        $this->assertSame(1, substr_count($html, 'gpt.js'));
+    }
+
+    public function test_wall_feed_ad_numbering_continues_on_next_batch(): void
+    {
+        $this->gam(true);
+        $more = $this->wallWith(20, true, 2);
+
+        $this->assertStringContainsString('id="div-gpt-ad-feed2-a"', $more);                // 第 20 篇後面是第 2 格
+        $this->assertStringNotContainsString('div-gpt-ad-feed1-', $more);
+        $this->assertSame(1, substr_count($more, 'class="wall-ad"'));
+    }
+
+    public function test_wall_feed_ad_not_shown_when_fewer_than_ten_or_gam_off(): void
+    {
+        $this->gam(true);
+        $this->assertStringNotContainsString('class="wall-ad"', $this->wallWith(9));
+    }
+
+    public function test_wall_feed_ad_hidden_when_gam_off(): void
+    {
+        $this->gam(false);
+        $html = $this->wallWith(12);
+        $this->assertStringNotContainsString('class="wall-ad"', $html);
+        $this->assertSame(1, substr_count($html, 'class="ad-box"'));                         // 奉獻支持只有右欄那一格
+    }
+
     public function test_wall_with_gam_off_does_not_load_google_scripts(): void
     {
         $this->gam(false);
