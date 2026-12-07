@@ -1570,3 +1570,40 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .gift-del-bar { margin: 0 0 12px; text-align: right; }
 .gift-del-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font: inherit; }
 .gift-del-btn svg { width: 18px; height: 18px; }
+
+/* ===== 少量動態效果（熊叔叔 12/1 改版會議；0.45.81）：js/motion.js
+   按鈕 hover／鍵盤焦點變色、內容捲進畫面淡入、傳紙條小信封飛出。顏色都用既有變數／既有 hover 色，沒有新色。
+   「減少動態效果」時：上面第 144 行全域規則關掉 transition／animation，這裡再保險把淡入的狀態與飛出的信封拿掉。 */
+.button, .link-button, .nav a, .action-button {
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+/* 鍵盤焦點跟滑鼠 hover 一樣變色（外框照 :focus-visible 原本的藍框） */
+.button:focus-visible { background: var(--button-dark); color: #fff; }
+.button-plum:focus-visible { background: #4f3842; }
+.button-secondary:focus-visible { background: #fff5f5; color: var(--error); }
+.button-light:focus-visible { background: #fdf3ec; color: var(--brand-dark); }
+.nav a:focus-visible, .link-button:focus-visible { background: rgba(255,255,255,.55); }
+.action-button:focus-visible { background: #fdf3ec; }
+.note-send:focus-visible { background: #a8432f; }
+main.auth-card .button:focus-visible { background: #4f3842; }
+.pill-action { transition: filter .15s ease; }
+.pill-action:focus-visible { filter: brightness(.95); }
+
+/* 內容淡入：JS 只替「還在畫面下面」的項目加 .motion-pending；沒有 JS 就不會有這個 class，內容一定看得到 */
+.motion-pending { opacity: 0; transform: translateY(8px); }
+.motion-pending.motion-in { opacity: 1; transform: none; transition: opacity .25s ease-out, transform .25s ease-out; }
+
+/* 傳紙條：小信封從送出鈕往右上飛、淡出。fixed＋不吃滑鼠，飛出畫面也不會撐出橫向捲軸 */
+.note-fly { position: fixed; z-index: 1000; width: 36px; height: 28px; color: var(--button); pointer-events: none;
+    animation: note-fly .6s ease-in forwards; will-change: transform, opacity; }
+.note-fly svg { display: block; }
+@keyframes note-fly {
+    0%   { transform: translate(0, 0) rotate(0) scale(1); opacity: 1; }
+    100% { transform: translate(90px, -120px) rotate(-14deg) scale(.7); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .motion-pending { opacity: 1 !important; transform: none !important; }
+    .note-fly { display: none !important; }
+}
+@media print { .motion-pending { opacity: 1 !important; transform: none !important; } }

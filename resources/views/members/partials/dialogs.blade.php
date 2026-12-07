@@ -48,7 +48,7 @@
             <img class="love-mail-stamp" src="{{ asset('images/love-mail-stamp.svg') }}?v={{ $appVersion }}" alt="" width="69" height="65" aria-hidden="true">
             <button type="button" class="dialog-close" data-close aria-label="關閉">×</button>
         </div>
-        <form method="POST" action="{{ route('notes.store', $member) }}" class="form form-wide" novalidate>
+        <form method="POST" action="{{ route('notes.store', $member) }}" class="form form-wide" data-note-fly novalidate>
             @csrf
             <input type="hidden" name="_dialog" value="note">
             @include('partials.errors', ['title' => '紙條沒有送出', 'fieldPrefix' => 'n-', 'errors' => $ne])
