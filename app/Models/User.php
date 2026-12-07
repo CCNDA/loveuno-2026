@@ -39,6 +39,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'phone_verified_at' => 'datetime',
             'phone_manual_at' => 'datetime', // 管理員手動通過手機認證的時間
             'legacy_status' => 'integer',
+            'legacy_dormant' => 'boolean', // 舊站「兩年沒登入關閉」（status=-1 且 complete1=-1），不是封鎖（2026_12_07_000001）
             'phone_code_expires_at' => 'datetime',
             'phone_code_attempts' => 'integer',
             'password' => 'hashed',
@@ -53,6 +54,13 @@ class User extends Authenticatable implements MustVerifyEmail
             'suspended_at' => 'datetime', // 停權：舊站搬來的（2026_10_30_000029）或後台停權（2026_11_02_000001），哪個先跑就由哪個建欄位
             'suspend_prev_active' => 'boolean',
         ];
+    }
+
+    // 上次同步時舊站是「封鎖／停用」中（不算兩年沒登入關閉）。公測期間新舊站並行時，
+    // 只有這種要照舊站停、等舊站解除；兩年沒登入關閉的人在新版照常登入（熊叔叔 2026-12-07 TG 甲）
+    public function legacyBlocked(): bool
+    {
+        return $this->legacy_id !== null && (int) $this->legacy_status < 0 && ! $this->legacy_dormant;
     }
 
     // 停用（帳號有問題）中：熊叔叔 12/1。停權（suspended_at）分 hold／ban 兩種，欄位是 null 的舊資料當 ban

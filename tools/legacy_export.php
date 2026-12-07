@@ -115,7 +115,7 @@ $suspendReasonCol = $hasSuspendReason ? 'b.suspend_reason' : "NULL AS suspend_re
 $members = [];
 foreach (array_chunk($ids, 500) as $n => $batch) {
     $in = implode(',', array_fill(0, count($batch), '?'));
-    $st = $pdo->prepare("SELECT b.id, b.status, {$suspendReasonCol}, b.email, b.password, b.nickname, b.coin, b.join_date, p.sex, p.birthday, p.live_place, p.church, p.church_show, p.job, p.intro,
+    $st = $pdo->prepare("SELECT b.id, b.status, b.complete1, b.check_status, b.login_date, {$suspendReasonCol}, b.email, b.password, b.nickname, b.coin, b.join_date, p.sex, p.birthday, p.live_place, p.church, p.church_show, p.job, p.intro,
                                   p.realname, p.homephone, p.marriage, p.kids, p.religion, p.education, p.blood, p.smoke, p.drink, p.height, p.weight,
                                   p.language1, p.language2, p.language3, p.hobby1, p.hobby2, p.hobby3, p.sports1, p.sports2, p.sports3, p.bible,
                                   p.hope_sex, p.hope_age1, p.hope_age2, p.hope_marriage, p.hope_live_place, p.hope_height1, p.hope_height2,
@@ -173,6 +173,10 @@ foreach (array_chunk($ids, 500) as $n => $batch) {
             'legacy_id' => $id,
             'status' => (int) $r['status'], // 舊站 basic.status
             'suspend_reason' => $r['suspend_reason'] !== null ? (string) $r['suspend_reason'] : '', // 停用原因（只給新版後台看）
+            // 2026-12-07：status = -1 且 complete1 = -1 是排程「兩年沒登入關閉」，不是封鎖（新版匯入靠這欄分）；check_status 留著查對
+            'complete1' => (int) $r['complete1'],
+            'check_status' => (int) $r['check_status'],
+            'login_date' => (string) $r['login_date'], // 舊站最後登入（台北時間；0000-00-00 00:00:00＝從沒登入過）
             'email' => mb_strtolower(trim((string) $r['email'])),
             'password_hash' => $r['password'] !== '' ? password_hash((string) $r['password'], PASSWORD_BCRYPT) : null,
             'nickname' => trim((string) $r['nickname']),

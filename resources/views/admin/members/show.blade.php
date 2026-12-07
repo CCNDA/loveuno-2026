@@ -94,7 +94,7 @@
     @if ($member->suspended_at)
         @php($kindLabel = $member->isOnHold() ? '停用' : '停權')
         <p>{{ $kindLabel }}中{{ $member->isOnHold() ? '（帳號有問題）' : '' }}，原因：{{ $member->suspended_reason !== '' ? $member->suspended_reason : '（沒有記錄）' }}。解除後就可以登入，別人也看得到他（如果{{ $kindLabel }}前他自己沒有暫停帳號）。</p>
-        @if ($member->legacy_id && (int) $member->legacy_status < 0)
+        @if ($member->legacyBlocked())
             {{-- 舊站還停著：這裡不給解除（解了會被同步停回去；熊叔叔 2026-12-02 選乙） --}}
             <p class="hint">這是從舊站同步過來的狀態，舊站那邊還停著。公測期間請到舊站後台解除，大約 15 分鐘內會同步過來；這裡不能解除。</p>
         @else
