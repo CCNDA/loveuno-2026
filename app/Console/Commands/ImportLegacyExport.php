@@ -21,7 +21,8 @@ use Throwable;
 // - 舊站狀態（熊叔叔 10/30「3都搬」）：2 交友會員、4 社群會員、6 特約作者 → 一般會員；1／3／5 還沒啟用 → 要重新驗證 email；
 //   負數 → 停權（suspended_at、is_active = false，不能登入）；0、9 等其他值照舊站 member/login.php 可以登入 → 一般會員。
 //   例外：status = -1 且 complete1 = -1 是舊站排程「兩年沒登入關閉」（h2019/check_mail_queue.php），不是封鎖
-//   （管理員封鎖是 status * -1，complete1 不動）→ 一般會員、可以登入，記 legacy_dormant（熊叔叔 2026-12-07 TG 甲）。
+//   （管理員封鎖是 status * -1，complete1 不動）→ 一般會員、可以登入，記 legacy_dormant（熊叔叔 2026-12-07 TG 甲）；
+//   新狀態做好之前先藏起來（legacy_dormant_hidden：別人列表、個人頁都看不到，跟舊站一樣），本人登入就重新出現。
 //   匯出檔沒有 complete1（舊版匯出）就分不出來，照舊當停權。
 //   export.json 沒有 status（舊版匯出）就當 2。
 // - 最後登入時間：舊站 basic.login_date（台北時間字串；0000-00-00 是從沒登入過）→ users.last_login_at，
@@ -142,6 +143,7 @@ class ImportLegacyExport extends Command
                     'password' => $hash,
                     'legacy_status' => $status,
                     'legacy_dormant' => $kind === 'dormant',
+                    'legacy_dormant_hidden' => $kind === 'dormant', // 別人看不到，等他回來登入（跟舊站一樣）
                     // 未啟用的不幫他驗證（舊站本來就還沒啟用）；新版已經驗證過的不改回去
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
@@ -258,7 +260,7 @@ class ImportLegacyExport extends Command
         $wasLegacySuspended = $user->legacyBlocked();
         if ($kind === 'suspended' && $user->suspended_at === null) {
             DB::table('users')->where('id', $user->id)->update([
-                'suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status, 'legacy_dormant' => false,
+                'suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status, 'legacy_dormant' => false, 'legacy_dormant_hidden' => false,
                 'suspend_prev_active' => (bool) $user->is_active,
                 'suspend_kind' => self::suspendKind($status), 'suspended_reason' => self::legacyReason($m),
             ]);
@@ -278,15 +280,21 @@ class ImportLegacyExport extends Command
                 DB::table('users')->where('id', $user->id)->update([
                     'suspended_at' => null, 'suspended_reason' => '', 'suspend_kind' => null,
                     'is_active' => $user->suspend_prev_active ?? true, 'suspend_prev_active' => null,
-                    'legacy_status' => $status, 'legacy_dormant' => $dormant,
+                    'legacy_status' => $status, 'legacy_dormant' => $dormant, 'legacy_dormant_hidden' => $dormant,
                 ]);
             } else {
-                DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status, 'legacy_dormant' => $dormant]);
+                DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status, 'legacy_dormant' => $dormant, 'legacy_dormant_hidden' => $dormant]);
             }
             $changed = true;
         } elseif (($dormant || $user->legacy_dormant) && ((int) $user->legacy_status !== $status || (bool) $user->legacy_dormant !== $dormant)) {
             // 舊站剛被排程關掉（2 → -1），或關掉後舊站後台改了狀態：只記舊站的值，不停權、也不動新版後台自己停的
-            DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status, 'legacy_dormant' => $dormant]);
+            $set = ['legacy_status' => $status, 'legacy_dormant' => $dormant];
+            if ((int) $user->legacy_status !== $status || ! $dormant) {
+                // 藏不藏只在舊站狀態真的變了才跟著改。舊站一直是同一個關閉狀態時不碰：
+                // 本人回新版登入過（LoginController 清掉 legacy_dormant_hidden），每次同步都不會再把他藏回去
+                $set['legacy_dormant_hidden'] = $dormant;
+            }
+            DB::table('users')->where('id', $user->id)->update($set);
             $changed = true;
         }
         if (self::syncLastLogin($user->id, $m)) {

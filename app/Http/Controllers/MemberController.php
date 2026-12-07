@@ -63,7 +63,8 @@ class MemberController extends Controller
         if ($user->isOnHold() && ! $viewer->is($user) && ! $viewer->is_admin && $user->deleted_at === null && $user->hasVerifiedEmail()) {
             return response()->view('members.on-hold', [], 404);
         }
-        abort_if(! $user->is_active && ! $viewer->is($user) && ! $viewer->is_admin, 404); // 暫停的帳號：當作不存在
+        // 暫停的帳號：當作不存在。久未登入關閉的也一樣（舊站 show_profile.php：complete1<1 一般會員打不開、管理員看得到）
+        abort_if(! $user->isVisibleToOthers() && ! $viewer->is($user) && ! $viewer->is_admin, 404);
         // 還沒驗證 email、手機（或手機認證過期）的帳號：會員列表不列，直接打網址也當作不存在（小布 0.22.0 驗收發現）
         abort_if((! $user->hasVerifiedEmail() || ! $user->hasValidPhone()) && ! $viewer->is($user) && ! $viewer->is_admin, 404);
         if ($viewer->hasBlocked($user)) {

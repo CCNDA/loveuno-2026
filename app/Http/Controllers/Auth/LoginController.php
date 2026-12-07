@@ -65,7 +65,8 @@ class LoginController extends Controller
 
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $request->user()->forceFill(['last_login_at' => now()])->save();
+        // 久未登入關閉的人回來登入：重新出現在列表（熊叔叔 2026-12-07 TG 甲「重新登入就自動恢復」的最小版）
+        $request->user()->forceFill(['last_login_at' => now(), 'legacy_dormant_hidden' => false])->save();
         $request->session()->put('script', $request->user()->script ?: 'hant'); // 帳號設定的「顯示語言」
 
         return redirect()->intended(route('home'));

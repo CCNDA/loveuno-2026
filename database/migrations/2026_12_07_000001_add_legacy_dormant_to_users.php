@@ -15,13 +15,16 @@ return new class extends Migration
     {
         Schema::table('users', function (Blueprint $table) {
             $table->boolean('legacy_dormant')->default(false)->after('legacy_status');
+            // 久未登入關閉、還沒回來登入：別人看不到（列表、推薦、個人頁…，跟舊站 complete1=-1 一樣）。本人在新版登入成功就清掉。
+            // 跟 legacy_dormant 分開：那個記舊站的事實（同步、能不能在新版解除停權靠它），這個是新版要不要藏
+            $table->boolean('legacy_dormant_hidden')->default(false)->after('legacy_dormant');
         });
     }
 
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn('legacy_dormant');
+            $table->dropColumn(['legacy_dormant', 'legacy_dormant_hidden']);
         });
     }
 };

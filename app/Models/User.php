@@ -40,6 +40,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'phone_manual_at' => 'datetime', // 管理員手動通過手機認證的時間
             'legacy_status' => 'integer',
             'legacy_dormant' => 'boolean', // 舊站「兩年沒登入關閉」（status=-1 且 complete1=-1），不是封鎖（2026_12_07_000001）
+            'legacy_dormant_hidden' => 'boolean', // 久未登入關閉、還沒回來登入：別人看不到（跟舊站一樣），本人登入就清掉
             'phone_code_expires_at' => 'datetime',
             'phone_code_attempts' => 'integer',
             'password' => 'hashed',
@@ -104,9 +105,17 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->email;
     }
 
+    // 別人看得到的會員（列表、推薦、日記牆、留言…都用這個）。
+    // 舊站兩年沒登入關閉、還沒回新版登入的（legacy_dormant_hidden）也不列：舊站 complete1=-1 一樣搜尋不到、個人頁打不開（熊叔叔 2026-12-07 TG 甲）
     public function scopeActive(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
     {
-        return $q->where('is_active', true);
+        return $q->where('is_active', true)->where('legacy_dormant_hidden', false);
+    }
+
+    // 單一會員版的 scopeActive：別人看不看得到他（本人、管理員另外判斷）
+    public function isVisibleToOthers(): bool
+    {
+        return (bool) $this->is_active && ! $this->legacy_dormant_hidden;
     }
 
     public function verifications(): HasMany
