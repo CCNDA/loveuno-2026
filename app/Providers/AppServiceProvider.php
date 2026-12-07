@@ -34,6 +34,12 @@ class AppServiceProvider extends ServiceProvider
                 $event->user->clearEmailBounce();
             }
         });
+        // 登入成功（帳密、「記住我」cookie 自動登入都會觸發）：記最後登入、久未登入關閉的重新出現
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, function ($event) {
+            if ($event->user instanceof \App\Models\User) {
+                $event->user->markLoggedIn();
+            }
+        });
         // 註冊：同一個 IP 一小時最多 5 次（擋灌帳號）
         RateLimiter::for('register', fn ($request) => Limit::perHour(5)->by($request->ip()));
 

@@ -95,7 +95,7 @@ class LegacyDormantHiddenTest extends TestCase
         $dir = sys_get_temp_dir() . '/lu-hidden-' . bin2hex(random_bytes(4));
         mkdir($dir, 0700);
         $row = fn (int $status, int $c1) => ['legacy_id' => 1000903, 'status' => $status, 'complete1' => $c1, 'check_status' => 3,
-            'login_date' => '2023-01-02 03:04:05', 'email' => 'imp@example.com', 'password_hash' => password_hash('old-pass', PASSWORD_BCRYPT),
+            'login_date' => '2023-01-02 03:04:05', 'dormant_queued_at' => '2025-01-03 04:30:00', 'dormant_mailed_at' => '2025-01-03 05:30:00', 'email' => 'imp@example.com', 'password_hash' => password_hash('old-pass', PASSWORD_BCRYPT),
             'nickname' => '匯入的人', 'gender' => '女', 'birth_year' => 1990, 'live_place' => '', 'church' => '', 'church_visible' => false,
             'job' => '', 'intro' => null, 'photo' => null];
         $write = fn (array $r) => file_put_contents("{$dir}/export.json", json_encode(['members' => [$r]], JSON_UNESCAPED_UNICODE));
@@ -113,8 +113,8 @@ class LegacyDormantHiddenTest extends TestCase
             $this->artisan('legacy:import-export', ['dir' => $dir, '--update-from-legacy' => true])->assertSuccessful();
             $this->assertFalse($u->fresh()->legacy_dormant_hidden, '舊站還是同一個關閉狀態：不藏回去');
 
-            // 一般會員被舊站排程關掉（狀態真的變了）：藏起來
-            DB::table('users')->where('id', $u->id)->update(['legacy_status' => 2, 'legacy_dormant' => false]);
+            // 一般會員被舊站排程關掉（狀態真的變了）、新版也沒有最近的登入：藏起來
+            DB::table('users')->where('id', $u->id)->update(['legacy_status' => 2, 'legacy_dormant' => false, 'last_login_at' => null]);
             $this->artisan('legacy:import-export', ['dir' => $dir, '--update-from-legacy' => true])->assertSuccessful();
             $this->assertTrue($u->fresh()->legacy_dormant_hidden);
         } finally {

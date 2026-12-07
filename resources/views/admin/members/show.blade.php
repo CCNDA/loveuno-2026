@@ -88,6 +88,11 @@
 </section>
 @endunless
 
+@if ($member->legacy_dormant_hidden)
+    {{-- 舊站兩年沒登入關閉、還沒回新版登入（熊叔叔 2026-12-07 TG 甲） --}}
+    <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入後就會重新出現。</p>
+@endif
+
 @unless ($member->deleted_at || $member->is_admin)
 <section aria-labelledby="suspend-title">
     <h2 id="suspend-title">停用／停權</h2>

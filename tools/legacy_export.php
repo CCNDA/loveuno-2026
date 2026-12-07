@@ -115,7 +115,7 @@ $suspendReasonCol = $hasSuspendReason ? 'b.suspend_reason' : "NULL AS suspend_re
 $members = [];
 foreach (array_chunk($ids, 500) as $n => $batch) {
     $in = implode(',', array_fill(0, count($batch), '?'));
-    $st = $pdo->prepare("SELECT b.id, b.status, b.complete1, b.check_status, b.login_date, {$suspendReasonCol}, b.email, b.password, b.nickname, b.coin, b.join_date, p.sex, p.birthday, p.live_place, p.church, p.church_show, p.job, p.intro,
+    $st = $pdo->prepare("SELECT b.id, b.status, b.complete1, b.check_status, b.login_date, b.modify_date, {$suspendReasonCol}, b.email, b.password, b.nickname, b.coin, b.join_date, p.sex, p.birthday, p.live_place, p.church, p.church_show, p.job, p.intro,
                                   p.realname, p.homephone, p.marriage, p.kids, p.religion, p.education, p.blood, p.smoke, p.drink, p.height, p.weight,
                                   p.language1, p.language2, p.language3, p.hobby1, p.hobby2, p.hobby3, p.sports1, p.sports2, p.sports3, p.bible,
                                   p.hope_sex, p.hope_age1, p.hope_age2, p.hope_marriage, p.hope_live_place, p.hope_height1, p.hope_height2,
@@ -131,6 +131,15 @@ foreach (array_chunk($ids, 500) as $n => $batch) {
     $main = [];
     foreach ($ph->fetchAll(PDO::FETCH_ASSOC) as $p) {
         $main[(int) $p['ownerid']] ??= $p;
+    }
+
+    // 兩年沒登入通知（2026-12-07）：check_mail_queue.php 寄出 mclass = 3 的那封同時把帳號關成 -1／-1。
+    // 新版靠「有寄出紀錄」分辨排程關的跟管理員封鎖（會員自己關閉檔案也會是 complete1 = -1）。每位取最後寄出的一筆
+    $dormantMail = [];
+    $dm = $pdo->prepare("SELECT basic_id, created_at, mailed_at FROM mail_queue WHERE mclass = 3 AND send = 1 AND basic_id IN ({$in}) ORDER BY basic_id, mailed_at, id");
+    $dm->execute($batch);
+    foreach ($dm->fetchAll(PDO::FETCH_ASSOC) as $q) {
+        $dormantMail[(int) $q['basic_id']] = $q; // 照 mailed_at 排序，留下最後一筆
     }
 
     // 手機認證（舊站 certification：phone_certification 3 已認證、4 已過期；phone_timestamp 是認證通過的時間）
@@ -177,6 +186,9 @@ foreach (array_chunk($ids, 500) as $n => $batch) {
             'complete1' => (int) $r['complete1'],
             'check_status' => (int) $r['check_status'],
             'login_date' => (string) $r['login_date'], // 舊站最後登入（台北時間；0000-00-00 00:00:00＝從沒登入過）
+            'modify_date' => (string) $r['modify_date'], // 12/1 起管理員封鎖／恢復／停用也會寫（新版拿來看關閉後有沒有被管理員動過）
+            'dormant_queued_at' => isset($dormantMail[$id]) ? (string) $dormantMail[$id]['created_at'] : null, // 兩年沒登入通知排進佇列
+            'dormant_mailed_at' => isset($dormantMail[$id]) ? (string) $dormantMail[$id]['mailed_at'] : null,  // 寄出＝帳號被關的時間
             'email' => mb_strtolower(trim((string) $r['email'])),
             'password_hash' => $r['password'] !== '' ? password_hash((string) $r['password'], PASSWORD_BCRYPT) : null,
             'nickname' => trim((string) $r['nickname']),

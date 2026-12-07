@@ -28,6 +28,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'font_size' => 'medium',
         'font_family' => 'system',
         'script' => 'hant',
+        'legacy_dormant' => false,
+        'legacy_dormant_hidden' => false,
     ];
 
     protected function casts(): array
@@ -116,6 +118,17 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isVisibleToOthers(): bool
     {
         return (bool) $this->is_active && ! $this->legacy_dormant_hidden;
+    }
+
+    // 登入成功（Illuminate\Auth\Events\Login：帳密登入和「記住我」cookie 自動登入都會觸發，AppServiceProvider 掛的）：
+    // 記最後登入時間；久未登入關閉的人回來了就重新出現（熊叔叔 2026-12-07 TG 甲「重新登入就自動恢復」的最小版）。
+    // 停權／註銷／公測名單外的：密碼對也會觸發這個事件，接著就被登出，不算登入
+    public function markLoggedIn(): void
+    {
+        if ($this->suspended_at !== null || $this->deleted_at !== null || \App\Http\Middleware\LogoutNotInvited::blocks($this)) {
+            return;
+        }
+        $this->forceFill(['last_login_at' => now(), 'legacy_dormant_hidden' => false])->save();
     }
 
     public function verifications(): HasMany

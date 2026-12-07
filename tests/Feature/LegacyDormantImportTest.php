@@ -49,6 +49,11 @@ class LegacyDormantImportTest extends TestCase
             'job' => '', 'intro' => null, 'photo' => null,
         ], $over);
 
+        // 久未登入關閉的：舊站一定有寄出的兩年通知（mail_queue mclass=3、send=1）；要測沒有紀錄的就明寫 null
+        if ($row['status'] === -1 && ($row['complete1'] ?? null) === -1 && ! array_key_exists('dormant_mailed_at', $over)) {
+            $row += ['dormant_queued_at' => '2026-01-01 04:30:00', 'dormant_mailed_at' => '2026-01-01 05:30:00'];
+        }
+
         return array_filter($row, fn ($v) => $v !== null);
     }
 
