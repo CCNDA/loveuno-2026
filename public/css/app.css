@@ -1536,3 +1536,32 @@ main.page-card.wrap-wide { max-width: 75rem; }
     .news-table.table-cards td a { min-height: 0; }
     .news-table.table-cards td.card-title a { min-height: 44px; }
 }
+/* 單篇日記頁（2026-12-05；公測回饋「日記的儲存網頁顯示太過平凡」）：卡片樣式沿用 .wall-card，這裡只調單篇頁的字級與間距 */
+.diary-single { margin-top: 16px; padding: 20px; }
+.diary-single h1 { margin: 12px 0; font-size: 1.5rem; line-height: 1.4; }
+.diary-single .diary-body { line-height: 1.9; font-size: 1.05rem; }
+.diary-single .diary-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.diary-saved { margin-bottom: 0; }
+@media (max-width: 480px) { .diary-single { padding: 16px; } .diary-single h1 { font-size: 1.3rem; } }
+/* 寫日記：草稿自動存好的那一行小字（不跳卡片；熊叔叔 2026-12-05） */
+.draft-status { margin: 0 0 8px; }
+.draft-status::before { content: "✓ "; color: #2f6b35; font-weight: 700; }
+/* 首頁「心情日記牆」標題在手機被擠成兩行（熊叔叔 2026-12-05 截圖）：標題不斷行，右邊兩個「寫…」放不下就整排換到標題下面 */
+.wall-head { flex-wrap: wrap; }
+.wall-head h2 { white-space: nowrap; }
+.rel-actions.wall-write { flex-wrap: wrap; justify-content: flex-end; }
+/* 通知浮動框右上角的 ×（熊叔叔 2026-12-05）：44px 好按，跟標題同一排 */
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -6px -6px 2px 0; }
+.notif-head .notif-title { margin: 0; }
+.notif-close { flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--text); font: inherit; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.notif-close:hover { background: #f3e9e4; }
+.notif-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* 我的禮物：左邊清單一個人一列（熊叔叔 2026-12-05）；勾選搬到右邊禮物卡的標題列 */
+.letter-person { display: block; }
+.letter-count { margin-left: 4px; color: var(--muted); font-weight: 400; font-size: .85rem; }
+.gift-del-form { display: none; }
+.gift-letter-head { position: relative; padding-right: 48px; }
+.gift-letter-head .gift-del-check { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; margin: 0; }
+.gift-del-bar { margin: 0 0 12px; text-align: right; }
+.gift-del-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font: inherit; }
+.gift-del-btn svg { width: 18px; height: 18px; }

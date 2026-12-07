@@ -52,6 +52,12 @@
         // data-autosave-keep-submit：這張表單的送出鈕是「發佈」（寫心情日記的草稿），不能藏
         if (!form.hasAttribute('data-autosave-keep-submit')) { form.classList.add('is-autosaving'); } // CSS 把存檔鈕藏起來
         var savedWord = form.getAttribute('data-autosave-saved') || '已儲存';
+        // 寫長文用（寫日記的草稿；熊叔叔 2026-12-05「儲存太頻繁，跳出的訊息會干擾」）：
+        //   data-autosave-delay="毫秒"：停手多久才存（預設 0.8 秒）
+        //   data-autosave-quiet="某個元素的 id"：存好不跳右下角卡片，只在那個元素寫一行「已儲存草稿 07:05」；存失敗照樣跳訊息
+        var delay = parseInt(form.getAttribute('data-autosave-delay'), 10);
+        if (!(delay >= 300 && delay <= 60000)) { delay = 800; }
+        var quietEl = form.hasAttribute('data-autosave-quiet') ? document.getElementById(form.getAttribute('data-autosave-quiet')) : null;
         var stopped = false; // 按了送出（發佈）之後不再自動存，免得發佈完又多出一份草稿
         form.addEventListener('submit', function () { stopped = true; Object.keys(timers).forEach(function (k) { clearTimeout(timers[k]); }); });
 
@@ -157,6 +163,13 @@
                         location.reload();
                         return;
                     }
+                    if (quietEl && !res.j.note) {
+                        var now = new Date();
+                        quietEl.textContent = savedWord + ' ' + ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+                        quietEl.hidden = false;
+                        if (toast && toast.getAttribute('data-sticky') === '1') { toast.hidden = true; } // 之前「沒有存到」的訊息還掛著：這次存到了就收掉
+                        return;
+                    }
                     showToast(msg, false, !!res.j.note);
                     return;
                 }
@@ -188,7 +201,7 @@
             if (!t.name || !/^(text|tel|email|number|search|url)$|^textarea$/i.test(t.type || t.tagName)) { return; }
             var n = baseName(t);
             clearTimeout(timers[n]);
-            timers[n] = setTimeout(function () { save(n); }, 800);
+            timers[n] = setTimeout(function () { save(n); }, delay);
         });
     });
 })();

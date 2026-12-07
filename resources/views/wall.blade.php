@@ -43,10 +43,11 @@
         <div class="wall-head">
             <h2 id="wall-title">心情日記牆</h2>
             {{-- 圖示＋文字，跟個人檔案頁的「檢舉／封鎖」（.rel-actions）同一種呈現，不用底線文字連結（熊叔叔 2026-12-02）。
-                 圖示用站上本來就代表這兩件事的：寫（底部選單的筆）、代禱（阿們按鈕的禱告手）。 --}}
+                 圖示用站上本來就代表這兩件事的：寫（底部選單的筆）、代禱（阿們按鈕的禱告手）。
+                 字用短的「寫日記／寫代禱」（熊叔叔 2026-12-05：手機上標題才不會被擠到換行）。 --}}
             <ul class="rel-actions wall-write">
-                <li><a href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="20" height="20"><span>寫心情日記</span></a></li>
-                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}" alt="" width="20" height="20"><span>寫代禱事項</span></a></li>
+                <li><a href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="20" height="20"><span>寫日記</span></a></li>
+                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}" alt="" width="20" height="20"><span>寫代禱</span></a></li>
             </ul>
         </div>
         @php
@@ -110,7 +111,7 @@
         <button type="button" class="dialog-close" data-close><span aria-hidden="true">×</span><span class="visually-hidden">關閉</span></button>
     </div>
     <form method="POST" action="{{ route('diaries.store') }}" class="diary-form" enctype="multipart/form-data" novalidate
-          data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="已儲存草稿">
+          data-autosave="{{ route('diaries.draft.patch') }}" data-autosave-whole data-autosave-keep-submit data-autosave-saved="草稿已自動存好" data-autosave-delay="3000" data-autosave-quiet="w-draft-status">
         @csrf
         <input type="hidden" name="draft_token" value="{{ \Illuminate\Support\Str::random(32) }}">
         <p class="hint draft-hint" id="w-draft-note">寫到一半會自動存成草稿（照片不會存），只留到今天半夜 12 點。</p>
@@ -124,6 +125,7 @@
             <p class="write-preview-body"></p>
             <img class="write-preview-img" alt="" hidden>
         </section>
+        <p id="w-draft-status" class="hint draft-status" hidden></p>
         <p class="write-dialog-actions"><button type="button" class="pill-link write-preview-btn" aria-controls="write-preview" aria-expanded="false" hidden>預覽</button> <button type="submit" class="button pill-submit">發佈</button></p>
     </form>
 </dialog>
