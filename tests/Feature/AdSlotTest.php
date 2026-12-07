@@ -100,19 +100,18 @@ class AdSlotTest extends TestCase
         return $this->actingAs($me)->get('/?kind=diary' . ($page > 1 ? '&page=' . $page : ''), $more ? ['X-Wall-More' => '1'] : [])->assertOk()->getContent();
     }
 
-    // 2026-12-07 熊叔叔 TG：日記牆每 10 篇一格廣告，手機 1 個、電腦 2 個橫排
+    // 2026-12-07 熊叔叔 TG：日記牆每 10 篇一格廣告（手機），一格一個；電腦版只放右欄（CSS 64rem 以上藏起來）
     public function test_wall_feed_ad_after_every_ten_diaries(): void
     {
         $this->gam(true);
         $html = $this->wallWith(12);
 
         $this->assertSame(1, substr_count($html, 'class="wall-ad"'));                       // 第一批 10 篇 → 1 格
-        $this->assertStringContainsString('id="div-gpt-ad-feed1-a"', $html);
-        $this->assertStringContainsString('id="div-gpt-ad-feed1-b" class="ad-gpt wall-ad-wide" data-gpt-unit="/1002710/LoveunoB"', $html);
-        $this->assertStringContainsString('id="div-gpt-ad-feed1-a" class="ad-gpt" data-gpt-unit="/1002710/LoveunoA"', $html);
+        $this->assertStringContainsString('id="div-gpt-ad-feed1" class="ad-gpt" data-gpt-unit="/1002710/LoveunoA"', $html);
+        $this->assertSame(1, substr_count($html, 'div-gpt-ad-feed'));                       // 一格只有一個
         // 插在第 10 篇（牆廣告測試3）後面、載入更多之前
-        $this->assertGreaterThan(strpos($html, '牆廣告測試3'), strpos($html, 'div-gpt-ad-feed1-a'));
-        $this->assertLessThan(strpos($html, 'data-wall-more'), strpos($html, 'div-gpt-ad-feed1-a'));
+        $this->assertGreaterThan(strpos($html, '牆廣告測試3'), strpos($html, 'div-gpt-ad-feed1'));
+        $this->assertLessThan(strpos($html, 'data-wall-more'), strpos($html, 'div-gpt-ad-feed1'));
         $this->assertSame(1, substr_count($html, 'id="div-gpt-ad-LoveunoA"'));              // 右欄那兩個照舊
         $this->assertSame(1, substr_count($html, 'gpt.js'));
     }
@@ -122,8 +121,8 @@ class AdSlotTest extends TestCase
         $this->gam(true);
         $more = $this->wallWith(20, true, 2);
 
-        $this->assertStringContainsString('id="div-gpt-ad-feed2-a"', $more);                // 第 20 篇後面是第 2 格
-        $this->assertStringNotContainsString('div-gpt-ad-feed1-', $more);
+        $this->assertStringContainsString('id="div-gpt-ad-feed2"', $more);                // 第 20 篇後面是第 2 格
+        $this->assertStringNotContainsString('div-gpt-ad-feed1"', $more);
         $this->assertSame(1, substr_count($more, 'class="wall-ad"'));
     }
 
