@@ -87,6 +87,8 @@ class NewsLoveStoryTest extends TestCase
         $this->actingAs($other)->get("/love-stories/{$s->id}")->assertSee('弟兄')->assertSee('姊妹');
         auth()->logout();
         $this->get("/love-stories/{$s->id}/photo")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        // 單篇頁照片點了同頁放大看整張（熊叔叔 12/8）
+        $this->get("/love-stories/{$s->id}")->assertSee('class="story-photo"', false)->assertSee('data-zoom>', false)->assertSee('點了放大看整張');
         $this->get('/')->assertSee('愛的見證')->assertSee(route('love-stories.show', $s), false)->assertSee('更多愛的故事');
 
         // 撤下：照片刪掉、不公開
