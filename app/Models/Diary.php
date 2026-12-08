@@ -59,7 +59,16 @@ class Diary extends Model
 
     private static function interactionCounts(User $viewer): array
     {
-        return ['prayers', 'comments' => fn (Builder $q) => $q->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active())];
+        return ['prayers', 'comments' => fn (Builder $q) => $q->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active()),
+            // 作者在自己的日記上看到的人數：跟「誰按了」的名單同一個算法，兩邊數字才對得上（小布 2026-12-05）。別人看的照舊是 prayers_count
+            'prayers as amens_count' => fn (Builder $q) => self::amensSeenBy($q, $viewer)];
+    }
+
+    // 作者看得到的「誰按了阿們」：不含作者自己（以前替自己按的留在資料裡，只是不列、不算）、停用的帳號、跟作者有封鎖關係的
+    public static function amensSeenBy($query, User $owner)
+    {
+        return $query->where('user_id', '!=', $owner->id)->whereNotIn('user_id', $owner->blockRelatedIds())
+            ->whereHas('user', fn ($u) => $u->active());
     }
 
     private static function prayedByMe(User $viewer): array

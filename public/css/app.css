@@ -1570,3 +1570,10 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .gift-del-bar { margin: 0 0 12px; text-align: right; }
 .gift-del-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font: inherit; }
 .gift-del-btn svg { width: 18px; height: 18px; }
+/* 單篇日記頁：誰按了阿們（只有作者看得到；熊叔叔 2026-12-05） */
+.amens { margin-top: 24px; }
+.amens h2 { font-size: 1.15rem; margin: 0 0 8px; }
+.amens:target, .amens:focus { outline: none; }
+.amen-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.amen-list a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); text-decoration: none; }
+.amen-list a:hover span { text-decoration: underline; }

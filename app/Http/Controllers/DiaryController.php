@@ -42,6 +42,11 @@ class DiaryController extends Controller
             ->orderBy('created_at')->orderBy('id')->get();
         $comments->each->setRelation('diary', $diary); // deletableBy 要用，不再查一次
 
-        return view('diaries.show', ['diary' => $diary, 'comments' => $comments]);
+        // 誰按了阿們／為你禱告：只有作者自己看得到名單（熊叔叔 2026-12-05）。作者自己、停用的帳號、跟我有封鎖關係的不列（條件在 Diary::amensSeenBy），新的在前
+        $amens = $diary->isOwnedBy($me)
+            ? Diary::amensSeenBy($diary->prayers(), $me)->with('user.profile')->orderByDesc('id')->limit(200)->get()
+            : null;
+
+        return view('diaries.show', ['diary' => $diary, 'comments' => $comments, 'amens' => $amens]);
     }
 }
