@@ -19,8 +19,10 @@
                 var el = en.target;
                 io.unobserve(el);
                 el.classList.add('motion-in');
-                var done = function () { el.classList.remove('motion-pending', 'motion-in'); };
-                el.addEventListener('transitionend', done, { once: true });
+                // 卡片裡的 .button 也有 transition，子元素的 transitionend 會冒泡上來；只認卡片自己的（小布 12/9）
+                var onEnd = function (e) { if (e.target === el) { done(); } };
+                var done = function () { el.removeEventListener('transitionend', onEnd); el.classList.remove('motion-pending', 'motion-in'); };
+                el.addEventListener('transitionend', onEnd);
                 setTimeout(done, 600); // 保險：transitionend 沒來也要收乾淨
             });
         }, { rootMargin: '0px 0px -24px 0px' });
