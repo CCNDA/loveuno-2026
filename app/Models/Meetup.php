@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HiddenPerSide;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 // 約會（約見面邀請）。欄位都由 MeetupController 指定，不開 Fillable。
 // 狀態照舊站 private_date.result：0 等回覆 → 1 準備參加 / -1 婉拒；1 → -2 取消；約會日過後 → 3 已參加 / 沒參加。
@@ -37,6 +38,12 @@ class Meetup extends Model
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recipient_id');
+    }
+
+    // 約會留言板（舊站「關於本約會的留言」）
+    public function messages(): HasMany
+    {
+        return $this->hasMany(MeetupMessage::class);
     }
 
     // 約會那一天開始（當天）就算「過了」，跟舊站 check_if_expire 一樣

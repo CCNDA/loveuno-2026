@@ -1577,3 +1577,6 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .amen-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .amen-list a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); text-decoration: none; }
 .amen-list a:hover span { text-decoration: underline; }
+/* 約會留言板（12/9）：借用紙條討論串的卡片樣式，跟上面的約會內容隔開 */
+.meetup-board { margin-top: 24px; }
+.meetup-board > h2 { margin-top: 0; }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Friendship;
 use App\Models\Meetup;
+use App\Models\MeetupMessage;
 use App\Models\User;
 use App\Notifications\NewActivity;
 use App\Support\NotEnoughPoints;
@@ -119,8 +120,30 @@ class MeetupController extends Controller
         $me = $request->user();
         $this->authorizeParty($me, $meetup);
         $meetup->load(['sender', 'recipient']);
+        // 留言板：新的在前、一頁 20 則（舊站 show_private_date.php 也是新的在前、分頁）
+        $messages = $meetup->messages()->with('user.profile')->orderByDesc('id')->paginate(20)->fragment('meetup-board');
 
-        return view('meetups.show', ['m' => $meetup, 'me' => $me, 'isRecipient' => $meetup->recipient_id === (int) $me->id]);
+        return view('meetups.show', ['m' => $meetup, 'me' => $me, 'isRecipient' => $meetup->recipient_id === (int) $me->id, 'messages' => $messages]);
+    }
+
+    // 約會留言：雙方都能留，任何狀態都可以（舊站一樣；常見問題也說要取消時用留言板告訴對方）。熊叔叔 12/9，Asana 1221307820507553
+    public function storeMessage(Request $request, Meetup $meetup): RedirectResponse
+    {
+        $me = $request->user();
+        $this->authorizeParty($me, $meetup);
+        // 錯誤放自己的 bag：同一頁上面還有回覆、取消的表單，不要讓它們也跳出留言的錯誤
+        $data = $request->validateWithBag('board',
+            ['body' => ['required', 'string', 'max:1000']], // 跟紙條一樣最多 1000 字
+            ['body.required' => '請輸入留言內容。', 'body.max' => '留言長度不可超過 1000 個字。'],
+            ['body' => '留言'],
+        );
+        $msg = new MeetupMessage(['body' => trim($data['body'])]);
+        $msg->meetup_id = $meetup->id;
+        $msg->user_id = $me->id;
+        $msg->save();
+        $this->notifyOther($meetup->otherThan($me), $meetup, '一則新的約會留言'); // 跟紙條一樣，通知裡不放內容
+
+        return redirect(route('meetups.show', $meetup) . '#meetup-board')->with('status', '留言送出了。');
     }
 
     // 被邀請的人：接受或婉拒（都要寫幾句話，跟舊站一樣）

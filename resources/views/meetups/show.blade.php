@@ -64,4 +64,50 @@
 @if ($other)
     <p><a class="button button-light" href="{{ route('notes.show', $other) }}">傳紙條給 {{ $other->name }}</a></p>
 @endif
+
+{{-- 約會留言板（舊站「關於本約會的留言」；熊叔叔 12/9）：雙方都能留、任何狀態都能留，新的在前。外觀借用紙條討論串 --}}
+<section class="notes-thread meetup-board" id="meetup-board" aria-labelledby="meetup-board-title">
+    <h2 id="meetup-board-title">關於這次約會的留言</h2>
+    <form method="POST" action="{{ route('meetups.messages.store', $m) }}" class="form note-form" novalidate>
+        @csrf
+        @include('partials.errors', ['errors' => $errors->board, 'title' => '留言沒有送出', 'fieldPrefix' => 'board-'])
+        <div class="field">
+            <label for="board-body">留言給 {{ $other?->name ?? '對方' }}</label>
+            <p id="board-body-hint" class="hint">最多 1000 字，你們兩位都看得到。要改時間、地點或取消，也可以在這裡先說。</p>
+            <textarea id="board-body" name="body" rows="3" maxlength="1000" required data-count
+                      aria-describedby="{{ trim('board-body-hint board-body-count' . ($errors->board->has('body') ? ' board-body-error' : '')) }}"
+                      @if ($errors->board->has('body')) aria-invalid="true" @endif>{{ $errors->board->any() ? old('body') : '' }}</textarea>
+            <p id="board-body-count" class="char-count" aria-live="off"><span>{{ $errors->board->any() ? mb_strlen(old('body', '')) : 0 }}</span>/1000</p>
+            @if ($errors->board->has('body'))<p id="board-body-error" class="field-error">{{ $errors->board->first('body') }}</p>@endif
+        </div>
+        <button type="submit" class="button note-send">送出留言</button>
+    </form>
+
+    @if ($messages->isEmpty())
+        <p class="hint">目前還沒有留言。</p>
+    @else
+        <ol class="note-list">
+            @foreach ($messages as $msg)
+                @php($mine = $msg->user_id === (int) $me->id)
+                <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }}" id="meetup-msg-{{ $msg->id }}">
+                    <div class="note-head">
+                        @if ($mine)
+                            @include('partials.avatar', ['user' => $me, 'size' => 'sm'])
+                            <p class="note-who">我<span class="visually-hidden">：</span></p>
+                        @else
+                            <a class="note-person" href="{{ route('members.show', $msg->user) }}" title="看 {{ $msg->user->name }} 的檔案">
+                                @include('partials.avatar', ['user' => $msg->user, 'size' => 'sm'])
+                                <span class="note-who">{{ $msg->user->name }}<span class="visually-hidden">（看檔案）：</span></span>
+                            </a>
+                        @endif
+                        <p class="note-time"><time datetime="{{ $msg->created_at->toIso8601String() }}">{{ $msg->created_at->shown()->format('Y-m-d H:i') }}</time></p>
+                    </div>
+                    <div class="note-body">{!! nl2br(e($msg->body)) !!}</div>
+                </li>
+            @endforeach
+        </ol>
+        {{ $messages->links('partials.pagination') }}
+    @endif
+</section>
+<script src="{{ asset('js/char-count.js') }}?v={{ $appVersion }}" defer></script>
 @endsection
