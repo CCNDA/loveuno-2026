@@ -20,7 +20,14 @@ use Throwable;
 // - 不是示範資料（is_demo=false），重種示範資料不會刪到；email 已驗證（舊站會員）
 // - 舊站狀態（熊叔叔 10/30「3都搬」）：2 交友會員、4 社群會員、6 特約作者 → 一般會員；1／3／5 還沒啟用 → 要重新驗證 email；
 //   負數 → 停權（suspended_at、is_active = false，不能登入）；0、9 等其他值照舊站 member/login.php 可以登入 → 一般會員。
+//   例外：status = -1 且 complete1 = -1 是舊站排程「兩年沒登入關閉」（h2019/check_mail_queue.php），不是封鎖
+//   （管理員封鎖是 status * -1，complete1 不動）→ 一般會員、可以登入，記 legacy_dormant（熊叔叔 2026-12-07 TG 甲）；
+//   新狀態做好之前先藏起來（legacy_dormant_hidden：別人列表、個人頁都看不到，跟舊站一樣），本人登入就重新出現。
+//   -1／-1 還要有舊站「兩年沒登入通知已寄出」的紀錄、之後也沒被管理員動過才算（closedByDormantCron）；新版最近登入過的不藏（hideDormant）。
+//   匯出檔沒有 complete1（舊版匯出）就分不出來，照舊當停權。
 //   export.json 沒有 status（舊版匯出）就當 2。
+// - 最後登入時間：舊站 basic.login_date（台北時間字串；0000-00-00 是從沒登入過）→ users.last_login_at，
+//   新版已經有比較新的登入時間就不蓋。
 // - 已經搬過的會員（同一個 legacy_id）不再改：會員在新版改過的名字、email、密碼、檔案都不會被蓋回去（要重搬用 --refresh）
 // - 手機（熊叔叔 10/29「2d手機號碼一起搬」）：舊站認證過的號碼和認證日一起搬，超過 12 個月的登入時要重新認證；
 //   舊站沒有認證過的要在新版認證。同一支手機已經在別的帳號就不搬（一支手機一個帳號，「2c」），印編號。
@@ -132,13 +139,17 @@ class ImportLegacyExport extends Command
                 $user->save();
                 // 直接寫雜湊（不經過 hashed cast，避免被再雜湊一次）
                 $status = (int) ($m['status'] ?? 2);
-                $kind = self::statusKind($status);
+                $kind = self::memberKind($m, $user->id);
                 DB::table('users')->where('id', $user->id)->update([
                     'password' => $hash,
                     'legacy_status' => $status,
+                    'legacy_dormant' => $kind === 'dormant',
+                    // 別人看不到，等他回來登入（跟舊站一樣）；新版最近登入過的不藏（--refresh 重搬時才會遇到）
+                    'legacy_dormant_hidden' => $kind === 'dormant' && self::hideDormant($user->last_login_at, $m),
                     // 未啟用的不幫他驗證（舊站本來就還沒啟用）；新版已經驗證過的不改回去
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
+                self::syncLastLogin($user->id, $m);
                 if ($kind === 'suspended') {
                     DB::table('users')->where('id', $user->id)->whereNull('suspended_at')->update([
                         'suspended_at' => now(), 'is_active' => false,
@@ -245,32 +256,62 @@ class ImportLegacyExport extends Command
             $changed = true;
         }
         $status = (int) ($m['status'] ?? 2);
-        $wasLegacySuspended = (int) $user->legacy_status < 0; // 上次同步時舊站是不是停著
-        if (self::statusKind($status) === 'suspended' && $user->suspended_at === null) {
+        // 上次同步時是舊站封鎖／停用中的人登不進新版，不會自己改暱稱回寫；這時對到的回寫只可能是新版管理員做的（例如幫他改不雅暱稱），
+        // 不能拿來當「本人回寫」把封鎖解掉（小布 2026-12-07 審 a7391a1 B2）
+        $kind = self::memberKind($m, $user->legacyBlocked() ? null : $user->id);
+        // 上次同步已經認定是久未登入關閉、舊站還是同一個 -1／-1：照舊當久未登入。
+        // 他在新版改暱稱會回寫舊站、更新 modify_date，不能因此被 closedByDormantCron 改判成封鎖而停權
+        if ($kind === 'suspended' && $user->legacy_dormant && (int) $user->legacy_status === -1 && $status === -1 && (int) ($m['complete1'] ?? 0) === -1) {
+            $kind = 'dormant';
+        }
+        $dormant = $kind === 'dormant';
+        // 藏不藏：久未登入關閉、而且新版沒有比舊站關閉更新（或兩年內）的登入。要在 syncLastLogin 之前算（看的是新版自己的登入）。
+        // 小布 2026-12-07 審 febf5c2：公測期間新版登入不會寫回舊站 login_date，舊站排程照樣會把人關掉，不能因此把剛在新版登入的人藏起來
+        $hide = $dormant && self::hideDormant($user->last_login_at, $m);
+        // 上次同步時舊站是不是封鎖／停用中（兩年沒登入關閉不算：那種新版沒有停他，也不該被同步解掉新版後台自己停的）
+        $wasLegacySuspended = $user->legacyBlocked();
+        // 新版後台自己停的權（admin_actions 最後一筆停權／解除是「停權」）：同步一律不解、不改種類原因，只記舊站的值（小布 2026-12-07 S2）
+        $ownSuspension = $user->suspended_at !== null && self::suspendedByNewSiteAdmin($user->id);
+        if ($kind === 'suspended' && $user->suspended_at === null) {
             DB::table('users')->where('id', $user->id)->update([
-                'suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status,
+                'suspended_at' => now(), 'is_active' => false, 'legacy_status' => $status, 'legacy_dormant' => false, 'legacy_dormant_hidden' => false,
                 'suspend_prev_active' => (bool) $user->is_active,
                 'suspend_kind' => self::suspendKind($status), 'suspended_reason' => self::legacyReason($m),
             ]);
             $changed = true;
-        } elseif (self::statusKind($status) === 'suspended' && $wasLegacySuspended
+        } elseif ($kind === 'suspended' && $wasLegacySuspended && ! $ownSuspension
             && ($user->suspend_kind !== self::suspendKind($status) || (string) $user->suspended_reason !== self::legacyReason($m) || (int) $user->legacy_status !== $status)) {
             // 舊站那邊換了種類或原因（例如封鎖 → 恢復 → 停用，或補寫原因）：跟著改。只動「上次就是舊站停的」那種
             DB::table('users')->where('id', $user->id)->update([
                 'legacy_status' => $status, 'suspend_kind' => self::suspendKind($status), 'suspended_reason' => self::legacyReason($m),
             ]);
             $changed = true;
-        } elseif (self::statusKind($status) !== 'suspended' && $wasLegacySuspended) {
+        } elseif ($kind !== 'suspended' && $wasLegacySuspended) {
             // 舊站解除了（熊叔叔 12/1：新舊站都要一樣）。只在「上次同步時舊站是停著的」才解除：
-            // 新版後台自己停的（舊站狀態一直是正的）不會走到這裡，不會被同步解掉
-            if ($user->suspended_at !== null) {
+            // 新版後台自己停的（舊站狀態一直是正的）不會走到這裡，不會被同步解掉。
+            // 2026-12-07 以前匯入的「兩年沒登入關閉」被當成停權（legacy_dormant 還是 false），這次匯出檔帶了 complete1 就認得出來，也走這裡解除
+            if ($user->suspended_at !== null && ! $ownSuspension) {
                 DB::table('users')->where('id', $user->id)->update([
                     'suspended_at' => null, 'suspended_reason' => '', 'suspend_kind' => null,
-                    'is_active' => $user->suspend_prev_active ?? true, 'suspend_prev_active' => null, 'legacy_status' => $status,
+                    'is_active' => $user->suspend_prev_active ?? true, 'suspend_prev_active' => null,
+                    'legacy_status' => $status, 'legacy_dormant' => $dormant, 'legacy_dormant_hidden' => $hide,
                 ]);
             } else {
-                DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status]);
+                DB::table('users')->where('id', $user->id)->update(['legacy_status' => $status, 'legacy_dormant' => $dormant, 'legacy_dormant_hidden' => $hide]);
             }
+            $changed = true;
+        } elseif (($dormant || $user->legacy_dormant) && ((int) $user->legacy_status !== $status || (bool) $user->legacy_dormant !== $dormant)) {
+            // 舊站剛被排程關掉（2 → -1），或關掉後舊站後台改了狀態：只記舊站的值，不停權、也不動新版後台自己停的
+            $set = ['legacy_status' => $status, 'legacy_dormant' => $dormant];
+            if ((int) $user->legacy_status !== $status || ! $dormant) {
+                // 藏不藏只在舊站狀態真的變了才跟著改。舊站一直是同一個關閉狀態時不碰：
+                // 本人回新版登入過（登入事件清掉 legacy_dormant_hidden），每次同步都不會再把他藏回去
+                $set['legacy_dormant_hidden'] = $hide;
+            }
+            DB::table('users')->where('id', $user->id)->update($set);
+            $changed = true;
+        }
+        if (self::syncLastLogin($user->id, $m)) {
             $changed = true;
         }
 
@@ -444,12 +485,114 @@ class ImportLegacyExport extends Command
         return mb_substr(trim((string) ($m['suspend_reason'] ?? '')), 0, 200);
     }
 
-    public static function statusKind(int $status): string
+    // dormant＝舊站排程「兩年沒登入關閉」：check_mail_queue.php 的 disabled_member() 寫 status = -1、complete1 = -1，
+    // 同時把那筆 mail_queue（mclass = 3）記成 send = 1。管理員封鎖是 status * -1（2 → -2、1 → -1），complete1 不動；停用是 -11～-16。
+    // 但 -1／-1 不一定是排程關的（小布 2026-12-07）：會員自己關閉檔案（member/close_file.php）也會寫 complete1 = -1，
+    // 之後改 email（status 2 → 1）再被管理員封鎖（1 → -1）就是 -1／-1。所以還要有「兩年沒登入通知已寄出」的紀錄（$closedByCron）。
+    // （check_status = 3 不能拿來分：clean_6month_check_status.php 半年後會把它歸 0。）
+    // $complete1 是 null（舊版匯出檔沒有這欄）就分不出來，照舊當停權。
+    public static function statusKind(int $status, ?int $complete1 = null, bool $closedByCron = false): string
     {
         return match (true) {
             in_array($status, [1, 3, 5], true) => 'unverified',
+            $status === -1 && $complete1 === -1 && $closedByCron => 'dormant', // 新版當一般會員，可以登入
             $status < 0 => 'suspended',
             default => 'active', // 2、4、6，還有 0、9 這類舊站也能登入的
         };
+    }
+
+    private static function memberKind(array $m, ?int $userId = null): string
+    {
+        $c1 = $m['complete1'] ?? null;
+
+        return self::statusKind((int) ($m['status'] ?? 2), is_numeric($c1) ? (int) $c1 : null, self::closedByDormantCron($m, $userId));
+    }
+
+    // 新版後台停權後還沒在新版後台解除：MemberAdminController 停權／解除都會記 admin_actions，舊站同步來的停權不會記。
+    // 看最後一筆（照 id，不比時間：admin_actions.created_at 是資料庫時間、suspended_at 是 app 時間，時區可能不同）
+    private static function suspendedByNewSiteAdmin(int $userId): bool
+    {
+        return DB::table('admin_actions')->where('user_id', $userId)->whereIn('action', ['suspend', 'unsuspend'])
+            ->orderByDesc('id')->value('action') === 'suspend';
+    }
+
+    // 舊站這次 modify_date 是新版回寫的（legacy:push-outbox 改暱稱時寫 modify_date = 當下台北時間，接著把那筆 outbox 記 sent_at = now()）。
+    // 前後 5 分鐘內有這位會員送出的 User 回寫就算。比「新版最近登入過」可靠：登入可能早於排入佇列（session 一直留著），
+    // 而且新版登入過的人之後被舊站管理員封鎖，modify_date 是管理員寫的、對不到回寫，照樣當封鎖。
+    private static function isOwnWriteBack(?int $userId, Carbon $modified): bool
+    {
+        if ($userId === null) {
+            return false;
+        }
+        $at = $modified->copy()->setTimezone(config('app.timezone'));
+
+        return DB::table('legacy_outbox')->where('model', 'User')->where('record_id', (string) $userId)->where('status', 'sent')
+            ->whereBetween('sent_at', [$at->copy()->subMinutes(5)->format('Y-m-d H:i:s'), $at->copy()->addMinutes(5)->format('Y-m-d H:i:s')])
+            ->exists();
+    }
+
+    // 舊站「Y-m-d H:i:s」台北時間字串 → Carbon；0000-00-00、空的、格式不對 → null
+    private static function legacyTime(mixed $v): ?Carbon
+    {
+        $v = (string) ($v ?? '');
+        if (! preg_match('/^(199\d|20\d\d)-\d\d-\d\d \d\d:\d\d:\d\d$/', $v)) {
+            return null;
+        }
+        try {
+            return Carbon::createFromFormat('Y-m-d H:i:s', $v, 'Asia/Taipei');
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    // 舊站真的是排程關的：要有已寄出的兩年沒登入通知（匯出檔 dormant_queued_at／dormant_mailed_at，取最後一筆），
+    // 而且排進佇列之後沒有別人動過他的帳號。舊站 12/1 起管理員封鎖／恢復／停用／改暱稱都會寫 modify_date：
+    // - modify_date 在通知寄出（關閉）之後：關閉後他自己登不進來，只可能是管理員動的（例如恢復後又封鎖）→ 不當久未登入
+    // - modify_date 在排進佇列之後、他自己卻沒有再登入過（login_date 早於排進佇列）：也是管理員動的（例如排進佇列後、關閉前被封鎖）
+    // 12/1 以前管理員的操作不寫 modify_date，分不出來（已知風險，見 review）。
+    public static function closedByDormantCron(array $m, ?int $userId = null): bool
+    {
+        $queued = self::legacyTime($m['dormant_queued_at'] ?? null);
+        $mailed = self::legacyTime($m['dormant_mailed_at'] ?? null);
+        if ($queued === null || $mailed === null) {
+            return false;
+        }
+        $modified = self::legacyTime($m['modify_date'] ?? null);
+        if ($modified === null || $modified->lte($queued)) {
+            return true;
+        }
+        if (self::isOwnWriteBack($userId, $modified)) {
+            return true; // 本人在新版改暱稱回寫的，不是管理員（小布 2026-12-07 S8）
+        }
+        $login = self::legacyTime($m['login_date'] ?? null);
+
+        return ! ($modified->gt($mailed) || $login === null || $login->lt($queued));
+    }
+
+    // 久未登入關閉的人要不要藏：新版有比舊站關閉時間新、或兩年內的登入，就不藏（那是他在新版登入過；舊站的 login_date 不會這麼新）
+    public static function hideDormant(mixed $lastLoginAt, array $m): bool
+    {
+        if ($lastLoginAt === null) {
+            return true;
+        }
+        $last = Carbon::parse($lastLoginAt, config('app.timezone'));
+        $closed = self::legacyTime($m['dormant_mailed_at'] ?? null);
+
+        return ! ($last->gte(now()->subYears(2)) || ($closed !== null && $last->gt($closed)));
+    }
+
+    // 舊站 basic.login_date → users.last_login_at。舊站存台北時間字串（h2019 date_default_timezone_set('Asia/Taipei')），
+    // 照台北時間解讀再換成 app.timezone（現在也是台北，換了也照樣對）。0000-00-00、格式不對就不動。
+    // 新版已經有比較新的登入時間（公測期間在新版登入過）就不蓋。回傳有沒有改。
+    public static function syncLastLogin(int $userId, array $m): bool
+    {
+        $at = self::legacyTime($m['login_date'] ?? null)?->setTimezone(config('app.timezone'));
+        if ($at === null) {
+            return false;
+        }
+
+        return DB::table('users')->where('id', $userId)
+            ->where(fn ($w) => $w->whereNull('last_login_at')->orWhere('last_login_at', '<', $at->format('Y-m-d H:i:s')))
+            ->update(['last_login_at' => $at->format('Y-m-d H:i:s')]) > 0;
     }
 }

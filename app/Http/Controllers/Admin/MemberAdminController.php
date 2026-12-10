@@ -168,7 +168,8 @@ class MemberAdminController extends Controller
     {
         // 公測期間（新舊站並行）：舊站還停著的（legacy_status < 0）不能在這裡解除。這裡解了，下次同步又會照舊站停回去，
         // 兩邊狀態也會不一致。要解除請到舊站後台，15 分鐘內同步過來（熊叔叔 2026-12-02 選乙；小布同日審查）。
-        if ($user->legacy_id && (int) $user->legacy_status < 0 && $user->suspended_at !== null) {
+        // 舊站「兩年沒登入關閉」不算（不會被同步停回去；2026-12-07）
+        if ($user->legacyBlocked() && $user->suspended_at !== null) {
             return $this->back($user, '這位會員在舊站還是停用／封鎖中，請先到舊站後台解除，大約 15 分鐘內會同步到新版。這裡沒有更動。');
         }
 
