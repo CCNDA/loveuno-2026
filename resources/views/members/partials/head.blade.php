@@ -41,7 +41,7 @@
                 @endif
                 <p class="meta">
                     最近登入：{{ $member->last_login_at ? \App\Support\Ago::days($member->last_login_at) : '—' }}
-                    ・最近更新：{{ $cp?->updated_at ? \App\Support\Ago::days($cp->updated_at) : '—' }}
+                    ・最近更新：{{ $cp?->content_updated_at ? \App\Support\Ago::days($cp->content_updated_at) : '—' }}
                 </p>
             @endif
         </div>

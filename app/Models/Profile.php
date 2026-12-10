@@ -59,6 +59,20 @@ class Profile extends Model
 
     public $incrementing = false;
 
+    // 「最近更新」（Asana 1221374392480982）：會員在網站上改了資料才寫 content_updated_at。
+    // 舊站同步、排程都在 console 跑，不算——不然每 15 分鐘同步一次就會全部變成「今天」；舊站的時間由 legacy:sync-activity 搬
+    protected static function booted(): void
+    {
+        static::saving(function (self $p) {
+            if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+                return;
+            }
+            if (array_diff(array_keys($p->getDirty()), ['created_at', 'updated_at', 'content_updated_at']) !== []) {
+                $p->content_updated_at = now();
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -77,6 +91,7 @@ class Profile extends Model
             'love_history' => 'array',
             'photo_updated_at' => 'datetime',
             'cover_updated_at' => 'datetime',
+            'content_updated_at' => 'datetime',
         ];
     }
 
