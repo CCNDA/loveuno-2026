@@ -95,12 +95,27 @@ class SyncLegacyActivityTest extends TestCase
     {
         $u = $this->member(1000821, null, '2026-11-23 10:00:00');
         $p = Profile::find($u->id);
+        $this->actingAs($u);
 
         $p->touch();
         $this->assertSame('2026-11-23 10:00:00', $this->times($u)[1], '只動 updated_at 不算更新資料');
 
         $p->update(['job' => '老師']);
         $this->assertSame(now()->format('Y-m-d'), substr((string) $this->times($u)[1], 0, 10), '改了資料 → 今天');
+    }
+
+    public function test_admin_or_sync_editing_someone_else_does_not_count(): void
+    {
+        $u = $this->member(1000841, null, '2026-11-23 10:00:00');
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin);
+        Profile::find($u->id)->forceFill(['marital' => '已婚'])->save();   // 同 Admin/MemberAdminController 改婚姻狀態
+        $this->assertSame('2026-11-23 10:00:00', $this->times($u)[1], '管理員改的不算會員的最近更新');
+
+        auth()->logout();
+        Profile::find($u->id)->update(['job' => '工程師']);   // 同步、排程：沒有登入者
+        $this->assertSame('2026-11-23 10:00:00', $this->times($u)[1], '沒有登入者的不算');
     }
 
     public function test_member_page_shows_legacy_times(): void

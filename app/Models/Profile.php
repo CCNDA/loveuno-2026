@@ -59,12 +59,13 @@ class Profile extends Model
 
     public $incrementing = false;
 
-    // 「最近更新」（Asana 1221374392480982）：會員在網站上改了資料才寫 content_updated_at。
-    // 舊站同步、排程都在 console 跑，不算——不然每 15 分鐘同步一次就會全部變成「今天」；舊站的時間由 legacy:sync-activity 搬
+    // 「最近更新」（Asana 1221374392480982）：會員自己（登入者就是這位）改了資料才寫 content_updated_at。
+    // 管理員在後台改婚姻狀態、審照片、審愛情故事不算（小布 12/10 審查）；舊站同步、排程沒有登入者，也不算——
+    // 不然每 15 分鐘同步一次就會全部變成「今天」；舊站的時間由 legacy:sync-activity 搬
     protected static function booted(): void
     {
         static::saving(function (self $p) {
-            if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+            if (! auth()->check() || (int) auth()->id() !== (int) $p->user_id) {
                 return;
             }
             if (array_diff(array_keys($p->getDirty()), ['created_at', 'updated_at', 'content_updated_at']) !== []) {
