@@ -1609,3 +1609,13 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .note-fly { display: none !important; }
 }
 @media print { .motion-pending { opacity: 1 !important; transform: none !important; } }
+/* 單篇日記頁：誰按了阿們（只有作者看得到；熊叔叔 2026-12-05） */
+.amens { margin-top: 24px; }
+.amens h2 { font-size: 1.15rem; margin: 0 0 8px; }
+.amens:target, .amens:focus { outline: none; }
+.amen-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.amen-list a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--text); text-decoration: none; }
+.amen-list a:hover span { text-decoration: underline; }
+/* 約會留言板（12/9）：借用紙條討論串的卡片樣式，跟上面的約會內容隔開 */
+.meetup-board { margin-top: 24px; }
+.meetup-board > h2 { margin-top: 0; }

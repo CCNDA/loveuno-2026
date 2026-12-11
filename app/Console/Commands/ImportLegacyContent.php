@@ -23,6 +23,7 @@ use Throwable;
 // - 相簿：舊站大頭照以外的照片，一人最多 9 張（新版上限），不用審核（10/29「1不用」）
 // - 約會：舊站 result 0 等回覆、1／2 準備參加（日期過了新版自己算成「等確認」）、-1 婉拒、3 已參加；
 //   -2 有兩種：「超過約會時間未收到答覆」（data/check_if_expire.php 寫的）→ 等回覆（日期過了新版自己算成「超過約會時間」），其他 → 取消
+// - 約會留言板（12/9）：private_date_guestbook → meetup_messages，用 dateid 對到已經搬過的約會
 // - 愛的見證：1 公開、0 待審核、-1 不公開
 // - 阿們（熊叔叔 11/24「阿門和禮物也要搬」、甲「心情日記也加回阿們，全部搬」）：日記、彼此代禱上的 → diary_prayers；
 //   舊站同一人同一篇按兩次只算一次；會員在新版取消過的不再加回來
@@ -32,7 +33,7 @@ class ImportLegacyContent extends Command
 {
     protected $signature = 'legacy:import-content {dir : legacy_export_content.php 的輸出目錄} {--dry-run : 只算筆數} {--update-from-legacy : 公測增量：已經搬過的日記／代禱用舊站新值更新、舊站刪掉的也刪（新版改過的不動）}';
 
-    protected $description = '匯入舊站的日記、回覆、代禱、好友、留言板（變紙條）、相簿、約會、愛的見證、阿們、禮物';
+    protected $description = '匯入舊站的日記、回覆、代禱、好友、留言板（變紙條）、相簿、約會、約會留言、愛的見證、阿們、禮物';
 
     private array $users = [];
 
@@ -79,7 +80,7 @@ class ImportLegacyContent extends Command
             fn () => $this->posts($dir, 'diary', false), fn () => $this->posts($dir, 'pray', true),
             fn () => $this->replies($dir, 'diary_reply', 'diary'), fn () => $this->replies($dir, 'pray_reply', 'pray'),
             fn () => $this->friends($dir), fn () => $this->guestbook($dir), fn () => $this->album($dir),
-            fn () => $this->dates($dir), fn () => $this->testimonies($dir),
+            fn () => $this->dates($dir), fn () => $this->dateMessages($dir), fn () => $this->testimonies($dir),
             fn () => $this->amens($dir), fn () => $this->gifts($dir),
         ] as $step) {
             DB::transaction($step);
@@ -473,6 +474,45 @@ class ImportLegacyContent extends Command
             ]);
             $this->stats['date']['new']++;
         }
+    }
+
+    // 約會留言板（舊站 private_date_guestbook；熊叔叔 12/9「約會也要有留言板」，Asana 1221307820507553）
+    // 用 dateid 對到上面搬好的約會；約會或留言的人沒搬進來、留言的人不是約會雙方的都略過
+    private function dateMessages(string $dir): void
+    {
+        $this->start('dateguestbook');
+        $have = $this->have('meetup_messages', 'private_date_guestbook');
+        $meetups = DB::table('meetups')->where('legacy_source', 'private_date')->get(['id', 'legacy_id', 'sender_id', 'recipient_id'])->keyBy('legacy_id');
+        $batch = [];
+        foreach ($this->rows("{$dir}/dateguestbook.jsonl") as $r) {
+            $id = (int) $r['legacy_id'];
+            if (isset($have[$id])) {
+                $this->stats['dateguestbook']['exists']++;
+
+                continue;
+            }
+            $m = $meetups[(int) ($r['date'] ?? 0)] ?? null;
+            $user = $this->users[(int) ($r['from'] ?? 0)] ?? null;
+            $body = trim((string) ($r['body'] ?? ''));
+            if (! $m || ! $user || $body === '') {
+                $this->skip('dateguestbook', ! $m ? '約會沒搬進來' : (! $user ? '留言的人沒搬進來' : '沒有內容'));
+
+                continue;
+            }
+            if (! in_array($user, [(int) $m->sender_id, (int) $m->recipient_id], true)) {
+                $this->skip('dateguestbook', '留言的人不是約會雙方');
+
+                continue;
+            }
+            $at = $this->time($r['at'] ?? null) ?? now();
+            $batch[] = ['legacy_source' => 'private_date_guestbook', 'legacy_id' => $id, 'meetup_id' => $m->id, 'user_id' => $user,
+                'body' => $body, 'created_at' => $at, 'updated_at' => $at];
+            $this->stats['dateguestbook']['new']++;
+            if (count($batch) >= 500) {
+                $this->flush('meetup_messages', $batch);
+            }
+        }
+        $this->flush('meetup_messages', $batch);
     }
 
     private function testimonies(string $dir): void

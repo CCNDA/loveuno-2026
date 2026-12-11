@@ -48,6 +48,23 @@
     <ul class="rel-actions"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}">@include('partials.icon', ['name' => 'flag'])<span>檢舉這篇日記</span></a></li></ul>
 @endif
 
+@if ($amens !== null)
+{{-- 只有作者看得到：誰按了阿們／為你禱告（熊叔叔 2026-12-05）。日記卡片上阿們那顆（自己的日記）會連到這裡 --}}
+<section aria-labelledby="amens-title" class="amens" id="amens" tabindex="-1">
+    <h2 id="amens-title">{{ $diary->is_prayer ? '為你禱告的人' : '說阿們的人' }}（{{ $diary->amens_count }}）</h2>
+    @if ($amens->isEmpty())
+        <p class="hint">還沒有人{{ $diary->is_prayer ? '按「為你禱告」' : '按「阿們」' }}。</p>
+    @else
+        <ul class="amen-list">
+            @foreach ($amens as $a)
+                <li><a href="{{ route('members.show', $a->user) }}">@include('partials.avatar', ['user' => $a->user, 'size' => 'sm'])<span>{{ $a->user->name }}</span></a></li>
+            @endforeach
+        </ul>
+        <p class="hint">這份名單只有您自己看得到。</p>
+    @endif
+</section>
+@endif
+
 <section aria-labelledby="comments-title" class="comments">
     <h2 id="comments-title" tabindex="-1">留言（{{ $comments->count() }}）</h2>
 

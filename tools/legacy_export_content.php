@@ -3,9 +3,10 @@
 // 熊叔叔 2026-10-30 TG「3都搬」。對照表在 docs/legacy-migration.md。Asana 1215470856990770。
 //
 // 用法（ubuntu 身分）：
-//   php legacy_export_content.php --cnf=<cora_ro 的設定檔，host=127.0.0.1> --out=/tmp/lu2026_content --kind=diary,pray,friend,guestbook,album,date,testi,aman,gift [--images]
+//   php legacy_export_content.php --cnf=<cora_ro 的設定檔，host=127.0.0.1> --out=/tmp/lu2026_content --kind=diary,pray,friend,guestbook,album,date,dateguestbook,testi,aman,gift [--images]
 //
-// 每一種寫一個 JSONL（一行一筆）：diary／diary_reply／pray／pray_reply／friend／guestbook／album／date／testi／aman／gift.jsonl
+// 每一種寫一個 JSONL（一行一筆）：diary／diary_reply／pray／pray_reply／friend／guestbook／album／date／dateguestbook／testi／aman／gift.jsonl
+// - dateguestbook：約會留言板（private_date_guestbook，12/9）；匯入端用 dateid 對約會，所以約會（date）要先搬或同一批
 // - aman：日記（type 1）、彼此代禱（type 7）上的「阿們」；沒有時間欄，不能用 --since（熊叔叔 11/24「阿門和禮物也要搬」）
 // - gift：禮物，giftid 照舊站原值（1～24），匯入端「二換一」對到新版 12 種
 // - 文字照舊站存法還原：emoji_decode（用舊站自己的 h2019/emoji_lib.php）、<br> → 換行、&lt; &gt; 等還原、‵ → '
@@ -27,7 +28,7 @@ declare(strict_types=1);
 
 $opts = getopt('', ['cnf:', 'out:', 'kind:', 'images', 'images-after::', 'images-upto::', 'web::', 'r2::', 'db::', 'since::', 'min-free-gb::', 'photo-ref']);
 $kinds = array_filter(explode(',', (string) ($opts['kind'] ?? '')));
-$known = ['diary', 'pray', 'friend', 'guestbook', 'album', 'date', 'testi', 'aman', 'gift'];
+$known = ['diary', 'pray', 'friend', 'guestbook', 'album', 'date', 'dateguestbook', 'testi', 'aman', 'gift'];
 if (empty($opts['cnf']) || empty($opts['out']) || ! $kinds || array_diff($kinds, $known)) {
     fwrite(STDERR, "用法：php legacy_export_content.php --cnf=<唯讀設定檔> --out=<輸出目錄> --kind=" . implode(',', $known) . " [--images]\n");
     exit(2);
@@ -246,6 +247,13 @@ if (in_array('date', $kinds, true)) {
             'activity' => legacy_text($r['activity']), 'single' => legacy_text($r['single']), 'message' => legacy_text($r['msg']),
             'at' => legacy_time($r['timestamp']), 'result' => (int) $r['result'], 'result_at' => legacy_time($r['result_timestamp']),
             'result_msg' => legacy_text($r['result_msg'])]);
+}
+
+if (in_array('dateguestbook', $kinds, true)) {
+    // 約會留言板「關於本約會的留言」（member/show_private_date.php）：sender 在 dateid 那個約會下留言（熊叔叔 12/9，Asana 1221307820507553）
+    $write('dateguestbook', $q('SELECT id, dateid, sender, msg, timestamp FROM private_date_guestbook', 'timestamp >= ?', ' ORDER BY id'),
+        fn (array $r) => ['legacy_id' => (int) $r['id'], 'date' => (int) $r['dateid'], 'from' => (int) $r['sender'],
+            'body' => legacy_text($r['msg']), 'at' => legacy_time($r['timestamp'])]);
 }
 
 if (in_array('testi', $kinds, true)) {

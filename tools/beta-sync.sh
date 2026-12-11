@@ -58,9 +58,10 @@ if [ "$MODE" = inc ]; then
   since=$(TZ=Asia/Taipei date -d "$last 5 minutes ago" '+%F %T') || { log "🔴 inc：算不出 since"; exit 1; }
   log "inc：since $since"
   run "匯出帳號" php "$APP/tools/legacy_export.php" --cnf="$cnf" --db="$OLDDB" --out="$out/acc" --web="$OLDWEB" --since="$since"
-  run "匯出內容" php "$APP/tools/legacy_export_content.php" --cnf="$cnf" --db="$OLDDB" --out="$out/con" --web="$OLDWEB" --kind=diary,pray,guestbook,date,testi,gift --since="$since" --photo-ref   # 11/30：補 --photo-ref，不然新日記的照片沒搬（熊叔叔 TG「心情日記沒有出現圖片」）
+  run "匯出內容" php "$APP/tools/legacy_export_content.php" --cnf="$cnf" --db="$OLDDB" --out="$out/con" --web="$OLDWEB" --kind=diary,pray,guestbook,date,dateguestbook,testi,gift --since="$since" --photo-ref   # 11/30：補 --photo-ref，不然新日記的照片沒搬（熊叔叔 TG「心情日記沒有出現圖片」）
   run "匯入帳號" bash -c "cd '$APP' && php artisan legacy:import-export '$out/acc' --update-from-legacy"
   run "匯入內容" bash -c "cd '$APP' && php artisan legacy:import-content '$out/con' --update-from-legacy"
+  run "最近登入／更新" bash -c "cd '$APP' && php artisan legacy:sync-activity"   # 12/10 熊叔叔「最近更新/最近登入 時間怪怪的」：舊站 login_date 不會動 modify_date，所以每次全表比（Asana 1221374392480982）
   echo "$now" > "$STATE/last_inc.tmp" && mv "$STATE/last_inc.tmp" "$STATE/last_inc"
 else
   log "full：好友對帳、阿們"
