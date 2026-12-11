@@ -86,21 +86,24 @@
     @if ($messages->isEmpty())
         <p class="hint">目前還沒有留言。</p>
     @else
-        <ol class="note-list">
+        {{-- 12/11 熊叔叔 TG「約會的留言也需要調整呈現方式」：跟紙條串一樣畫成貼上去的小紙條（樣式在 app.css .note-paper），
+             署名在 HTML 裡排在內文前面（報讀先聽到是誰），畫面上排到右下。 --}}
+        <ol class="note-list note-paper">
             @foreach ($messages as $msg)
                 @php($mine = $msg->user_id === (int) $me->id)
-                <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }}" id="meetup-msg-{{ $msg->id }}">
-                    <div class="note-head">
+                @php($long = mb_strlen($msg->body) > 120 || substr_count($msg->body, "\n") >= 4)
+                <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }}{{ $long ? ' note-long' : '' }}" id="meetup-msg-{{ $msg->id }}">
+                    <div class="note-sign">
                         @if ($mine)
                             @include('partials.avatar', ['user' => $me, 'size' => 'sm'])
-                            <p class="note-who">我<span class="visually-hidden">：</span></p>
+                            <p class="note-who">我<span class="visually-hidden">留言：</span></p>
                         @else
                             <a class="note-person" href="{{ route('members.show', $msg->user) }}" title="看 {{ $msg->user->name }} 的檔案">
                                 @include('partials.avatar', ['user' => $msg->user, 'size' => 'sm'])
-                                <span class="note-who">{{ $msg->user->name }}<span class="visually-hidden">（看檔案）：</span></span>
+                                <span class="note-who">{{ $msg->user->name }}<span class="visually-hidden">（看檔案）留言：</span></span>
                             </a>
                         @endif
-                        <p class="note-time"><time datetime="{{ $msg->created_at->toIso8601String() }}">{{ $msg->created_at->shown()->format('Y-m-d H:i') }}</time></p>
+                        <p class="note-time">@include('partials.paper-when', ['at' => $msg->created_at])</p>
                     </div>
                     <div class="note-body">{!! nl2br(e($msg->body)) !!}</div>
                 </li>

@@ -77,6 +77,26 @@ class MeetupMessageTest extends TestCase
         Notification::assertSentTimes(NewActivity::class, 2);
     }
 
+    // 熊叔叔 12/11 TG「約會的留言也需要調整呈現方式」→ 跟紙條串一樣的紙條（Asana 1221412822373360 同批）
+    public function test_board_is_paper_slips_with_signature(): void
+    {
+        Notification::fake();
+        $this->withoutDefer();
+        [$he, $she, $m] = $this->pair();
+        $this->travelTo(now()->setTime(19, 12));
+        $this->actingAs($he)->post(route('meetups.messages.store', $m), ['body' => '好，門口見'])->assertRedirect();
+        $this->actingAs($she)->post(route('meetups.messages.store', $m), ['body' => str_repeat('那天我會早點到，先幫你占位子。', 10)])->assertRedirect();
+
+        $html = $this->actingAs($he)->get(route('meetups.show', $m))->assertOk()->getContent();
+        $this->assertStringContainsString('<ol class="note-list note-paper">', $html);
+        $this->assertStringNotContainsString('class="note-head"', $html);
+        $this->assertStringContainsString('今天 19:12', $html);
+        $this->assertMatchesRegularExpression('/class="note note-theirs note-long"/', $html, '字多的留言要另排');
+        $this->assertMatchesRegularExpression('/class="note note-mine"/', $html);
+        $i = strpos($html, '好，門口見');
+        $this->assertLessThan($i, strrpos(substr($html, 0, $i), 'class="note-sign"'), '署名排在內文前面');
+    }
+
     public function test_can_post_in_any_state(): void
     {
         Notification::fake();
