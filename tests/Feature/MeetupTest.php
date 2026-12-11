@@ -66,6 +66,19 @@ class MeetupTest extends TestCase
         $this->assertSame(20, $he->fresh()->points);
     }
 
+    // 熊叔叔 12/11 TG「約會選項加一個其他」（Asana 1221412822373360）
+    public function test_activity_other_can_be_chosen_and_shown(): void
+    {
+        Notification::fake();
+        [$he, $she] = $this->pair();
+        $this->actingAs($he)->get("/members/{$she->id}/date")->assertOk()->assertSee('<option value="other"', false)->assertSee('其他');
+        $this->actingAs($he)->post("/members/{$she->id}/date", $this->form(['activity' => 'other']))->assertRedirect()->assertSessionHasNoErrors();
+        $m = Meetup::sole();
+        $this->assertSame('other', $m->activity);
+        $this->actingAs($she)->get(route('meetups.show', $m))->assertOk()->assertSeeInOrder(['活動類型', '其他']);
+        $this->actingAs($he)->get(route('meetups.index'))->assertOk()->assertSee('其他');
+    }
+
     public function test_not_enough_points_sends_nothing(): void
     {
         [$he, $she] = $this->pair();
