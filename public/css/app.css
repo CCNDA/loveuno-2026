@@ -1104,6 +1104,7 @@ main.auth-card .field input:not([type=checkbox]):not([type=radio]), main.auth-ca
 main.auth-card .button { display: flex; width: 100%; justify-content: center; border-radius: 999px; background: var(--plum); }
 main.auth-card .button:hover { background: #4f3842; }
 main.auth-card .button-secondary { background: #fff; color: var(--plum); border: 2px solid var(--plum); }
+main.auth-card .button-secondary:hover { background: #f6eff2; color: var(--plum); } /* 上一行 .button:hover 權重比較高，次要按鈕會變深底配深字（小雙 12/11） */
 
 /* 愛的見證內文（設計稿 274:8672）：照片最上、兩位名字一列置中、標題置中、內文；用 flex order 排，原始碼順序不動（螢幕閱讀器先念標題） */
 .page-card article[aria-labelledby="story-title"] { display: flex; flex-direction: column; max-width: 52rem; margin-left: auto !important; margin-right: auto !important; }
@@ -1585,7 +1586,8 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .nav a:focus-visible, .link-button:focus-visible { background: rgba(255,255,255,.55); }
 .action-button:focus-visible { background: #fdf3ec; }
 .note-send:focus-visible { background: #a8432f; }
-main.auth-card .button:focus-visible { background: #4f3842; }
+main.auth-card .button:not(.button-secondary):focus-visible { background: #4f3842; }
+main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var(--plum); }
 .pill-action { transition: filter .15s ease; }
 .pill-action:focus-visible { filter: brightness(.95); }
 

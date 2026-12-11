@@ -31,10 +31,12 @@
     function prepare(root) {
         if (!io) { return; }
         var vh = window.innerHeight || document.documentElement.clientHeight;
-        Array.prototype.forEach.call((root || document).querySelectorAll(SELECTOR), function (el) {
-            if (el.dataset.motion) { return; }
+        // 先讀（全部位置）再寫（標記、加 class）：交替讀寫會每張卡片都強制重排一次（小雙 12/11）
+        var fresh = Array.prototype.filter.call((root || document).querySelectorAll(SELECTOR), function (el) { return !el.dataset.motion; });
+        var below = fresh.map(function (el) { return el.getBoundingClientRect().top >= vh; }); // 已經在畫面裡（或在上面）：照原樣顯示
+        fresh.forEach(function (el, i) {
             el.dataset.motion = '1';
-            if (el.getBoundingClientRect().top < vh) { return; } // 已經在畫面裡（或在上面）：照原樣顯示
+            if (!below[i]) { return; }
             el.classList.add('motion-pending');
             io.observe(el);
         });
@@ -42,6 +44,12 @@
 
     prepare(document);
     document.addEventListener('wall:more', function () { prepare(document); }); // 日記牆往下拉接的下一批
+    document.addEventListener('focusin', function (e) {
+        var card = e.target && e.target.closest ? e.target.closest('.motion-pending') : null;
+        if (!card || !io) { return; }
+        io.unobserve(card);
+        card.classList.remove('motion-pending', 'motion-in');
+    });
 
     // ---- 2. 傳紙條：小信封飛出去 ----
     var SVG = '<svg viewBox="0 0 36 28" width="36" height="28" aria-hidden="true" focusable="false">' +
