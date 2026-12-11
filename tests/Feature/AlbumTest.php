@@ -57,11 +57,12 @@ class AlbumTest extends TestCase
         Storage::fake('avatars');
         $me = $this->member('我');
         for ($i = 0; $i < AlbumPhoto::MAX; $i++) {
-            $this->actingAs($me)->post('/me/album', ['photos' => [UploadedFile::fake()->image("p{$i}.png", 400, 400)]])->assertRedirect();
+            // 寬度不同＝不同照片：防重複送出（once）比的是檔案內容，一模一樣的圖 10 秒內只收一次
+            $this->actingAs($me)->post('/me/album', ['photos' => [UploadedFile::fake()->image("p{$i}.png", 400 + $i, 400)]])->assertRedirect();
         }
         $this->assertSame(9, AlbumPhoto::count());
         $this->actingAs($me)->get('/me/album')->assertSee('相簿滿了');
-        $this->actingAs($me)->post('/me/album', ['photos' => [UploadedFile::fake()->image('x.png', 400, 400)]])
+        $this->actingAs($me)->post('/me/album', ['photos' => [UploadedFile::fake()->image('x.png', 450, 400)]])
             ->assertSessionHasErrors(['photos' => '相簿最多 9 張，請先刪掉一張再放。']);
         $this->assertSame(9, AlbumPhoto::count());
 

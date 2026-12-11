@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
  * 只有第一次會真的處理；第二次直接帶回上一頁、說「已經送出了」，不會再存一次。
  *
  * - 用 Cache::add：資料庫快取是 INSERT，兩個請求同時到也只有一個拿得到（連按兩下就是同時到）。
- * - 第一次失敗（驗證錯誤、4xx／5xx）就馬上放掉，讓人改完可以立刻重送，不會被誤擋。
+ * - 只有成功轉址才留著；第一次失敗（驗證錯誤、4xx／5xx）或回的是頁面（確認頁）就馬上放掉，不會被誤擋。
  * - 只比對內容：內容不一樣（例如真的想再寫一張）不受影響。
  */
 class OnceSubmit
@@ -35,9 +35,11 @@ class OnceSubmit
 
         $response = $next($request);
 
-        $failed = $response->getStatusCode() >= 400
-            || ($request->hasSession() && $request->session()->has('errors'));
-        if ($failed) {
+        // 只有「存好了、轉址走」才算送出。回 2xx 頁面的（送禮第一步的確認頁）不算：
+        // 不放掉的話，確認頁按「回去修改」再原樣送出，會被說成「已經送出了」，其實沒送（小布 12/11 審查）。
+        $done = $response->isRedirection()
+            && ! ($request->hasSession() && $request->session()->has('errors'));
+        if (! $done) {
             Cache::forget($key);
         }
 
@@ -54,7 +56,9 @@ class OnceSubmit
         foreach ($request->allFiles() as $name => $file) {
             foreach (is_array($file) ? $file : [$file] as $i => $f) {
                 if ($f instanceof UploadedFile) {
-                    $files[$name . '.' . $i] = $f->getClientOriginalName() . ':' . $f->getSize();
+                    // 比內容不比檔名：iPhone 上傳的照片檔名常常都是 image.jpg（小布 12/11）
+                    $path = $f->getRealPath();
+                    $files[$name . '.' . $i] = ($path && is_file($path) ? sha1_file($path) : $f->getClientOriginalName()) . ':' . $f->getSize();
                 }
             }
         }

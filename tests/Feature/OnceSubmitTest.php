@@ -75,6 +75,52 @@ class OnceSubmitTest extends TestCase
         $this->assertSame(1, Note::count());
     }
 
+    // 小布 12/11 審查：送禮第一步回的是確認頁（200），不能當成「已送出」把鑰匙留著
+    public function test_gift_confirm_page_twice_shows_confirm_both_times(): void
+    {
+        $a = $this->member('甲');
+        $b = $this->member('乙');
+        \App\Support\Points::award($a, 'test', 'seed', 10, '測試用');
+
+        $this->actingAs($a)->post("/members/{$b->id}/gift", ['item' => 11, 'message' => '平安'])->assertOk()->assertSee('確認送禮物給 乙');
+        // 確認頁按「回去修改」、什麼都沒改又按送出 → 還是確認頁，不是「已經送出了」
+        $this->actingAs($a)->post("/members/{$b->id}/gift", ['item' => 11, 'message' => '平安'])->assertOk()->assertSee('確認送禮物給 乙');
+        $this->assertSame(0, \App\Models\Gift::count());
+    }
+
+    public function test_gift_send_twice_in_a_row_is_sent_and_charged_once(): void
+    {
+        $a = $this->member('甲');
+        $b = $this->member('乙');
+        \App\Support\Points::award($a, 'test', 'seed', 10, '測試用');
+        $before = (int) \Illuminate\Support\Facades\DB::table('users')->where('id', $a->id)->value('points');
+
+        $send = ['step' => 'send', 'item' => 11, 'message' => '平安'];
+        $this->actingAs($a)->post("/members/{$b->id}/gift", $send)->assertRedirect("/members/{$b->id}");
+        $this->actingAs($a)->from("/members/{$b->id}/gift")->post("/members/{$b->id}/gift", $send)
+            ->assertSessionHas('status', '剛剛已經送出了，不用再按一次。');
+
+        $this->assertSame(1, \App\Models\Gift::count());
+        $after = (int) \Illuminate\Support\Facades\DB::table('users')->where('id', $a->id)->value('points');
+        $this->assertLessThanOrEqual(3, $before - $after); // 只扣一次（3 點；第一次送出可能另加每日登入 1 點）
+    }
+
+    // 小布 12/11：iPhone 上傳的照片檔名常常都是 image.jpg → 要比內容，不是比檔名
+    public function test_album_compares_photo_content_not_file_name(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('avatars');
+        $a = $this->member('甲');
+        $photo = fn (int $w) => \Illuminate\Http\UploadedFile::fake()->image('image.jpg', $w, 400);
+
+        $this->actingAs($a)->post('/me/album', ['photos' => [$photo(400)]])->assertRedirect();
+        $this->actingAs($a)->post('/me/album', ['photos' => [$photo(401)]])->assertRedirect(); // 同檔名、不同照片
+        $this->assertSame(2, \App\Models\AlbumPhoto::count());
+
+        $this->actingAs($a)->post('/me/album', ['photos' => [$photo(401)]])
+            ->assertSessionHas('status', '剛剛已經送出了，不用再按一次。'); // 同一張又傳一次
+        $this->assertSame(2, \App\Models\AlbumPhoto::count());
+    }
+
     public function test_layout_loads_the_front_end_guard(): void
     {
         $a = $this->member('甲');
