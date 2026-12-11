@@ -24,6 +24,10 @@
                 @if ($diary->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif
             </p>
         </div>
+        @if ($diary->isOwnedBy(auth()->user()))
+            {{-- 熊叔叔 12/11 TG「日記修改在右上比較顯著」（附截圖圈右上角）：自己的日記，卡片右上放「修改」；刪掉仍在卡片下面 --}}
+            <a class="button button-light diary-edit-top" href="{{ route('diaries.edit', $diary) }}">@include('partials.icon', ['name' => 'edit'])<span>修改</span><span class="visually-hidden">這篇{{ $diary->is_prayer ? '代禱事項' : '日記' }}</span></a>
+        @endif
     </header>
     <h1>{{ $diary->title }}</h1>
     <div class="diary-body">{!! nl2br(e($diary->body)) !!}</div>

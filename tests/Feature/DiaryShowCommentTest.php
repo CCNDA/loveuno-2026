@@ -34,6 +34,22 @@ class DiaryShowCommentTest extends TestCase
             ->assertOk()->assertSee('name="body"', false)->assertDontSee('的朋友以後才能留言');
     }
 
+    // 熊叔叔 12/11 TG「日記修改在右上比較顯著」：自己的日記卡片頭（右上）有「修改」，別人看不到
+    public function test_owner_sees_edit_button_in_card_head(): void
+    {
+        $author = $this->member('作者');
+        $friend = $this->member('朋友');
+        $this->befriend($author, $friend);
+        $d = Diary::factory()->for($author)->create(['title' => '一篇日記']);
+
+        $html = $this->actingAs($author)->get("/diaries/{$d->id}")->assertOk()->getContent();
+        $head = substr($html, strpos($html, '<header class="wall-card-head">'));
+        $head = substr($head, 0, strpos($head, '</header>'));
+        $this->assertStringContainsString('class="button button-light diary-edit-top" href="' . route('diaries.edit', $d) . '"', $head);
+
+        $this->actingAs($friend)->get("/diaries/{$d->id}")->assertOk()->assertDontSee('diary-edit-top', false);
+    }
+
     public function test_stranger_still_sees_the_hint(): void
     {
         $author = $this->member('作者');
