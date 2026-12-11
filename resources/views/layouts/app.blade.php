@@ -14,6 +14,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @if (auth()->user()?->font_family === 'huninn')<link rel="stylesheet" href="{{ asset('css/huninn.css') }}?v={{ $appVersion }}">@endif
     <script src="{{ asset('js/tz.js') }}?v={{ $appVersion }}" defer></script>
+    <script src="{{ asset('js/once.js') }}?v={{ $appVersion }}" defer></script>
     <meta name="theme-color" content="#E5BBA2">
 </head>
 <body @auth class="has-bottom-nav" @endauth>
