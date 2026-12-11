@@ -42,13 +42,16 @@ class SyncLegacyActivity extends Command
                     }
                     $ld = (string) $r->login_date;
                     if ($valid($ld) && $ld > $current) {
-                        $dry || DB::table('users')->where('id', $uid)->update(['last_login_at' => $ld]);
-                        $login++;
+                        // 資料庫層再比一次：讀快照之後會員剛好在新版登入（或匯入同時在寫），不倒退蓋掉（小雙 12/11）
+                        $login += $dry ? 1 : DB::table('users')->where('id', $uid)
+                            ->where(fn ($w) => $w->whereNull('last_login_at')->orWhere('last_login_at', '<', $ld))
+                            ->update(['last_login_at' => $ld]);
                     }
                     $md = (string) $r->modify_date;
                     if (array_key_exists($uid, $profiles) && $valid($md) && $md > $profiles[$uid]) {
-                        $dry || DB::table('profiles')->where('user_id', $uid)->update(['content_updated_at' => $md]);
-                        $updated++;
+                        $updated += $dry ? 1 : DB::table('profiles')->where('user_id', $uid)
+                            ->where(fn ($w) => $w->whereNull('content_updated_at')->orWhere('content_updated_at', '<', $md))
+                            ->update(['content_updated_at' => $md]);
                     }
                 }
             });

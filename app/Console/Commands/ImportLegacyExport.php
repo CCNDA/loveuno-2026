@@ -265,7 +265,8 @@ class ImportLegacyExport extends Command
             $kind = 'dormant';
         }
         $dormant = $kind === 'dormant';
-        // 藏不藏：久未登入關閉、而且新版沒有比舊站關閉更新（或兩年內）的登入。要在 syncLastLogin 之前算（看的是新版自己的登入）。
+        // 藏不藏：久未登入關閉、而且新版沒有比舊站關閉更新（或兩年內）的登入。last_login_at 可能已經是舊站搬來的值
+        // （上次匯入的 syncLastLogin、每 15 分鐘的 legacy:sync-activity），所以 hideDormant 只認比舊站 login_date 新的才算新版登入（小雙 12/11）。
         // 小布 2026-12-07 審 febf5c2：公測期間新版登入不會寫回舊站 login_date，舊站排程照樣會把人關掉，不能因此把剛在新版登入的人藏起來
         $hide = $dormant && self::hideDormant($user->last_login_at, $m);
         // 上次同步時舊站是不是封鎖／停用中（兩年沒登入關閉不算：那種新版沒有停他，也不該被同步解掉新版後台自己停的）
@@ -576,6 +577,10 @@ class ImportLegacyExport extends Command
             return true;
         }
         $last = Carbon::parse($lastLoginAt, config('app.timezone'));
+        $legacyLogin = self::legacyTime($m['login_date'] ?? null);
+        if ($legacyLogin !== null && $last->lte($legacyLogin)) {
+            return true;   // 這個時間是舊站搬來的，不是在新版登入（小雙 12/11：legacy:sync-activity 會先把舊站 login_date 寫進 last_login_at）
+        }
         $closed = self::legacyTime($m['dormant_mailed_at'] ?? null);
 
         return ! ($last->gte(now()->subYears(2)) || ($closed !== null && $last->gt($closed)));
@@ -587,8 +592,8 @@ class ImportLegacyExport extends Command
     public static function syncLastLogin(int $userId, array $m): bool
     {
         $at = self::legacyTime($m['login_date'] ?? null)?->setTimezone(config('app.timezone'));
-        if ($at === null) {
-            return false;
+        if ($at === null || $at->gt(now()->addHour())) {
+            return false;   // 未來時間是壞值：寫進去之後真的登入都比不贏它，也永遠不會被當久未登入（小雙 12/11，同 legacy:sync-activity）
         }
 
         return DB::table('users')->where('id', $userId)
