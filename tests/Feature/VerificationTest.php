@@ -169,4 +169,25 @@ class VerificationTest extends TestCase
             ->assertSessionHasErrorsIn('id', ['photo' => '照片太大了，請選 5MB 以下的。']);
         $this->assertSame(0, Verification::where('user_id', $me->id)->count());
     }
+
+    // 小布 12/12 審：兩個欄位都有值時以相簿為準；相簿那張不合格就整筆擋（不會改用拍照那張）
+    public function test_when_both_sent_album_wins_and_bad_album_blocks(): void
+    {
+        Storage::fake('avatars');
+        $me = $this->member('我');
+        $this->actingAs($me)->post('/me/verify/id', [
+            'photo' => UploadedFile::fake()->image('album.png', 640, 480),
+            'photo_camera' => UploadedFile::fake()->image('cam.jpg', 1200, 900),
+        ])->assertSessionHasNoErrors()->assertRedirect('/me/verify');
+        $path = Verification::where('user_id', $me->id)->value('file_path');
+        [$w, $h] = getimagesizefromstring(Storage::disk('avatars')->get($path));
+        $this->assertSame([640, 480], [$w, $h]); // 存的是相簿那張（640×480），不是拍照那張（1200×900）
+
+        $me2 = $this->member('我二');
+        $this->actingAs($me2)->from('/me/verify')->post('/me/verify/id', [
+            'photo' => UploadedFile::fake()->create('doc.pdf', 100, 'application/pdf'),
+            'photo_camera' => UploadedFile::fake()->image('cam.jpg', 1200, 900),
+        ])->assertSessionHasErrorsIn('id', 'photo');
+        $this->assertSame(0, Verification::where('user_id', $me2->id)->count());
+    }
 }

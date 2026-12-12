@@ -1176,12 +1176,12 @@ main.auth-card .button-secondary:hover { background: #f6eff2; color: var(--plum)
 /* 12/12 拍照大框為主；相簿是框下面一行小連結（熊叔叔「以攝影為主、相簿為輔」）；規格清單、預覽、送出鈕在下面 */
 .verify-pick { position: relative; display: flex; flex-direction: column; gap: 8px; }
 .center-main .verify-pick label.camera-box { display: flex; flex-direction: column; }
-.verify-alt { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 44px; color: var(--muted); font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.verify-alt img { opacity: .8; }
-.verify-alt:hover { color: var(--text, #333); }
+.verify-alt { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 44px; padding: 6px 18px 6px 12px; border: 1px dashed #8c857b; border-radius: 999px; background: #fdf8f3; color: #5f574d; font-size: .9rem; cursor: pointer; overflow-wrap: anywhere; } /* 熊叔叔：不要純文字太單調 → 小一號的虛線膠囊鈕，比拍照框輕 */
+.verify-alt img { width: 24px; height: 24px; flex: none; }
+.verify-alt:hover { background: #f6ece2; border-style: solid; }
 .verify-input:focus-visible + .camera-box, .verify-input:focus-visible + .verify-alt { outline: 3px solid var(--focus); outline-offset: 2px; }
 .verify-input[aria-invalid="true"] + .camera-box { border-color: var(--error); }
-.center-main input.verify-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; }
+.center-main input.verify-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; opacity: 0; clip: rect(0 0 0 0); } /* 小布：不要留 1px 點 */
 .verify-spec { margin: 8px 0 0; padding-left: 1.2em; }
 .verify-preview { margin-top: 10px; }
 .verify-preview-img { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; }
