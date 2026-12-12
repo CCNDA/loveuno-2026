@@ -147,8 +147,9 @@ class ImportLegacyExport extends Command
                     // 別人看不到，等他回來登入（跟舊站一樣）；新版最近登入過的不藏（--refresh 重搬時才會遇到）
                     'legacy_dormant_hidden' => $kind === 'dormant' && self::hideDormant($user->last_login_at, $m),
                     // 舊站交友檔案沒完成或本人關閉：別人看不到（熊叔叔 2026-12-12 TG 甲）。匯出檔沒有 complete1 就不藏
-                    'legacy_profile_hidden' => self::profileHidden($m, $kind, $user->legacy_profile_opened_at) ?? false,
+                    'legacy_profile_hidden' => self::profileHidden($m, $kind, $opened = self::profileOpenedAt($user, $m)) ?? false,
                     'legacy_profile_state' => is_numeric($m['complete1'] ?? null) ? (int) $m['complete1'] : null,
+                    'legacy_profile_opened_at' => $opened,
                     // 未啟用的不幫他驗證（舊站本來就還沒啟用）；新版已經驗證過的不改回去
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
@@ -316,9 +317,12 @@ class ImportLegacyExport extends Command
             $changed = true;
         }
         // 交友檔案沒完成／本人關閉：公測期間照舊站（他在舊站開啟或填完，下次同步就出現）。匯出檔沒有 complete1 就不動
-        $profileHidden = self::profileHidden($m, $kind, $user->legacy_profile_opened_at);
-        if ($profileHidden !== null && ($profileHidden !== (bool) $user->legacy_profile_hidden || (int) $m['complete1'] !== $user->legacy_profile_state)) {
-            DB::table('users')->where('id', $user->id)->update(['legacy_profile_hidden' => $profileHidden, 'legacy_profile_state' => (int) $m['complete1']]);
+        $opened = self::profileOpenedAt($user, $m);
+        $profileHidden = self::profileHidden($m, $kind, $opened);
+        if ($profileHidden !== null && ($profileHidden !== (bool) $user->legacy_profile_hidden || (int) $m['complete1'] !== $user->legacy_profile_state
+            || ($opened !== null && $user->legacy_profile_opened_at === null))) {
+            DB::table('users')->where('id', $user->id)->update(['legacy_profile_hidden' => $profileHidden, 'legacy_profile_state' => (int) $m['complete1'],
+                'legacy_profile_opened_at' => $opened]);
             $changed = true;
         }
         if (self::syncLastLogin($user->id, $m)) {
@@ -516,6 +520,28 @@ class ImportLegacyExport extends Command
     // 匯出檔沒有 complete1（舊版匯出）回 null：不知道，不改。
     // 沒填完（0）的人在新版填完基本資料（legacy_profile_opened_at）就不藏（熊叔叔 2026-12-12 TG 甲），同步不會再藏回去；
     // 本人關閉（-1、-2）照舊站藏。
+    // 新版「填完基本資料」的時間。已經記過就用記過的；還沒記、舊站是沒填完（0）、而且現在資料已經填完、
+    // 本人在新版改過自己的個人資料（beta_audits actor = user:本人；管理員、同步都不算）→ 現在記上。
+    // 補上線前就填完的人：Profile saved 只在上線後本人再存一次才會觸發（小布 12/12 審 B1）。
+    // 不能看 content_updated_at：legacy:sync-activity 會把舊站 modify_date 搬進去
+    private static function profileOpenedAt(User $user, array $m): mixed
+    {
+        if ($user->legacy_profile_opened_at !== null || ! $user->exists) {
+            return $user->legacy_profile_opened_at;
+        }
+        if (! is_numeric($m['complete1'] ?? null) || (int) $m['complete1'] !== 0) {
+            return null;
+        }
+        $p = Profile::where('user_id', $user->id)->first();
+        if ($p === null || ! $p->basicComplete()) {
+            return null;
+        }
+        $self = DB::table('beta_audits')->where('table_name', $p->getTable())->where('record_id', (string) $p->getKey())
+            ->where('actor', 'user:' . $user->id)->exists();
+
+        return $self ? now() : null;
+    }
+
     private static function profileHidden(array $m, string $kind, mixed $openedOnNewSite = null): ?bool
     {
         $c1 = $m['complete1'] ?? null;
