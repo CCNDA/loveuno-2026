@@ -6,7 +6,7 @@
     {{-- 自己的日記：這顆不是按阿們，是去看「誰按了」的名單（熊叔叔 2026-12-05「本人日記按阿們是顯示誰按」）；名單在單篇頁、只有作者看得到 --}}
     @if ($d->isOwnedBy(auth()->user()))
     <a class="action-button" href="{{ route('diaries.show', $d) }}#amens">
-        <img src="{{ asset('images/brand/pray.svg') }}" alt="" width="24" height="24">
+        <img src="{{ asset('images/brand/pray.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24">
         <span>{{ $d->is_prayer ? '為你禱告' : '阿們' }}</span>
         <span class="action-count">{{ $d->amens_count }}<span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}，看是誰</span></span>
     </a>
@@ -17,7 +17,7 @@
         @if ($from === 'wall')@include('diaries.partials.wall-filter-inputs')@endif
         @if (($page ?? 1) > 1)<input type="hidden" name="page" value="{{ $page }}">@endif
         <button type="submit" class="action-button{{ $d->prayed_by_me ? ' is-on' : '' }}" aria-pressed="{{ $d->prayed_by_me ? 'true' : 'false' }}">
-            <img src="{{ asset('images/brand/pray.svg') }}" alt="" width="24" height="24">
+            <img src="{{ asset('images/brand/pray.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24">
             <span>{{ $d->is_prayer ? '為你禱告' : '阿們' }}</span>
             <span class="action-count"><span data-pray-count>{{ $d->prayers_count }}</span><span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}</span></span>
         </button>
@@ -29,7 +29,7 @@
     @php($opened = $toggle && ($errors->getBag('comment' . $d->id)->has('body') || (int) session('comments_open') === $d->id))
     <a class="action-button{{ $opened ? ' is-on' : '' }}" href="{{ route('diaries.show', $d) }}#comments-title"
        @if ($toggle) role="button" data-comments-toggle aria-controls="wall-comments-list-{{ $d->id }}" aria-expanded="{{ $opened ? 'true' : 'false' }}" @endif>
-        <img src="{{ asset('images/brand/comment.svg') }}" alt="" width="24" height="24">
+        <img src="{{ asset('images/brand/comment.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24">
         <span>留言</span>
         <span class="action-count">{{ $d->comments_count }}<span class="visually-hidden"> 則</span></span>
     </a>

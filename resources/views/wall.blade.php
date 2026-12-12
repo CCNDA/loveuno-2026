@@ -47,7 +47,7 @@
                  字用短的「寫日記／寫代禱」（熊叔叔 2026-12-05：手機上標題才不會被擠到換行）。 --}}
             <ul class="rel-actions wall-write">
                 <li><a href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="20" height="20"><span>寫日記</span></a></li>
-                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}" alt="" width="20" height="20"><span>寫代禱</span></a></li>
+                <li><a href="{{ route('diaries.create', ['kind' => 'prayer']) }}" data-write-dialog="1"><img src="{{ asset('images/brand/pray.svg') }}?v={{ $appVersion }}" alt="" width="20" height="20"><span>寫代禱</span></a></li>
             </ul>
         </div>
         @php

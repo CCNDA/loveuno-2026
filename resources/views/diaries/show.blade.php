@@ -30,11 +30,11 @@
                  用 <details>：沒有 JS 也能開關；js/owner-menu.js 補上點外面、按 Esc 關 --}}
             @php($kindName = $diary->is_prayer ? '代禱事項' : '日記')
             <details class="owner-menu">
-                {{-- 熊叔叔 12/12「跟為你禱告和留言同樣風格」：白底細框、裡面是淺褐圓底白色圖示（同 pray.svg／comment.svg） --}}
-                <summary class="owner-menu-btn" title="修改、刪除"><img src="{{ asset('images/brand/gear-badge.svg') }}" alt="" width="24" height="24"><span class="visually-hidden">這篇{{ $kindName }}的設定（修改、刪除）</span></summary>
+                {{-- 熊叔叔 12/12「跟為你禱告和留言同樣風格」：白底細框、裡面是圓底白色圖示（同 pray.svg／comment.svg；12/12 圓底改深 #A86F55，白線對比 4.1） --}}
+                <summary class="owner-menu-btn" title="修改、刪除"><img src="{{ asset('images/brand/gear-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">這篇{{ $kindName }}的設定（修改、刪除）</span></summary>
                 <ul class="owner-menu-panel">
-                    <li><a href="{{ route('diaries.edit', $diary) }}"><img src="{{ asset('images/brand/edit-badge.svg') }}" alt="" width="24" height="24"><span>修改<span class="visually-hidden">這篇{{ $kindName }}</span></span></a></li>
-                    <li><a href="{{ route('diaries.delete', $diary) }}"><img src="{{ asset('images/brand/trash-badge.svg') }}" alt="" width="24" height="24"><span>刪除<span class="visually-hidden">這篇{{ $kindName }}</span></span></a></li>
+                    <li><a href="{{ route('diaries.edit', $diary) }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>修改<span class="visually-hidden">這篇{{ $kindName }}</span></span></a></li>
+                    <li><a href="{{ route('diaries.delete', $diary) }}"><img src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪除<span class="visually-hidden">這篇{{ $kindName }}</span></span></a></li>
                 </ul>
             </details>
         @endif
