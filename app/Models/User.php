@@ -45,6 +45,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'legacy_dormant' => 'boolean', // 舊站「兩年沒登入關閉」（status=-1 且 complete1=-1），不是封鎖（2026_12_07_000001）
             'legacy_dormant_hidden' => 'boolean', // 久未登入關閉、還沒回來登入：別人看不到（跟舊站一樣），本人登入就清掉
             'legacy_profile_hidden' => 'boolean', // 舊站交友檔案沒完成或本人關閉（complete1 < 1）：別人看不到，照舊站同步（2026_12_12_000001）
+            'legacy_profile_state' => 'integer',
+            'legacy_profile_opened_at' => 'datetime',
             'phone_code_expires_at' => 'datetime',
             'phone_code_attempts' => 'integer',
             'password' => 'hashed',
