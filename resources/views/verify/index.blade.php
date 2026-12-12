@@ -54,7 +54,7 @@
                 @csrf
                 <div class="field">
                     @php($err = $errors->getBag($kind)->first('photo'))
-                    {{-- 設計稿 118:8011 的拍照大框是主要的；熊叔叔 12/12 TG：「以攝影為主、相簿為輔」→ 相簿只是框下面一行小連結（來不及拍才用），規格寫在下面。
+                    {{-- 設計稿 118:8011 的拍照大框是主要的；熊叔叔 12/12 TG：「以攝影為主、相簿為輔」→ 相簿是拍照框下方一個矮的虛線方框（來不及拍才用），規格寫在下面。
                          拍照框有 capture（手機直接開相機）；相簿框沒有 capture（手機可以挑已經拍好的）。選了一邊，verify.js 會清掉另一邊。 --}}
                     @php($desc_ids = $kind . '-hint ' . $kind . '-spec' . ($err ? ' ' . $kind . '-error' : ''))
                     <div class="verify-pick">
