@@ -40,6 +40,7 @@
         <env name="VAPID_PUBLIC_KEY" value=""/>
         <env name="VAPID_PRIVATE_KEY" value=""/>
         <env name="LOG_CHANNEL" value="null"/>
+        <env name="LOVEUNO_POINTS_LOGIN_FIXED" value="1"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
     </php>
 </phpunit>

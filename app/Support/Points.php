@@ -29,6 +29,16 @@ class Points
         'diary' => [3, '寫心情日記'],
     ];
 
+    // 每日登入每天隨機給 1～3 點，跟舊站一樣（熊叔叔 2026-12-12 TG「每日登入1-3點維持」；上面 DAILY 的 1 是最少的點數）
+    public const DAILY_LOGIN_RANGE = [1, 3];
+
+    // 跟別人互動給點，每天各有上限（ref = 日期:對象）。熊叔叔 2026-12-12 TG D-13 按「甲 照這張表做」：
+    // 「每個動作都需要考慮點數，現在還沒開放都可以調整點數」。自己的日記不算（代禱本來就不能按自己的）
+    public const INTERACT = [
+        'pray' => [1, '為別人的日記代禱／阿們', 3],
+        'comment' => [1, '在別人的日記留言', 3],
+    ];
+
     // 花點（設計稿「可花費積點項目」）
     public const COSTS = [
         'gift' => [3, '送禮物給好友'],
@@ -57,8 +67,43 @@ class Points
     public static function daily(User $user, string $type): bool
     {
         [$amount, $label] = self::DAILY[$type];
+        if ($type === 'daily_login') {
+            $amount = config('loveuno.points_login_fixed') ?? random_int(...self::DAILY_LOGIN_RANGE);
+        }
 
         return self::award($user, $type, now()->toDateString(), $amount, $label);
+    }
+
+    // 互動給點：今天這一種已經給滿上限就不給；同一個對象（同一篇日記的代禱、同一則留言）一天只算一次。回傳這次有沒有給
+    public static function interact(User $user, string $type, string $ref): bool
+    {
+        [$amount, $label, $cap] = self::INTERACT[$type];
+        $today = now()->toDateString();
+        try {
+            $given = DB::transaction(function () use ($user, $type, $ref, $amount, $label, $cap, $today) {
+                // 先鎖住這位會員：同一個人兩個請求同時進來時排隊算，才不會一起看到「還沒滿」而超過上限
+                DB::table('users')->where('id', $user->id)->lockForUpdate()->value('id');
+                $n = DB::table('point_transactions')->where('user_id', $user->id)->where('type', $type)
+                    ->where('ref', 'like', $today . ':%')->count();
+                if ($n >= $cap) {
+                    return false;
+                }
+                DB::table('point_transactions')->insert([
+                    'user_id' => $user->id, 'type' => $type, 'ref' => $today . ':' . $ref, 'amount' => $amount, 'label' => $label,
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+                DB::table('users')->where('id', $user->id)->increment('points', $amount);
+
+                return true;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return false; // 今天這個對象已經給過了
+        }
+        if ($given) {
+            $user->points = (int) DB::table('users')->where('id', $user->id)->value('points');
+        }
+
+        return $given;
     }
 
     // 花點；不夠就丟 NotEnoughPoints（不扣）。$ref 要每次不一樣（例如禮物編號）

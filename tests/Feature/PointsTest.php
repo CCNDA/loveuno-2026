@@ -142,4 +142,79 @@ class PointsTest extends TestCase
             ->assertSeeInOrder(['使用紀錄', '完成基本資料建檔', '+20'])->assertSee('每日登入')->assertSee('總計')
             ->assertSee('<td>31</td>', false); // 最新一筆的總計＝目前餘額
     }
+
+    // ── D-13（熊叔叔 2026-12-12 TG「甲 照這張表做」）──
+    private function loginPoints(User $u): int
+    {
+        return (int) DB::table('point_transactions')->where('user_id', $u->id)->where('type', 'daily_login')->sum('amount');
+    }
+
+    private function diaryOf(User $u): \App\Models\Diary
+    {
+        return $u->diaries()->create(['title' => '今天', 'body' => '內文', 'visibility' => 'public', 'is_prayer' => false, 'published_on' => today()]);
+    }
+
+    public function test_daily_login_gives_one_to_three(): void
+    {
+        config(['loveuno.points_login_fixed' => null]); // 測試預設固定 1 點（phpunit.xml），這裡拿掉才是真的隨機
+        $seen = [];
+        for ($i = 0; $i < 40; $i++) {
+            $u = $this->member();
+            Points::daily($u, 'daily_login');
+            $seen[$this->balance($u)] = true;
+        }
+        ksort($seen);
+        $this->assertSame([1, 2, 3], array_keys($seen)); // 40 次裡 1、2、3 都會出現，也不會出現別的數字
+    }
+
+    public function test_pray_gives_one_up_to_three_a_day_and_not_twice_for_same_diary(): void
+    {
+        $me = $this->member();
+        $this->actingAs($me)->get('/');
+        $base = $this->balance($me);
+        $others = array_map(fn () => $this->diaryOf($this->member()), range(1, 4));
+
+        $this->actingAs($me)->postJson(route('diaries.pray', $others[0]), ['want' => 'on'])->assertOk();
+        $this->actingAs($me)->postJson(route('diaries.pray', $others[0]), ['want' => 'off'])->assertOk();
+        $this->actingAs($me)->postJson(route('diaries.pray', $others[0]), ['want' => 'on'])->assertOk();
+        $this->assertSame($base + 1, $this->balance($me)); // 取消再按同一篇，當天不重複給
+
+        foreach (array_slice($others, 1) as $d) {
+            $this->actingAs($me)->postJson(route('diaries.pray', $d), ['want' => 'on'])->assertOk();
+        }
+        $this->assertSame($base + 3, $this->balance($me)); // 第 4 篇不給：每天最多 3 次
+        $this->assertSame(3, DB::table('point_transactions')->where('user_id', $me->id)->where('type', 'pray')->count());
+
+        $this->travel(1)->days();
+        $more = $this->diaryOf($this->member());
+        $this->actingAs($me)->postJson(route('diaries.pray', $more), ['want' => 'on'])->assertOk();
+        $this->assertSame(4, DB::table('point_transactions')->where('user_id', $me->id)->where('type', 'pray')->count()); // 隔天又可以給
+    }
+
+    public function test_comment_gives_one_up_to_three_a_day_but_not_on_own_diary(): void
+    {
+        $me = $this->member();
+        $mine = $this->diaryOf($me);
+        $this->actingAs($me)->post(route('diaries.comments.store', $mine), ['body' => '自己留的']);
+        $this->assertSame(0, DB::table('point_transactions')->where('user_id', $me->id)->where('type', 'comment')->count());
+
+        $friend = $this->member();
+        \App\Models\Friendship::raise($me, $friend, 1);
+        $d = $this->diaryOf($friend);
+        foreach (range(1, 4) as $i) {
+            $this->actingAs($me)->post(route('diaries.comments.store', $d), ['body' => "留言 $i"]);
+        }
+        $this->assertSame(4, \App\Models\DiaryComment::where('user_id', $me->id)->where('diary_id', $d->id)->count());
+        $this->assertSame(3, (int) DB::table('point_transactions')->where('user_id', $me->id)->where('type', 'comment')->sum('amount'));
+    }
+
+    public function test_points_page_lists_new_rules(): void
+    {
+        $u = $this->member();
+        $html = $this->actingAs($u)->get(route('center.points'))->assertOk()->getContent();
+        $this->assertStringContainsString('+1～3', $html);
+        $this->assertStringContainsString('為別人的日記代禱／阿們', $html);
+        $this->assertStringContainsString('在別人的日記留言', $html);
+        $this->assertStringContainsString('每天最多 3 次', $html);
+    }
 }

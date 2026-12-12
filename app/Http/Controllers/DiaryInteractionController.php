@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Diary;
 use App\Models\DiaryComment;
 use App\Models\DiaryPrayer;
+use App\Support\Points;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -43,6 +44,7 @@ class DiaryInteractionController extends Controller
         } elseif ($mine === null) {
             try {
                 DiaryPrayer::create(['diary_id' => $diary->id, 'user_id' => $me->id]);
+                Points::interact($me, 'pray', 'd' . $diary->id); // 代禱／阿們 +1，每天最多 3 次；取消再按同一篇當天不重複給（D-13）
             } catch (UniqueConstraintViolationException) {
                 // 連按兩下、兩個請求同時進來：已經有了就好
             }
@@ -82,6 +84,9 @@ class DiaryInteractionController extends Controller
 
         $comment = new DiaryComment(['body' => $v->validated()['body']]);
         $comment->forceFill(['diary_id' => $diary->id, 'user_id' => $request->user()->id])->save();
+        if (! $diary->isOwnedBy($request->user())) {
+            Points::interact($request->user(), 'comment', 'c' . $comment->id); // 留言 +1，每天最多 3 次；自己的日記不算（D-13）
+        }
 
         $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comment-' . $comment->id;
 

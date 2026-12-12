@@ -37,8 +37,15 @@
             @foreach (\App\Support\Points::DAILY as $type => [$amount, $label])
                 <tr>
                     <th scope="row">{{ $label }}</th>
-                    <td>+{{ $amount }}</td>
+                    <td>{{ $type === 'daily_login' ? '+' . implode('～', \App\Support\Points::DAILY_LOGIN_RANGE) : '+' . $amount }}</td>
                     <td colspan="2">每天一次</td>
+                </tr>
+            @endforeach
+            @foreach (\App\Support\Points::INTERACT as $type => [$amount, $label, $cap])
+                <tr>
+                    <th scope="row">{{ $label }}</th>
+                    <td>+{{ $amount }}</td>
+                    <td colspan="2">每次 +{{ $amount }}，每天最多 {{ $cap }} 次</td>
                 </tr>
             @endforeach
         </tbody>

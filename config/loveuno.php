@@ -32,6 +32,8 @@ return [
     // 公測停寫開關（熊叔叔 11/17 選甲；Asana 1220586286066431）：開著時只能看、不能寫（登入登出除外）
     // 改 .env 後 php artisan config:clear（有 config:cache 就重跑 config:cache）
     'beta_readonly' => (bool) env('BETA_READONLY', false),
+    // 每日登入固定給幾點：只有測試用（phpunit.xml 設 1，餘額才算得準）；正式、公測站不設，照 Points::DAILY_LOGIN_RANGE 隨機 1～3
+    'points_login_fixed' => env('LOVEUNO_POINTS_LOGIN_FIXED') === null ? null : (int) env('LOVEUNO_POINTS_LOGIN_FIXED'),
 
     // 公測寫入紀錄＋回寫待送清單（熊叔叔 11/17 選甲、11/18 選乙）：公測站開，測試站、展示版不設＝關
     'beta_audit' => (bool) env('BETA_AUDIT', false),
