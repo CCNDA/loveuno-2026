@@ -111,6 +111,7 @@ class GiftTest extends TestCase
         DB::table('blocks')->insert(['blocker_id' => $b->id, 'blocked_id' => $a->id, 'created_at' => now(), 'updated_at' => now()]);
 
         $this->actingAs($a)->get("/members/{$b->id}/gift")->assertNotFound();
+        $this->travel(11)->seconds(); // 跟上面同一份禮：10 秒內會先被防重複送出（once）擋下，這裡要測的是封鎖
         $this->actingAs($a)->post("/members/{$b->id}/gift", ['step' => 'send', 'item' => 1])->assertNotFound();
         $this->actingAs($b)->get('/gifts')->assertDontSee(route('members.show', $a), false);
     }

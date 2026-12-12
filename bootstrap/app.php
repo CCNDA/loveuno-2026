@@ -37,6 +37,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // registration.open：註冊沒開放（config loveuno.registration_open）就 404
         // admin：只有 is_admin 的帳號（審核大頭照）
         $middleware->alias([
+            // once：同一人 10 秒內同內容重送只處理一次（熊叔叔 12/11 傳紙條連按兩次存兩則）
+            'once' => \App\Http\Middleware\OnceSubmit::class,
             'admin' => function ($request, $next) {
                 abort_unless($request->user()?->is_admin, 403);
 

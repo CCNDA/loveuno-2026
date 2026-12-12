@@ -17,6 +17,8 @@ class RulesLinksTest extends TestCase
 
     public function test_register_agreement_links_to_rules(): void
     {
+        // 註冊頁預設關著；原本靠測試站 .env 開著才過（phpunit.xml 固定成預設值後要自己打開）
+        config(['loveuno.registration_open' => true]);
         $html = $this->get('/register')->assertOk()->getContent();
         // 只看同意區塊那一段，免得被頁尾的連結矇過去
         $this->assertSame(1, preg_match('/<div class="auth-agree">(.*?)<\/div>/s', $html, $m), '找不到同意區塊');

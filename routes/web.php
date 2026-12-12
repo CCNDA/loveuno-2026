@@ -41,8 +41,8 @@ Route::get('/contact', [\App\Http\Controllers\PageController::class, 'contact'])
 // 回報問題／建議（熊叔叔 11/2 TG fb-A）：沒登入也能送——登入頁、註冊、錯誤頁是最常卡住的地方（兩面審查 11/2）。
 // 一小時 30 則（登入的照會員、沒登入的照 IP）：小布、小霏照檢測表逐項回報也夠用
 Route::get('/feedback', [\App\Http\Controllers\FeedbackController::class, 'create'])->name('feedback.create');
-Route::post('/feedback', [\App\Http\Controllers\FeedbackController::class, 'store'])->middleware('throttle:30,60,feedback')->name('feedback.store');
-Route::post('/contact', [\App\Http\Controllers\PageController::class, 'storeContact'])->middleware('throttle:5,60,contact')->name('contact.store');
+Route::post('/feedback', [\App\Http\Controllers\FeedbackController::class, 'store'])->middleware('throttle:30,60,feedback')->middleware('once')->name('feedback.store');
+Route::post('/contact', [\App\Http\Controllers\PageController::class, 'storeContact'])->middleware('throttle:5,60,contact')->middleware('once')->name('contact.store');
 // 站務公告、愛的見證（不用登入）
 Route::get('/news', [\App\Http\Controllers\AnnouncementController::class, 'index'])->name('news.index');
 Route::get('/news/{announcement}', [\App\Http\Controllers\AnnouncementController::class, 'show'])->whereNumber('announcement')->name('news.show');
@@ -113,7 +113,7 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
 Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group(function () {
     Route::get('/me', [MemberController::class, 'me'])->name('me');
     Route::get('/love-stories/new', [\App\Http\Controllers\LoveStoryController::class, 'create'])->name('love-stories.create');
-    Route::post('/love-stories', [\App\Http\Controllers\LoveStoryController::class, 'store'])->middleware('throttle:5,1440,love-story')->name('love-stories.store');
+    Route::post('/love-stories', [\App\Http\Controllers\LoveStoryController::class, 'store'])->middleware('throttle:5,1440,love-story')->middleware('once')->name('love-stories.store');
     Route::get('/me/edit', [ProfileController::class, 'edit'])->name('profile.edit');
 
     // 限流的第三個參數是名稱：沒有名稱時，同一個人所有限流共用同一個計數（Laravel 用 user id 當 key），
@@ -121,7 +121,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
 // 傳紙條（一對一；同一人 10 分鐘最多寄 30 張）
     Route::get('/notes', [NoteController::class, 'index'])->name('notes.index');
     Route::get('/notes/{user}', [NoteController::class, 'show'])->whereNumber('user')->name('notes.show');
-    Route::post('/notes/{user}', [NoteController::class, 'store'])->whereNumber('user')->middleware('throttle:30,10,note-send')->name('notes.store');
+    Route::post('/notes/{user}', [NoteController::class, 'store'])->whereNumber('user')->middleware('throttle:30,10,note-send')->middleware('once')->name('notes.store');
     Route::get('/notes/thread/{note}', [NoteController::class, 'thread'])->whereNumber('note')->name('notes.thread'); // 12/2 討論串：一個主題一頁
     Route::post('/notes/delete', [NoteController::class, 'destroy'])->middleware('throttle:30,1')->name('notes.destroy'); // 熊叔叔 11/6 勾選刪除（只刪自己這邊）
 
@@ -153,7 +153,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::put('/me/love', [LoveHistoryController::class, 'update'])->middleware('throttle:30,60,profile-save')->name('profile.love.update');
     // 個人相簿（最多 9 張，要審核）
     Route::get('/me/album', [AlbumController::class, 'edit'])->name('album.edit');
-    Route::post('/me/album', [AlbumController::class, 'store'])->middleware('throttle:20,60,album-upload')->name('album.store');
+    Route::post('/me/album', [AlbumController::class, 'store'])->middleware('throttle:20,60,album-upload')->middleware('once')->name('album.store');
     Route::post('/me/cover-preset', [AlbumController::class, 'coverPreset'])->name('cover.preset'); // 個人化封面 10 選 1
     Route::patch('/me/cover-preset/fields', [AlbumController::class, 'patchCoverPreset'])->middleware('throttle:120,1,autosave')->name('cover.preset.patch');
     Route::delete('/me/album/{photo}', [AlbumController::class, 'destroy'])->whereNumber('photo')->name('album.destroy');
@@ -183,23 +183,23 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::post('/dates/{meetup}/attend', [\App\Http\Controllers\MeetupController::class, 'attend'])->whereNumber('meetup')->name('meetups.attend');
     Route::post('/dates/{meetup}/messages', [\App\Http\Controllers\MeetupController::class, 'storeMessage'])->whereNumber('meetup')->middleware('throttle:30,10,meetup-message')->name('meetups.messages.store'); // 約會留言板（12/9），次數跟紙條一樣
     Route::get('/members/{user}/date', [\App\Http\Controllers\MeetupController::class, 'create'])->whereNumber('user')->name('meetups.create');
-    Route::post('/members/{user}/date', [\App\Http\Controllers\MeetupController::class, 'store'])->whereNumber('user')->middleware('throttle:10,1440,date-send')->name('meetups.store');
+    Route::post('/members/{user}/date', [\App\Http\Controllers\MeetupController::class, 'store'])->whereNumber('user')->middleware('throttle:10,1440,date-send')->middleware('once')->name('meetups.store');
     Route::get('/members/{user}/gift', [GiftController::class, 'create'])->whereNumber('user')->name('gifts.create');
-    Route::post('/members/{user}/gift', [GiftController::class, 'store'])->whereNumber('user')->middleware('throttle:90,60,gift-send')->name('gifts.store'); // 一份禮物要按 2～3 次（確認頁、回去修改），90 次約等於原本的 30 份
+    Route::post('/members/{user}/gift', [GiftController::class, 'store'])->whereNumber('user')->middleware('throttle:90,60,gift-send')->middleware('once')->name('gifts.store'); // 一份禮物要按 2～3 次（確認頁、回去修改），90 次約等於原本的 30 份
     // 好友：我的朋友、解除關係
     Route::get('/friends', [FriendController::class, 'index'])->name('friends.index');
     Route::get('/members/{user}/unfriend', [FriendController::class, 'confirmDestroy'])->whereNumber('user')->name('friends.confirm');
     Route::delete('/members/{user}/friend', [FriendController::class, 'destroy'])->whereNumber('user')->name('friends.destroy');
     // 檢舉（封鎖了也可以檢舉）
     Route::get('/members/{user}/report', [ReportController::class, 'create'])->whereNumber('user')->name('reports.create');
-    Route::post('/members/{user}/report', [ReportController::class, 'store'])->whereNumber('user')->middleware('throttle:10,1440,report')->name('reports.store');
+    Route::post('/members/{user}/report', [ReportController::class, 'store'])->whereNumber('user')->middleware('throttle:10,1440,report')->middleware('once')->name('reports.store');
     Route::get('/diaries', [DiaryController::class, 'index'])->name('diaries.index');
     // 寫日記（create 要排在 {diary} 前面）；改、刪只有作者本人
     Route::get('/diaries/create', [DiaryWriteController::class, 'create'])->name('diaries.create');
     // 草稿：寫的時候自動存（即時存檔），只留當天；每人每種一份
     Route::patch('/diaries/draft', [DiaryWriteController::class, 'patchDraft'])->middleware('throttle:240,10,diary-draft')->name('diaries.draft.patch');
     Route::delete('/diaries/draft', [DiaryWriteController::class, 'destroyDraft'])->name('diaries.draft.destroy');
-    Route::post('/diaries', [DiaryWriteController::class, 'store'])->middleware('throttle:20,60,diary-create')->name('diaries.store');
+    Route::post('/diaries', [DiaryWriteController::class, 'store'])->middleware('throttle:20,60,diary-create')->middleware('once')->name('diaries.store');
     Route::get('/diaries/{diary}', [DiaryController::class, 'show'])->whereNumber('diary')->name('diaries.show');
     Route::get('/diaries/{diary}/edit', [DiaryWriteController::class, 'edit'])->whereNumber('diary')->name('diaries.edit');
     Route::put('/diaries/{diary}', [DiaryWriteController::class, 'update'])->whereNumber('diary')->middleware('throttle:30,60,diary-update')->name('diaries.update');
@@ -208,7 +208,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
 
     // 為你禱告（再按一次取消）、留言、附圖
     Route::post('/diaries/{diary}/pray', [DiaryInteractionController::class, 'pray'])->whereNumber('diary')->middleware('throttle:60,10,diary-pray')->name('diaries.pray');
-    Route::post('/diaries/{diary}/comments', [DiaryInteractionController::class, 'comment'])->whereNumber('diary')->middleware('throttle:20,10,diary-comment')->name('diaries.comments.store');
+    Route::post('/diaries/{diary}/comments', [DiaryInteractionController::class, 'comment'])->whereNumber('diary')->middleware('throttle:20,10,diary-comment')->middleware('once')->name('diaries.comments.store');
     Route::delete('/diaries/{diary}/comments/{comment}', [DiaryInteractionController::class, 'destroyComment'])->whereNumber(['diary', 'comment'])->name('diaries.comments.destroy');
     Route::get('/diaries/{diary}/image', [DiaryInteractionController::class, 'image'])->whereNumber('diary')->name('diaries.image');
 
