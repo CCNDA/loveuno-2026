@@ -6,6 +6,7 @@ use App\Models\Diary;
 use App\Models\DiaryAmenNotice;
 use App\Models\User;
 use App\Notifications\NewActivity;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 // 日記被按阿們／為你禱告、被留言：通知作者（熊叔叔 2026-12-01「有人按阿門，沒有通知，如果有留言應該也要通知」；
@@ -51,11 +52,17 @@ class DiaryNotify
         }
     }
 
-    // 每一則留言都寄（舊站 show_diary_reply.php 也是每則都寄）；通知鈴不用另外寫，Notifications::for 直接列留言
+    // 留言也併：同一篇日記從寄出那封起 30 分鐘內的其他留言不再寄（熊叔叔 12/12 TG 按「甲 留言也 30 分鐘併一封」；
+    // 舊站每則都寄）。通知鈴不用另外寫，Notifications::for 直接列每一則留言。
+    // 用快取記「這篇剛寄過」：Cache::add 只有第一個會成功（公測站 CACHE_STORE=database，有唯一鍵擋並發），30 分鐘後自己過期；
+    // 快取被清掉頂多多寄一封，不會漏寄。
     public static function comment(Diary $diary, User $actor): void
     {
         $author = $diary->user;
         if (! self::shouldNotify($diary, $actor, $author) || ! $author->notify_email) {
+            return;
+        }
+        if (! Cache::add('diary-comment-mail:' . $diary->id, 1, now()->addMinutes(self::AMEN_MERGE_MINUTES))) {
             return;
         }
         $what = $diary->is_prayer ? '一則代禱事項的新留言' : '一則心情日記的新留言';

@@ -204,6 +204,47 @@ class DiaryNotifyAuthorTest extends TestCase
         $this->assertStringContainsString('朋友 回應了你的日記〈感恩的一天〉。', $html);
     }
 
+    // 熊叔叔 12/12「甲 留言也 30 分鐘併一封」：同一篇 30 分鐘內的留言只寄第一封，過了再寄；別篇各自算；通知鈴每則都列
+    public function test_comments_on_same_diary_merge_into_one_email_per_30_minutes(): void
+    {
+        $author = $this->member('作者');
+        $f = $this->member('朋友甲');
+        $g = $this->member('朋友乙');
+        $this->befriend($author, $f);
+        $this->befriend($author, $g);
+        $d = $this->diary($author);
+        $d2 = $this->diary($author, ['title' => '第二篇']);
+
+        $this->actingAs($f)->post("/diaries/{$d->id}/comments", ['body' => '第一則'])->assertRedirect();
+        $this->actingAs($g)->post("/diaries/{$d->id}/comments", ['body' => '第二則'])->assertRedirect();
+        $this->travel(29)->minutes();
+        $this->actingAs($f)->post("/diaries/{$d->id}/comments", ['body' => '第三則'])->assertRedirect();
+        Notification::assertSentToTimes($author, NewActivity::class, 1);
+
+        $this->actingAs($g)->post("/diaries/{$d2->id}/comments", ['body' => '別篇'])->assertRedirect();
+        Notification::assertSentToTimes($author, NewActivity::class, 2);
+
+        $this->travel(2)->minutes(); // 第一封寄出後 31 分鐘：同一篇再寄
+        $this->actingAs($g)->post("/diaries/{$d->id}/comments", ['body' => '第四則'])->assertRedirect();
+        Notification::assertSentToTimes($author, NewActivity::class, 3);
+
+        $html = $this->bell($author);
+        $this->assertStringContainsString('朋友甲 回應了你的日記〈感恩的一天〉。', $html);
+        $this->assertStringContainsString('朋友乙 回應了你的日記〈感恩的一天〉。', $html);
+    }
+
+    public function test_email_off_does_not_use_up_the_comment_window(): void
+    {
+        $author = $this->member('作者', ['notify_email' => false]);
+        $f = $this->member('朋友');
+        $this->befriend($author, $f);
+        $d = $this->diary($author);
+        $this->actingAs($f)->post("/diaries/{$d->id}/comments", ['body' => '關著的時候'])->assertRedirect();
+        $author->forceFill(['notify_email' => true])->save();
+        $this->actingAs($f)->post("/diaries/{$d->id}/comments", ['body' => '打開之後'])->assertRedirect();
+        Notification::assertSentToTimes($author, NewActivity::class, 1);
+    }
+
     public function test_deleted_comment_keeps_sent_email(): void
     {
         $author = $this->member('作者');
