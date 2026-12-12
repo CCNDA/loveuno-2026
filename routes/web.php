@@ -181,7 +181,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::post('/dates/{meetup}/respond', [\App\Http\Controllers\MeetupController::class, 'respond'])->whereNumber('meetup')->name('meetups.respond');
     Route::post('/dates/{meetup}/cancel', [\App\Http\Controllers\MeetupController::class, 'cancel'])->whereNumber('meetup')->name('meetups.cancel');
     Route::post('/dates/{meetup}/attend', [\App\Http\Controllers\MeetupController::class, 'attend'])->whereNumber('meetup')->name('meetups.attend');
-    Route::post('/dates/{meetup}/messages', [\App\Http\Controllers\MeetupController::class, 'storeMessage'])->whereNumber('meetup')->middleware('throttle:30,10,meetup-message')->name('meetups.messages.store'); // 約會留言板（12/9），次數跟紙條一樣
+    Route::post('/dates/{meetup}/messages', [\App\Http\Controllers\MeetupController::class, 'storeMessage'])->whereNumber('meetup')->middleware('throttle:30,10,meetup-message')->middleware('once')->name('meetups.messages.store'); // 約會留言板（12/9），次數跟紙條一樣
     Route::get('/members/{user}/date', [\App\Http\Controllers\MeetupController::class, 'create'])->whereNumber('user')->name('meetups.create');
     Route::post('/members/{user}/date', [\App\Http\Controllers\MeetupController::class, 'store'])->whereNumber('user')->middleware('throttle:10,1440,date-send')->middleware('once')->name('meetups.store');
     Route::get('/members/{user}/gift', [GiftController::class, 'create'])->whereNumber('user')->name('gifts.create');

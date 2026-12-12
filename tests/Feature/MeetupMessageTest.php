@@ -184,4 +184,17 @@ class MeetupMessageTest extends TestCase
             @rmdir($dir);
         }
     }
+
+    // 小布 12/12 審 0.45.84：約會留言跟紙條同型，網路慢重送或兩個分頁連送同一則只存一次
+    public function test_same_message_twice_in_a_row_is_saved_once(): void
+    {
+        [$he, $she, $m] = $this->pair();
+        $this->actingAs($he)->post("/dates/{$m->id}/messages", ['body' => '那天門口見'])->assertRedirect();
+        $this->actingAs($he)->from("/dates/{$m->id}")->post("/dates/{$m->id}/messages", ['body' => '那天門口見'])
+            ->assertRedirect("/dates/{$m->id}")->assertSessionHas('status', '剛剛已經送出了，不用再按一次。');
+        $this->assertSame(1, MeetupMessage::count());
+        // 內容不同照常送出
+        $this->actingAs($he)->post("/dates/{$m->id}/messages", ['body' => '我會早點到'])->assertRedirect();
+        $this->assertSame(2, MeetupMessage::count());
+    }
 }
