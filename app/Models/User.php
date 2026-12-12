@@ -28,6 +28,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'font_size' => 'medium',
         'font_family' => 'system',
         'script' => 'hant',
+        'legacy_dormant' => false,
+        'legacy_dormant_hidden' => false,
     ];
 
     protected function casts(): array
@@ -39,6 +41,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'phone_verified_at' => 'datetime',
             'phone_manual_at' => 'datetime', // 管理員手動通過手機認證的時間
             'legacy_status' => 'integer',
+            'legacy_dormant' => 'boolean', // 舊站「兩年沒登入關閉」（status=-1 且 complete1=-1），不是封鎖（2026_12_07_000001）
+            'legacy_dormant_hidden' => 'boolean', // 久未登入關閉、還沒回來登入：別人看不到（跟舊站一樣），本人登入就清掉
             'phone_code_expires_at' => 'datetime',
             'phone_code_attempts' => 'integer',
             'password' => 'hashed',
@@ -53,6 +57,13 @@ class User extends Authenticatable implements MustVerifyEmail
             'suspended_at' => 'datetime', // 停權：舊站搬來的（2026_10_30_000029）或後台停權（2026_11_02_000001），哪個先跑就由哪個建欄位
             'suspend_prev_active' => 'boolean',
         ];
+    }
+
+    // 上次同步時舊站是「封鎖／停用」中（不算兩年沒登入關閉）。公測期間新舊站並行時，
+    // 只有這種要照舊站停、等舊站解除；兩年沒登入關閉的人在新版照常登入（熊叔叔 2026-12-07 TG 甲）
+    public function legacyBlocked(): bool
+    {
+        return $this->legacy_id !== null && (int) $this->legacy_status < 0 && ! $this->legacy_dormant;
     }
 
     // 停用（帳號有問題）中：熊叔叔 12/1。停權（suspended_at）分 hold／ban 兩種，欄位是 null 的舊資料當 ban
@@ -96,9 +107,28 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->email;
     }
 
+    // 別人看得到的會員（列表、推薦、日記牆、留言…都用這個）。
+    // 舊站兩年沒登入關閉、還沒回新版登入的（legacy_dormant_hidden）也不列：舊站 complete1=-1 一樣搜尋不到、個人頁打不開（熊叔叔 2026-12-07 TG 甲）
     public function scopeActive(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder
     {
-        return $q->where('is_active', true);
+        return $q->where('is_active', true)->where('legacy_dormant_hidden', false);
+    }
+
+    // 單一會員版的 scopeActive：別人看不看得到他（本人、管理員另外判斷）
+    public function isVisibleToOthers(): bool
+    {
+        return (bool) $this->is_active && ! $this->legacy_dormant_hidden;
+    }
+
+    // 登入成功（Illuminate\Auth\Events\Login：帳密登入和「記住我」cookie 自動登入都會觸發，AppServiceProvider 掛的）：
+    // 記最後登入時間；久未登入關閉的人回來了就重新出現（熊叔叔 2026-12-07 TG 甲「重新登入就自動恢復」的最小版）。
+    // 停權／註銷／公測名單外的：密碼對也會觸發這個事件，接著就被登出，不算登入
+    public function markLoggedIn(): void
+    {
+        if ($this->suspended_at !== null || $this->deleted_at !== null || \App\Http\Middleware\LogoutNotInvited::blocks($this)) {
+            return;
+        }
+        $this->forceFill(['last_login_at' => now(), 'legacy_dormant_hidden' => false])->save();
     }
 
     public function verifications(): HasMany

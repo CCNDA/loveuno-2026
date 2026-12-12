@@ -34,6 +34,6 @@ class AlbumPhoto extends Model
         }
 
         return $this->status === 'approved' && ! in_array($this->user_id, $viewer->blockRelatedIds(), true)
-            && $this->user->is_active; // 暫停／註銷的帳號，別人看不到相簿
+            && $this->user->isVisibleToOthers(); // 暫停／註銷／久未登入關閉的帳號，別人看不到相簿
     }
 }

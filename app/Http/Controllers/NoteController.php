@@ -27,7 +27,7 @@ class NoteController extends Controller
     public static function canNote(User $me, User $user): bool
     {
         // 雙方都要是啟用中的（暫停的人也不能主動傳，不然對方回不了）
-        return ! $me->is($user) && $user->hasVerifiedEmail() && $user->hasValidPhone() && $user->is_active && $me->is_active
+        return ! $me->is($user) && $user->hasVerifiedEmail() && $user->hasValidPhone() && $user->isVisibleToOthers() && $me->is_active
             && $user->profile()->exists() && ! $me->blockedEitherWay($user);
     }
 
@@ -40,7 +40,7 @@ class NoteController extends Controller
     // 我封鎖對方、或對方暫停／註銷了：還能唯讀看以前的紙條（被騷擾時要留證據），不能再寄
     private static function readOnly(User $me, User $user): bool
     {
-        return ! $me->is($user) && ($me->hasBlocked($user) || (! $user->is_active && Note::between($me, $user)->exists()));
+        return ! $me->is($user) && ($me->hasBlocked($user) || (! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
     }
 
     // 和某一位的紙條：兩人之間的主題清單＋寫新紙條（新主題）

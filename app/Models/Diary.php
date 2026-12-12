@@ -93,7 +93,7 @@ class Diary extends Model
     public function isReachableBy(User $viewer): bool
     {
         return $this->isVisibleTo($viewer) && ! $viewer->blockedEitherWay($this->user)
-            && ($this->user->is_active || $this->isOwnedBy($viewer)); // 暫停的帳號的日記別人看不到
+            && ($this->user->isVisibleToOthers() || $this->isOwnedBy($viewer)); // 暫停的帳號（含久未登入關閉）的日記別人看不到
     }
 
     // 熊叔叔 2026-11-05「非朋友不能留言」：作者本人、作者的朋友（好友等級 1 以上）才能留言

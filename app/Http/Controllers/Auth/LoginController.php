@@ -65,7 +65,7 @@ class LoginController extends Controller
 
         RateLimiter::clear($key);
         $request->session()->regenerate();
-        $request->user()->forceFill(['last_login_at' => now()])->save();
+        // last_login_at、清掉久未登入隱藏：在 Login 事件做（User::markLoggedIn），「記住我」自動登入也會記到
         $request->session()->put('script', $request->user()->script ?: 'hant'); // 帳號設定的「顯示語言」
 
         return redirect()->intended(route('home'));
