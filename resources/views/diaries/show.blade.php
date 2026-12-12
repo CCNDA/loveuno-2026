@@ -55,7 +55,7 @@
 @auth
 @unless ($diary->isOwnedBy(auth()->user()))
     {{-- 2026-11-28 小芯：日記頁加檢舉入口（熊叔叔 11/17 乙；檢測表 1-34）。檢舉的對象是作者，表單會先帶好這篇日記的網址 --}}
-    <ul class="rel-actions"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}">@include('partials.icon', ['name' => 'flag'])<span>檢舉這篇日記</span></a></li></ul>
+    <ul class="rel-actions"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}"><img class="badge-icon" src="{{ asset('images/brand/flag-badge.svg') }}" alt="" width="24" height="24"><span>檢舉這篇日記</span></a></li></ul>
 @endunless
 @endauth
 
@@ -114,7 +114,7 @@
                             <form method="POST" action="{{ route('diaries.comments.destroy', [$diary, $c]) }}">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="icon-action">@include('partials.icon', ['name' => 'trash'])<span>刪掉這則留言</span><span class="visually-hidden" data-no-ui-terms>（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit($c->body, 20) }}）</span></button>
+                                <button type="submit" class="icon-action"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}" alt="" width="24" height="24"><span>刪掉這則留言</span><span class="visually-hidden" data-no-ui-terms>（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit($c->body, 20) }}）</span></button>
                             </form>
                         @endif
                     </div>

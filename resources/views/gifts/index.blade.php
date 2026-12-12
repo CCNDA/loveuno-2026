@@ -54,7 +54,7 @@
             <p class="hint">還沒有禮物。</p>
         @else
             {{-- 刪除：勾右上角的框，再按這顆（放在卡片上面，手機點進一個人之後也看得到） --}}
-            <p class="gift-del-bar"><button type="submit" form="letters-form" class="pill-link gift-del-btn">@include('partials.icon', ['name' => 'trash'])<span>刪除勾選的禮物</span></button></p>
+            <p class="gift-del-bar"><button type="submit" form="letters-form" class="pill-link gift-del-btn"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}" alt="" width="24" height="24"><span>刪除勾選的禮物</span></button></p>
             <ul class="gift-cards">
                 @foreach ($cards as $g)
                     @php($mine = $g->sender_id === (int) $me->id)

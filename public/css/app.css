@@ -540,6 +540,10 @@ html.fs-large { font-size: 118.75%; }
 .rel-actions a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--button); text-decoration: none; }
 .rel-actions a:hover span, .rel-actions a:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
 .rel-actions svg, .rel-actions img { flex: none; }
+/* 功能圖示全站統一：淺褐圓底白線（熊叔叔 12/12 TG 甲「全部統一成圓底白線款」「需要統一功能圖示，避免不同功能不同圖示」）。
+   同一個功能只用一張：修改 edit、刪除 trash、檢舉 flag、封鎖 block、解除關係 unfriend、寫 write（images/brand/*-badge.svg） */
+.badge-icon { flex: none; width: 24px; height: 24px; }
+.badge-icon + span { margin-left: 4px; }
 /* 圖示＋文字的操作（熊叔叔 2026-12-02：不要用底線文字連結）。連結用 .rel-actions／.back-link，表單裡的按鈕用 .icon-action，長相一樣 */
 .icon-action, .back-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--button); font: inherit; text-decoration: none; cursor: pointer; }
 .icon-action:hover span:not(.visually-hidden), .icon-action:focus-visible span:not(.visually-hidden), .back-link:hover span, .back-link:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
@@ -1472,8 +1476,10 @@ main.page-card.wrap-wide { max-width: 75rem; }
 /* 傳紙條「情書」樣式（設計稿 402:13701；熊叔叔 11/6） */
 .letters-head { display: flex; align-items: center; gap: 8px; margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 1rem; font-weight: 500; }
 .letters-head .threads-count { color: #c4513b; font-size: 1.15rem; }
-.letters-head .letters-del { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #ff8b7e; color: #fff; cursor: pointer; }
-.letters-head .letters-del:hover { background: #c4513b; }
+.letters-head .letters-del { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: #fff; cursor: pointer; } /* 同 .section-edit、日記齒輪 */
+.letters-head .letters-del:hover { background: #fdf3ec; }
+.letters-head .letters-del:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (forced-colors: active) { .letters-head .letters-del { border: 1px solid CanvasText; } }
 .letter-list { list-style: none; margin: 0; padding: 0; }
 .letter-item { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
 .letter-item.is-current { background: #fff6ee; }

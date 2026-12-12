@@ -18,7 +18,7 @@
             <h2 id="threads-title" class="letters-head"><img src="{{ asset('images/brand/nav-notes.svg') }}" alt="" width="28" height="28">
                 @if ($unreadTotal > 0)<span>您有 <span class="threads-count">{{ $unreadTotal }}</span> 封新紙條未讀</span>@else<span>紙條清單</span>@endif
                 @if ($threads->isNotEmpty())
-                    <button type="submit" class="letters-del" aria-label="刪除勾選的主題（只刪除您這邊）"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6l1 2h4v2H4V5h4l1-2zm-3 6h12l-1 12H7L6 9zm4 2v8h2v-8h-2zm4 0v8h2v-8h-2z" fill="currentColor"/></svg></button>
+                    <button type="submit" class="letters-del" aria-label="刪除勾選的主題（只刪除您這邊）"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}" alt="" width="24" height="24"></button>
                 @endif
             </h2>
             @if ($threads->isEmpty())
@@ -127,7 +127,7 @@
                 </div>
                 <button type="submit" class="button note-send">回覆紙條</button>
             </form>
-            <ul class="rel-actions note-new-link"><li><a href="{{ route('notes.show', $other) }}#new-note">@include('partials.icon', ['name' => 'edit'])<span>想聊別的事？寫一張新紙條給 {{ $other->name }}</span></a></li></ul>
+            <ul class="rel-actions note-new-link"><li><a href="{{ route('notes.show', $other) }}#new-note"><img class="badge-icon" src="{{ asset('images/brand/write-badge.svg') }}" alt="" width="24" height="24"><span>想聊別的事？寫一張新紙條給 {{ $other->name }}</span></a></li></ul>
             @else
             {{-- 新紙條＝新主題：標題必填 --}}
             <form method="POST" action="{{ route('notes.store', $other) }}" class="form note-form" id="new-note" data-note-fly novalidate>
