@@ -1332,9 +1332,11 @@ main.page-card.wrap-wide { max-width: 75rem; }
 /* 自己的個人首頁：捷徑小膠囊鈕；區塊標題右邊鉛筆鈕（設計稿 142:25006，36px 圓、#e5bba2） */
 .profile-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 .profile-section-head .profile-section-title { margin: 0; }
-.section-edit { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: #e5bba2; color: #4f3842; } /* 設計是白色鉛筆，但白對 #e5bba2 只有 1.7:1；圖示要 3:1 → 深梅色 */
-.section-edit svg { width: 18px; height: 18px; }
-.section-edit:hover { background: var(--button); color: #fff; }
+.section-edit { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: #fff; }
+/* 熊叔叔 12/12 TG 甲「鉛筆鈕改成日記那種」：同日記齒輪 .owner-menu-btn（白底細框、裡面淺褐圓底白線圖示 edit-badge.svg） */
+.section-edit:hover { background: #fdf3ec; }
+.section-edit:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+@media (forced-colors: active) { .section-edit { border: 1px solid CanvasText; } }
 
 /* 愛積點表格：手機窄寬時「立即前往」不要被擠成直排（小鹿 11/6，m320） */
 .points-table td a { white-space: nowrap; }
