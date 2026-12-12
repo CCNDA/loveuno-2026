@@ -1720,3 +1720,12 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .diary-single .wall-card-head .meta { grid-row: 2; grid-column: 2 / -1; margin: 0; }
     .diary-single .owner-menu { grid-row: 1; grid-column: 3; align-self: center; }
 }
+
+/* 日記牆「到頁尾」鈕（熊叔叔 12/12）：手機在底部選單上面、電腦在寫日記圓鈕上面；跟 .fab-write 同一組顏色 */
+.wall-jump { position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 15;
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 22px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--button); font: inherit; font-size: .95rem; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(61, 42, 34, .18); }
+.wall-jump[hidden] { display: none; }
+@media (hover: hover) { .wall-jump:hover { background: var(--button); color: #fff; } } /* 手機點完不要一直停在深色 */
+@media (min-width: 641px) { .wall-jump { right: 24px; bottom: 100px; } }

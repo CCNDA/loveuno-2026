@@ -99,6 +99,8 @@
 @endif
 
 {{-- 設計稿電腦版右下角浮動的寫心情日記按鈕（手機版用底部選單的「寫心情日記」，所以 640px 以下不顯示） --}}
+{{-- 到頁尾（熊叔叔 12/12「動態牆按不到頁尾」選乙）：捲過第一個畫面才出現；按了停自動載入、捲到頁尾（js/wall-scroll.js） --}}
+<button type="button" class="wall-jump" data-wall-jump hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7 10.5l5 5 5-5"/><path d="M6 20h12"/></svg><span>到頁尾</span></button>
 <a class="fab-write" href="{{ route('diaries.create') }}" data-write-dialog="0"><img src="{{ asset('images/brand/nav-write.svg') }}" alt="" width="28" height="28"><span class="visually-hidden">寫心情日記</span></a>
 
 {{-- 寫心情日記對話框（設計稿 235:8504「心情日記 / 需要代禱」） --}}
