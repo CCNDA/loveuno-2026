@@ -5,7 +5,7 @@ namespace App\Notifications;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-// 有人傳紙條、送禮物給我（帳號設定「Email 通知」打開才寄；舊站 gift.php 也有「禮物通知」信）。
+// 有人傳紙條、送禮物、約我、在我的日記按阿們／留言（帳號設定「Email 通知」打開才寄；舊站 gift.php 也有「禮物通知」信）。
 // 信裡不放對方暱稱、紙條內容、禮物簡訊（暱稱是會員自己取的，放進信裡就能被拿來寄廣告；內容也不該在信箱外流），
 // 只說有新的，請登入看。
 class NewActivity extends Notification

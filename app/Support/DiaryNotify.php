@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Diary;
+use App\Models\DiaryAmenNotice;
+use App\Models\User;
+use App\Notifications\NewActivity;
+use Illuminate\Support\Facades\DB;
+
+// 日記被按阿們／為你禱告、被留言：通知作者（熊叔叔 2026-12-01「有人按阿門，沒有通知，如果有留言應該也要通知」；
+// 12/2 按鈕甲「要（照舊站，可以在設定關掉）」；Asana 1221054475708807）。
+// ・通知鈴：阿們寫進 diary_amen_notices；留言本來就由 Notifications::for 從 diary_comments 算
+// ・Email：作者帳號設定「Email 通知」打開才寄（跟紙條、禮物、約會同一個開關、同一封 NewActivity，信裡不放暱稱和內容）
+// 不通知：自己的日記、取消阿們、跟作者有封鎖關係（任一方向）、作者帳號別人看不到（暫停、久未登入關閉）。
+class DiaryNotify
+{
+    // 同一篇日記這段時間內好幾個人按阿們，併成一則通知、只寄第一封信
+    public const AMEN_MERGE_MINUTES = 30;
+
+    public static function amen(Diary $diary, User $actor): void
+    {
+        $author = $diary->user;
+        if (! self::shouldNotify($diary, $actor, $author)) {
+            return;
+        }
+
+        $isNew = DB::transaction(function () use ($diary, $actor, $author) {
+            // 同一個人在同一篇按過、取消、又按：已經通知過就不再通知（不管隔多久）
+            if (DiaryAmenNotice::where('diary_id', $diary->id)->whereJsonContains('actor_ids', (int) $actor->id)->exists()) {
+                return null;
+            }
+            $open = DiaryAmenNotice::where('diary_id', $diary->id)
+                ->where('created_at', '>=', now()->subMinutes(self::AMEN_MERGE_MINUTES))
+                ->latest('id')->lockForUpdate()->first();
+            if ($open) {
+                $open->actor_ids = array_values(array_unique([...$open->actor_ids, (int) $actor->id]));
+                $open->updated_at = now();
+                $open->save();
+
+                return false;
+            }
+            DiaryAmenNotice::create(['diary_id' => $diary->id, 'user_id' => $author->id, 'actor_ids' => [(int) $actor->id]]);
+
+            return true;
+        });
+
+        if ($isNew && $author->notify_email) { // 回應送出後才寄，不拖慢按鈕
+            $what = $diary->is_prayer ? '代禱事項的新「為你禱告」' : '心情日記的新「阿們」';
+            defer(fn () => $author->notify(new NewActivity($what, route('diaries.show', $diary))));
+        }
+    }
+
+    // 每一則留言都寄（舊站 show_diary_reply.php 也是每則都寄）；通知鈴不用另外寫，Notifications::for 直接列留言
+    public static function comment(Diary $diary, User $actor): void
+    {
+        $author = $diary->user;
+        if (! self::shouldNotify($diary, $actor, $author) || ! $author->notify_email) {
+            return;
+        }
+        $what = $diary->is_prayer ? '一則代禱事項的新留言' : '一則心情日記的新留言';
+        defer(fn () => $author->notify(new NewActivity($what, route('diaries.show', $diary) . '#comments-title')));
+    }
+
+    private static function shouldNotify(Diary $diary, User $actor, ?User $author): bool
+    {
+        return $author !== null
+            && ! $diary->isOwnedBy($actor)
+            && ! $actor->blockedEitherWay($author)
+            && $author->isVisibleToOthers();
+    }
+}
