@@ -60,15 +60,11 @@
                 {{-- 12/11 熊叔叔 TG「傳紙條這樣的呈現太生硬，沒有情境」→ 選「乙 真的紙條」：每則像一張貼上去的小紙條（膠帶、折角、微歪、信紙橫線），
                      我的在右、對方的在左；名字和時間寫在紙條右下像署名。字多的紙條（熊叔叔「要注意字數多的呈現樣式」）放寬到整行、幾乎不歪，好讀。
                      署名在 HTML 裡排在內文前面（報讀時先聽到是誰寫的），畫面上用 order 排到內文下面。 --}}
-                @php($today = now()->shown()->startOfDay())
                 <ol class="note-list note-paper">
                     @foreach ($notes as $n)
                         @php($mine = $n->sender_id === auth()->id())
                         @php($isRoot = $n->id === $root->id)
                         @php($long = mb_strlen($n->body) > 120 || substr_count($n->body, "\n") >= 4)
-                        @php($t = $n->created_at->shown())
-                        @php($days = (int) $t->copy()->startOfDay()->diffInDays($today, false))
-                        @php($when = $days === 0 ? '今天 ' . $t->format('H:i') : ($days === 1 ? '昨天 ' . $t->format('H:i') : ($t->year === $today->year ? $t->format('n/j') . '（' . ['日', '一', '二', '三', '四', '五', '六'][$t->dayOfWeek] . '）' . $t->format('H:i') : $t->format('Y/n/j H:i'))))
                         <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }} {{ $isRoot ? 'note-root' : 'note-reply' }}{{ $long ? ' note-long' : '' }}" id="note-{{ $n->id }}">
                             <div class="note-sign">
                                 @if ($mine)
@@ -81,7 +77,7 @@
                                         <span class="note-who">{{ $other->name }}<span class="visually-hidden">（看檔案）寫的{{ $isRoot ? '（第一張）' : '' }}：</span></span>
                                     </a>
                                 @endif
-                                <p class="note-time"><time datetime="{{ $n->created_at->toIso8601String() }}" title="{{ $t->format('Y-m-d H:i') }}">{{ $when }}</time>@if($mine && $n->read_at)<span class="note-read">・已讀</span>@endif</p>
+                                <p class="note-time">@include('partials.paper-when', ['at' => $n->created_at])@if($mine && $n->read_at)<span class="note-read">・已讀</span>@endif</p>
                             </div>
                             <div class="note-body">{!! nl2br(e($n->body)) !!}</div>
                         </li>

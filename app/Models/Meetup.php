@@ -15,7 +15,7 @@ class Meetup extends Model
     use HiddenPerSide;
 
     // 舊站 private_date.php 的活動選項（設計稿只有「主日崇拜」一個，見 docs #46）
-    public const ACTIVITIES = ['sunday' => '主日聚會', 'group' => '小組聚會', 'evangelism' => '佈道會', 'special' => '特別聚會', 'agape' => '愛宴'];
+    public const ACTIVITIES = ['sunday' => '主日聚會', 'group' => '小組聚會', 'evangelism' => '佈道會', 'special' => '特別聚會', 'agape' => '愛宴', 'other' => '其他'];   // 其他：熊叔叔 12/11 TG「約會選項加一個其他」
 
     // 舊站「歡迎邀請家人朋友一起／希望你單獨參加」
     public const COMPANY = ['friends' => '歡迎邀請家人朋友一起', 'alone' => '希望你單獨參加'];
