@@ -52,11 +52,12 @@
 </article>
 
 {{-- 自己的日記：修改、刪除在卡片右上的齒輪（熊叔叔 12/12）；別人的：檢舉（熊叔叔 12/1「檢舉和刪除是不同角度」「自己和他人」） --}}
-@if ($diary->isOwnedBy(auth()->user()))
-@elseauth
+@auth
+@unless ($diary->isOwnedBy(auth()->user()))
     {{-- 2026-11-28 小芯：日記頁加檢舉入口（熊叔叔 11/17 乙；檢測表 1-34）。檢舉的對象是作者，表單會先帶好這篇日記的網址 --}}
     <ul class="rel-actions"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}">@include('partials.icon', ['name' => 'flag'])<span>檢舉這篇日記</span></a></li></ul>
-@endif
+@endunless
+@endauth
 
 @if ($amens !== null)
 {{-- 只有作者看得到：誰按了阿們／為你禱告（熊叔叔 2026-12-05）。日記卡片上阿們那顆（自己的日記）會連到這裡 --}}

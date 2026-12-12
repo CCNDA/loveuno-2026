@@ -545,7 +545,6 @@ html.fs-large { font-size: 118.75%; }
 .icon-action:hover span:not(.visually-hidden), .icon-action:focus-visible span:not(.visually-hidden), .back-link:hover span, .back-link:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
 .icon-action svg, .back-link svg { flex: none; }
 .rel-actions.danger-zone { margin-top: 32px; }
-.diary-owner-actions { margin-top: 8px; }
 .rel-actions.wall-write { gap: 0 14px; }
 .rel-actions.wall-write a { gap: 4px; padding: 0; }
 .home-wall .wall-head { margin-top: 0; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
