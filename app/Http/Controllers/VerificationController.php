@@ -103,15 +103,19 @@ class VerificationController extends Controller
 
     private function storePhoto(Request $request, string $kind): RedirectResponse
     {
-        $request->validateWithBag($kind, [
-            'photo' => ['required', 'file', 'mimes:jpg,jpeg,png', 'max:5120', 'dimensions:min_width=300,min_height=300,max_width=8000,max_height=8000'],
+        // 熊叔叔 12/12 TG：來不及拍照的可以改上傳照片，但要符合規格 → 畫面有「拍照」（photo_camera，手機開相機）和「從相簿選照片」（photo）兩個欄位；
+        // 兩個都收，相簿那個優先（沒開 JS 時兩個都選了，以相簿為準）。規格同一套。
+        $file = $request->file('photo') ?? $request->file('photo_camera');
+        \Illuminate\Support\Facades\Validator::make(['photo' => $file], [
+            'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=300,min_height=300,max_width=8000,max_height=8000'],
         ], [
-            'photo.mimes' => '請選 JPG 或 PNG 的照片。',
+            'photo.required' => '請拍一張照片，或從相簿選一張照片。',
+            'photo.mimes' => '請選 JPG、PNG 或 WebP 的照片。',
             'photo.max' => '照片太大了，請選 5MB 以下的。',
             'photo.dimensions' => '照片太小或太大了（寬、高要在 300～8000 像素之間）。',
-        ], ['photo' => '照片']);
+        ], ['photo' => '照片'])->validateWithBag($kind);
         try {
-            $jpeg = AvatarImage::fit($request->file('photo')->getRealPath(), 1600); // 要看得清楚字
+            $jpeg = AvatarImage::fit($file->getRealPath(), 1600); // 要看得清楚字
         } catch (RuntimeException) {
             throw ValidationException::withMessages(['photo' => '這個檔案讀不出來，請換一張照片試試看。'])->errorBag($kind);
         }

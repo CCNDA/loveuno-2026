@@ -45,7 +45,7 @@
     @php($v = $items->get($kind))
     <section aria-labelledby="v-{{ $kind }}" class="verify-card">
         <h3 id="v-{{ $kind }}">{{ $title }}</h3>
-        <p id="{{ $kind }}-hint" class="hint">{{ $desc }}檔案格式：JPG、PNG，5MB 以內。此檔案不會顯示於您的交友檔案中，只有管理員看得到，審核完就刪掉。</p>
+        <p id="{{ $kind }}-hint" class="hint">{{ $desc }}此檔案不會顯示於您的交友檔案中，只有管理員看得到，審核完就刪掉。</p>
         @if ($v)<p class="verify-status">目前：{{ $v->statusLabel() }}</p>@endif
         @if ($kind === 'church' && ! $hasChurch)
             <p>您還沒有在自我介紹裡填寫您的教會，請先<a href="{{ route('profile.intro') }}">填寫教會資訊</a>，才能做教會週報認證。</p>
@@ -54,14 +54,24 @@
                 @csrf
                 <div class="field">
                     @php($err = $errors->getBag($kind)->first('photo'))
-                    {{-- 設計稿 118:8011：一個大框（相機＋「拍照」），整個框可以按；手機直接開相機（capture），電腦是選檔案 --}}
-                    <input id="{{ $kind }}-photo" name="photo" type="file" accept="image/jpeg,image/png" capture="environment" required class="camera-input"
-                           aria-describedby="{{ $kind }}-hint{{ $err ? ' ' . $kind . '-error' : '' }}" @if ($err) aria-invalid="true" @endif>
-                    <div class="verify-row">
-                        <label for="{{ $kind }}-photo" class="camera-box"><img src="{{ asset('images/brand/camera.svg') }}" alt="" width="40" height="40"><span class="camera-text">拍照</span><span class="visually-hidden">（{{ $title }}）</span></label>
-                        <button type="submit" class="button verify-go">送出<span class="visually-hidden">{{ $title }}的照片</span></button>
+                    {{-- 設計稿 118:8011 的拍照大框；熊叔叔 12/12 TG 加「從相簿選照片」：來不及拍可以上傳，規格寫在下面。
+                         拍照框有 capture（手機直接開相機）；相簿框沒有 capture（手機可以挑已經拍好的）。選了一邊，verify.js 會清掉另一邊。 --}}
+                    @php($desc_ids = $kind . '-hint ' . $kind . '-spec' . ($err ? ' ' . $kind . '-error' : ''))
+                    <div class="verify-pick">
+                        <input id="{{ $kind }}-camera" name="photo_camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="camera-input verify-input"
+                               data-pair="{{ $kind }}-photo" aria-describedby="{{ $desc_ids }}" @if ($err) aria-invalid="true" @endif>
+                        <label for="{{ $kind }}-camera" class="camera-box"><img src="{{ asset('images/brand/camera.svg') }}" alt="" width="40" height="40"><span class="camera-text">拍照</span><span class="visually-hidden">（{{ $title }}）</span></label>
+                        <input id="{{ $kind }}-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="camera-input verify-input"
+                               data-pair="{{ $kind }}-camera" aria-describedby="{{ $desc_ids }}" @if ($err) aria-invalid="true" @endif>
+                        <label for="{{ $kind }}-photo" class="camera-box"><img src="{{ asset('images/brand/album.svg') }}" alt="" width="40" height="40"><span class="camera-text">從相簿選照片</span><span class="visually-hidden">（{{ $title }}）</span></label>
                     </div>
+                    <ul id="{{ $kind }}-spec" class="hint verify-spec">
+                        <li>人像和{{ $kind === 'id' ? '證件上的照片、文字' : '週報上的教會名稱、日期' }}都要清楚，不要反光、不要裁掉</li>
+                        <li>JPG、PNG 或 WebP，5MB 以內，寬和高至少 300 像素</li>
+                    </ul>
+                    <div class="verify-preview" id="{{ $kind }}-preview" hidden><img alt="選好的照片預覽" class="verify-preview-img"><p class="verify-preview-msg" role="status"></p></div>
                     @if ($err)<p id="{{ $kind }}-error" class="field-error">{{ $err }}</p>@endif
+                    <button type="submit" class="button verify-go">送出<span class="visually-hidden">{{ $title }}的照片</span></button>
                 </div>
             </form>
         @endif

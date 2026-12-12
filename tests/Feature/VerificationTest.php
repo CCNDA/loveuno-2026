@@ -132,4 +132,41 @@ class VerificationTest extends TestCase
         $this->actingAs($me)->get('/admin/verifications')->assertForbidden();
         $this->actingAs($me)->get('/')->assertDontSee('審核認證');
     }
+
+    // 熊叔叔 12/12 TG：認證本來只有拍照（手機 capture 直接開相機），來不及拍可以改上傳照片，但要符合規格
+    public function test_id_photo_can_come_from_camera_or_album(): void
+    {
+        Storage::fake('avatars');
+        $me = $this->member('我');
+        $page = $this->actingAs($me)->get('/me/verify')->assertOk()->assertSee('從相簿選照片')->assertSee('寬和高至少 300 像素')->getContent();
+        // 拍照框有 capture、相簿框沒有（手機才挑得到已經拍好的照片）
+        $this->assertMatchesRegularExpression('/<input id="id-camera" name="photo_camera"[^>]*capture="environment"/', $page);
+        $this->assertDoesNotMatchRegularExpression('/<input id="id-photo" name="photo"[^>]*capture=/', $page);
+
+        // 拍照框送來的
+        $this->actingAs($me)->post('/me/verify/id', ['photo_camera' => UploadedFile::fake()->image('cam.jpg', 1200, 800)])
+            ->assertSessionHasNoErrors()->assertRedirect('/me/verify');
+        $this->assertSame('pending', Verification::where('user_id', $me->id)->where('kind', 'id')->value('status'));
+
+        // 相簿送來的（WebP 也可以）
+        $me2 = $this->member('我二');
+        $this->actingAs($me2)->post('/me/verify/id', ['photo' => UploadedFile::fake()->image('album.webp', 900, 900)])
+            ->assertSessionHasNoErrors()->assertRedirect('/me/verify');
+        $this->assertSame('pending', Verification::where('user_id', $me2->id)->where('kind', 'id')->value('status'));
+    }
+
+    public function test_id_photo_rules_apply_to_both_and_say_what_is_wrong(): void
+    {
+        Storage::fake('avatars');
+        $me = $this->member('我');
+        $this->actingAs($me)->from('/me/verify')->post('/me/verify/id', [])
+            ->assertSessionHasErrorsIn('id', ['photo' => '請拍一張照片，或從相簿選一張照片。']);
+        $this->actingAs($me)->from('/me/verify')->post('/me/verify/id', ['photo_camera' => UploadedFile::fake()->image('small.jpg', 200, 200)])
+            ->assertSessionHasErrorsIn('id', 'photo');
+        $this->actingAs($me)->from('/me/verify')->post('/me/verify/id', ['photo' => UploadedFile::fake()->create('doc.pdf', 100, 'application/pdf')])
+            ->assertSessionHasErrorsIn('id', ['photo' => '請選 JPG、PNG 或 WebP 的照片。']);
+        $this->actingAs($me)->from('/me/verify')->post('/me/verify/id', ['photo' => UploadedFile::fake()->image('big.jpg', 1200, 800)->size(6000)])
+            ->assertSessionHasErrorsIn('id', ['photo' => '照片太大了，請選 5MB 以下的。']);
+        $this->assertSame(0, Verification::where('user_id', $me->id)->count());
+    }
 }
