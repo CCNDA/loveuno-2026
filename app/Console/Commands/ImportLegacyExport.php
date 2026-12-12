@@ -146,6 +146,8 @@ class ImportLegacyExport extends Command
                     'legacy_dormant' => $kind === 'dormant',
                     // 別人看不到，等他回來登入（跟舊站一樣）；新版最近登入過的不藏（--refresh 重搬時才會遇到）
                     'legacy_dormant_hidden' => $kind === 'dormant' && self::hideDormant($user->last_login_at, $m),
+                    // 舊站交友檔案沒完成或本人關閉：別人看不到（熊叔叔 2026-12-12 TG 甲）。匯出檔沒有 complete1 就不藏
+                    'legacy_profile_hidden' => self::profileHidden($m, $kind) ?? false,
                     // 未啟用的不幫他驗證（舊站本來就還沒啟用）；新版已經驗證過的不改回去
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
@@ -310,6 +312,12 @@ class ImportLegacyExport extends Command
                 $set['legacy_dormant_hidden'] = $hide;
             }
             DB::table('users')->where('id', $user->id)->update($set);
+            $changed = true;
+        }
+        // 交友檔案沒完成／本人關閉：公測期間照舊站（他在舊站開啟或填完，下次同步就出現）。匯出檔沒有 complete1 就不動
+        $profileHidden = self::profileHidden($m, $kind);
+        if ($profileHidden !== null && $profileHidden !== (bool) $user->legacy_profile_hidden) {
+            DB::table('users')->where('id', $user->id)->update(['legacy_profile_hidden' => $profileHidden]);
             $changed = true;
         }
         if (self::syncLastLogin($user->id, $m)) {
@@ -500,6 +508,19 @@ class ImportLegacyExport extends Command
             $status < 0 => 'suspended',
             default => 'active', // 2、4、6，還有 0、9 這類舊站也能登入的
         };
+    }
+
+    // 舊站交友檔案沒完成（0）或本人關閉（-1、-2）：舊站個人頁、搜尋只列 complete1 = 1（熊叔叔 2026-12-12 TG 甲：跟舊站一樣）。
+    // 兩年沒登入關閉（dormant，complete1 也是 -1）不算：那種照 legacy_dormant_hidden，本人登入新版就出現（熊叔叔 12/7）。
+    // 匯出檔沒有 complete1（舊版匯出）回 null：不知道，不改。
+    private static function profileHidden(array $m, string $kind): ?bool
+    {
+        $c1 = $m['complete1'] ?? null;
+        if (! is_numeric($c1)) {
+            return null;
+        }
+
+        return $kind !== 'dormant' && (int) $c1 < 1;
     }
 
     private static function memberKind(array $m, ?int $userId = null): string

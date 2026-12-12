@@ -92,6 +92,10 @@
     {{-- 舊站兩年沒登入關閉、還沒回新版登入（熊叔叔 2026-12-07 TG 甲） --}}
     <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入後就會重新出現。</p>
 @endif
+@if ($member->legacy_profile_hidden)
+    {{-- 舊站交友檔案沒完成或本人關閉（熊叔叔 2026-12-12 TG 甲） --}}
+    <p class="hint">舊站交友檔案沒完成或本人關閉了，跟舊站一樣對其他會員隱藏：不出現在列表、推薦、好友，個人頁別人打不開。他在舊站把檔案填完或按「開啟檔案」，下次同步就會出現。</p>
+@endif
 
 @unless ($member->deleted_at || $member->is_admin)
 <section aria-labelledby="suspend-title">
