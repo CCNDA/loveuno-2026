@@ -77,7 +77,11 @@
 
     <main id="main" tabindex="-1" class="@yield('main_class', 'wrap')">
         @if (session('status') && ! session('diary_saved'))
+            @if (session('sent_motion') === 'gift')
+            <p class="notice notice-sent" role="status">@include('partials.sent-motion', ['kind' => 'gift'])<span>{{ session('status') }}</span></p>
+            @else
             <p class="notice" role="status">{{ session('status') }}</p>
+            @endif
         @endif
         @yield('content')
     </main>

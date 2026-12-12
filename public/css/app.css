@@ -1720,3 +1720,39 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .diary-single .wall-card-head .meta { grid-row: 2; grid-column: 2 / -1; margin: 0; }
     .diary-single .owner-menu { grid-row: 1; grid-column: 3; align-self: center; }
 }
+
+/* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
+   送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；
+   傳紙條 → 回到紙條串，剛送出的那張紙條輕輕落下貼上，右上角蓋一個愛心封蠟（約 0.75 秒）。
+   只用 transform／opacity（紙條用 translate 屬性，跟紙條原本的 rotate 疊在一起不互蓋）；不吃滑鼠、不改版面、只跑一次。
+   顏色只用上面的變數。減少動態效果時都不動：圖照樣在、星星不出現。 */
+.notice-sent { display: flex; align-items: center; gap: 10px; }
+.sent-motion { flex: none; display: inline-block; line-height: 0; pointer-events: none; }
+.sent-motion svg { display: block; overflow: visible; }
+.sent-motion .sm-fill { fill: var(--header); stroke: var(--button); stroke-width: 1.8; }
+.sent-motion .sm-ribbon, .sent-motion .sm-bow { fill: var(--button); }
+.sent-motion .sm-spark { fill: var(--brand); opacity: 0; }
+.sent-motion .sm-seal { fill: var(--button); }
+.sent-motion .sm-seal-ring { fill: none; stroke: var(--header); stroke-width: 1.4; }
+.sent-motion .sm-heart { fill: var(--surface); }
+.sent-motion-gift .sm-lid, .sent-motion-gift .sm-spark { transform-box: fill-box; transform-origin: center; }
+.note-paper .note-just-sent .sent-motion-note { position: absolute; top: -8px; right: -8px; z-index: 2; } /* 不超出紙條區上緣（那裡會裁切） */
+@media (prefers-reduced-motion: no-preference) {
+    .sent-motion-gift svg { animation: sm-gift-pop .45s cubic-bezier(.3, 1.5, .6, 1) both; transform-origin: 50% 80%; }
+    .sent-motion-gift .sm-lid { animation: sm-gift-lid .5s ease-out .2s both; }
+    .sent-motion-gift .sm-spark { animation: sm-spark .45s ease-out both; }
+    .sent-motion-gift .sm-spark-1 { animation-delay: .3s; }
+    .sent-motion-gift .sm-spark-2 { animation-delay: .38s; }
+    .sent-motion-gift .sm-spark-3 { animation-delay: .44s; }
+    .note-paper .note-just-sent { animation: sm-note-drop .45s ease-out both; }
+    .note-paper .note-just-sent .sent-motion-note { animation: sm-seal .4s cubic-bezier(.3, 1.6, .6, 1) .35s both; }
+}
+@keyframes sm-gift-pop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes sm-gift-lid { 0%, 100% { transform: none; } 45% { transform: translateY(-5px) rotate(-8deg); } }
+@keyframes sm-spark { 0% { opacity: 0; transform: scale(.3); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: translateY(-4px) scale(.8); } }
+@keyframes sm-note-drop { 0% { translate: 0 -18px; opacity: 0; } 100% { translate: 0 0; opacity: 1; } }
+@keyframes sm-seal { 0% { transform: scale(0) rotate(-30deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .sent-motion svg, .sent-motion .sm-lid, .sent-motion .sm-spark, .note-paper .note-just-sent, .note-paper .note-just-sent .sent-motion-note { animation: none !important; }
+}
+@media (forced-colors: active) { .sent-motion { display: none; } }
