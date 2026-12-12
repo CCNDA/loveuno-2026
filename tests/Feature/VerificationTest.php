@@ -138,7 +138,7 @@ class VerificationTest extends TestCase
     {
         Storage::fake('avatars');
         $me = $this->member('我');
-        $page = $this->actingAs($me)->get('/me/verify')->assertOk()->assertSee('從相簿選照片')->assertSee('寬和高至少 300 像素')->getContent();
+        $page = $this->actingAs($me)->get('/me/verify')->assertOk()->assertSee('來不及拍照？改從相簿選一張')->assertSee('寬和高至少 300 像素')->getContent();
         // 拍照框有 capture、相簿框沒有（手機才挑得到已經拍好的照片）
         $this->assertMatchesRegularExpression('/<input id="id-camera" name="photo_camera"[^>]*capture="environment"/', $page);
         $this->assertDoesNotMatchRegularExpression('/<input id="id-photo" name="photo"[^>]*capture=/', $page);

@@ -54,7 +54,7 @@
                 @csrf
                 <div class="field">
                     @php($err = $errors->getBag($kind)->first('photo'))
-                    {{-- 設計稿 118:8011 的拍照大框；熊叔叔 12/12 TG 加「從相簿選照片」：來不及拍可以上傳，規格寫在下面。
+                    {{-- 設計稿 118:8011 的拍照大框是主要的；熊叔叔 12/12 TG：「以攝影為主、相簿為輔」→ 相簿只是框下面一行小連結（來不及拍才用），規格寫在下面。
                          拍照框有 capture（手機直接開相機）；相簿框沒有 capture（手機可以挑已經拍好的）。選了一邊，verify.js 會清掉另一邊。 --}}
                     @php($desc_ids = $kind . '-hint ' . $kind . '-spec' . ($err ? ' ' . $kind . '-error' : ''))
                     <div class="verify-pick">
@@ -63,7 +63,7 @@
                         <label for="{{ $kind }}-camera" class="camera-box"><img src="{{ asset('images/brand/camera.svg') }}" alt="" width="40" height="40"><span class="camera-text">拍照</span><span class="visually-hidden">（{{ $title }}）</span></label>
                         <input id="{{ $kind }}-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" class="camera-input verify-input"
                                data-pair="{{ $kind }}-camera" aria-describedby="{{ $desc_ids }}" @if ($err) aria-invalid="true" @endif>
-                        <label for="{{ $kind }}-photo" class="camera-box"><img src="{{ asset('images/brand/album.svg') }}" alt="" width="40" height="40"><span class="camera-text">從相簿選照片</span><span class="visually-hidden">（{{ $title }}）</span></label>
+                        <label for="{{ $kind }}-photo" class="verify-alt"><img src="{{ asset('images/brand/album.svg') }}" alt="" width="20" height="20"><span class="camera-text">來不及拍照？改從相簿選一張</span><span class="visually-hidden">（{{ $title }}）</span></label>
                     </div>
                     <ul id="{{ $kind }}-spec" class="hint verify-spec">
                         <li>人像和{{ $kind === 'id' ? '證件上的照片、文字' : '週報上的教會名稱、日期' }}都要清楚，不要反光、不要裁掉</li>

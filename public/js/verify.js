@@ -5,7 +5,7 @@
     function label(input) { return document.querySelector('label[for="' + input.id + '"] .camera-text'); }
     function reset(input) {
         var t = label(input);
-        if (t) { t.textContent = input.id.slice(-6) === 'camera' ? '拍照' : '從相簿選照片'; }
+        if (t) { t.textContent = input.id.slice(-6) === 'camera' ? '拍照' : '來不及拍照？改從相簿選一張'; }
     }
     Array.prototype.forEach.call(document.querySelectorAll('.verify-input'), function (input) {
         input.addEventListener('change', function () {
@@ -15,7 +15,7 @@
             if (!f) { reset(input); box.hidden = true; return; }
             if (pair && pair.value) { pair.value = ''; reset(pair); }
             var t = label(input);
-            if (t) { t.textContent = '已選：' + f.name + '（按這裡重選）'; }
+            if (t) { t.textContent = '已選：' + f.name + (input.id.slice(-6) === 'camera' ? '（按這裡重拍）' : '（按這裡重選）'); }
             var bad = [];
             if (TYPES.indexOf(f.type) < 0) { bad.push('格式要 JPG、PNG 或 WebP（iPhone 可到「設定 › 相機 › 格式」選「最相容」）'); }
             if (f.size > MAX) { bad.push('照片太大了，要 5MB 以內'); }

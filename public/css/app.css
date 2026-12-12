@@ -1173,10 +1173,13 @@ main.auth-card .button-secondary:hover { background: #f6eff2; color: var(--plum)
 @media (max-width: 40rem) { .verify-row { width: 100%; flex-wrap: wrap; } .verify-row > .verify-go { width: 100%; } }
 .center-main input.camera-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; } /* 不要吃到上傳框的 width:100%（手機會左右捲） */
 .center-main .verify-row label.camera-box { display: flex; flex-direction: column; } /* 相機在上、「拍照」在下 */
-/* 12/12 拍照＋從相簿選照片兩個框並排（手機也並排，框夠大好按）；規格清單、預覽、送出鈕在下面 */
-.verify-pick { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* 12/12 拍照大框為主；相簿是框下面一行小連結（熊叔叔「以攝影為主、相簿為輔」）；規格清單、預覽、送出鈕在下面 */
+.verify-pick { position: relative; display: flex; flex-direction: column; gap: 8px; }
 .center-main .verify-pick label.camera-box { display: flex; flex-direction: column; }
-.verify-input:focus-visible + .camera-box { outline: 3px solid var(--focus); outline-offset: 2px; }
+.verify-alt { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 44px; color: var(--muted); font-size: .9rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.verify-alt img { opacity: .8; }
+.verify-alt:hover { color: var(--text, #333); }
+.verify-input:focus-visible + .camera-box, .verify-input:focus-visible + .verify-alt { outline: 3px solid var(--focus); outline-offset: 2px; }
 .verify-input[aria-invalid="true"] + .camera-box { border-color: var(--error); }
 .center-main input.verify-input { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; }
 .verify-spec { margin: 8px 0 0; padding-left: 1.2em; }
