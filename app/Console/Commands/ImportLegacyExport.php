@@ -147,7 +147,8 @@ class ImportLegacyExport extends Command
                     // 別人看不到，等他回來登入（跟舊站一樣）；新版最近登入過的不藏（--refresh 重搬時才會遇到）
                     'legacy_dormant_hidden' => $kind === 'dormant' && self::hideDormant($user->last_login_at, $m),
                     // 舊站交友檔案沒完成或本人關閉：別人看不到（熊叔叔 2026-12-12 TG 甲）。匯出檔沒有 complete1 就不藏
-                    'legacy_profile_hidden' => self::profileHidden($m, $kind) ?? false,
+                    'legacy_profile_hidden' => self::profileHidden($m, $kind, $user->legacy_profile_opened_at) ?? false,
+                    'legacy_profile_state' => is_numeric($m['complete1'] ?? null) ? (int) $m['complete1'] : null,
                     // 未啟用的不幫他驗證（舊站本來就還沒啟用）；新版已經驗證過的不改回去
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
@@ -315,9 +316,9 @@ class ImportLegacyExport extends Command
             $changed = true;
         }
         // 交友檔案沒完成／本人關閉：公測期間照舊站（他在舊站開啟或填完，下次同步就出現）。匯出檔沒有 complete1 就不動
-        $profileHidden = self::profileHidden($m, $kind);
-        if ($profileHidden !== null && $profileHidden !== (bool) $user->legacy_profile_hidden) {
-            DB::table('users')->where('id', $user->id)->update(['legacy_profile_hidden' => $profileHidden]);
+        $profileHidden = self::profileHidden($m, $kind, $user->legacy_profile_opened_at);
+        if ($profileHidden !== null && ($profileHidden !== (bool) $user->legacy_profile_hidden || (int) $m['complete1'] !== $user->legacy_profile_state)) {
+            DB::table('users')->where('id', $user->id)->update(['legacy_profile_hidden' => $profileHidden, 'legacy_profile_state' => (int) $m['complete1']]);
             $changed = true;
         }
         if (self::syncLastLogin($user->id, $m)) {
@@ -513,14 +514,20 @@ class ImportLegacyExport extends Command
     // 舊站交友檔案沒完成（0）或本人關閉（-1、-2）：舊站個人頁、搜尋只列 complete1 = 1（熊叔叔 2026-12-12 TG 甲：跟舊站一樣）。
     // 兩年沒登入關閉（dormant，complete1 也是 -1）不算：那種照 legacy_dormant_hidden，本人登入新版就出現（熊叔叔 12/7）。
     // 匯出檔沒有 complete1（舊版匯出）回 null：不知道，不改。
-    private static function profileHidden(array $m, string $kind): ?bool
+    // 沒填完（0）的人在新版填完基本資料（legacy_profile_opened_at）就不藏（熊叔叔 2026-12-12 TG 甲），同步不會再藏回去；
+    // 本人關閉（-1、-2）照舊站藏。
+    private static function profileHidden(array $m, string $kind, mixed $openedOnNewSite = null): ?bool
     {
         $c1 = $m['complete1'] ?? null;
         if (! is_numeric($c1)) {
             return null;
         }
+        $c1 = (int) $c1;
+        if ($kind === 'dormant' || $c1 >= 1) {
+            return false;
+        }
 
-        return $kind !== 'dormant' && (int) $c1 < 1;
+        return $c1 < 0 || $openedOnNewSite === null;
     }
 
     private static function memberKind(array $m, ?int $userId = null): string

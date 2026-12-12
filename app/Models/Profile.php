@@ -62,8 +62,24 @@ class Profile extends Model
     // 「最近更新」（Asana 1221374392480982）：會員自己（登入者就是這位）改了資料才寫 content_updated_at。
     // 管理員在後台改婚姻狀態、審照片、審愛情故事不算（小布 12/10 審查）；舊站同步、排程沒有登入者，也不算——
     // 不然每 15 分鐘同步一次就會全部變成「今天」；舊站的時間由 legacy:sync-activity 搬
+    // 基本資料填完：點數任務「個人資料」的同一套條件（Points::checkTasks）
+    public function basicComplete(): bool
+    {
+        return trim((string) $this->live_place) !== '' && trim((string) $this->job) !== ''
+            && collect(['faith', 'marital', 'children', 'education', 'blood_type', 'smoking', 'drinking'])->every(fn ($k) => (string) $this->{$k} !== '');
+    }
+
     protected static function booted(): void
     {
+        // 舊站交友檔案「沒填完」（complete1 = 0）被藏起來的人，本人在新版把基本資料填完就出現（熊叔叔 2026-12-12 TG 甲）。
+        // 只認本人登入改的（同下面 content_updated_at 的判斷）；本人在舊站「關閉檔案」的（-1、-2）不解開
+        static::saved(function (self $p) {
+            if (! auth()->check() || (int) auth()->id() !== (int) $p->user_id || ! $p->basicComplete()) {
+                return;
+            }
+            \Illuminate\Support\Facades\DB::table('users')->where('id', $p->user_id)->where('legacy_profile_state', 0)->whereNull('legacy_profile_opened_at')
+                ->update(['legacy_profile_opened_at' => now(), 'legacy_profile_hidden' => false]);
+        });
         static::saving(function (self $p) {
             if (! auth()->check() || (int) auth()->id() !== (int) $p->user_id) {
                 return;

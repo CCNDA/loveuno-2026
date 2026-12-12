@@ -139,4 +139,50 @@ class LegacyProfileHiddenTest extends TestCase
         $this->assertFalse($this->u(1000972)->legacy_profile_hidden);
         $this->assertTrue($this->u(1000973)->legacy_profile_hidden);
     }
+
+    // 熊叔叔 2026-12-12 TG 甲（小布審 A1）：舊站「沒填完」的人在新版把基本資料填完就出現；本人關閉的不會
+    private function fillBasic(User $u): void
+    {
+        $this->actingAs($u);
+        $u->profile()->firstOrFail()->update(['live_place' => '台北', 'job' => '老師', 'faith' => '基督徒', 'marital' => '未婚', 'children' => '無',
+            'education' => '大學', 'blood_type' => 'O', 'smoking' => '不抽', 'drinking' => '不喝']);
+    }
+
+    public function test_incomplete_member_reappears_after_completing_basic_profile_on_new_site(): void
+    {
+        config(['loveuno.beta_audit' => true]);
+        $this->import([$this->row(1000981, ['complete1' => 0]), $this->row(1000982, ['complete1' => -1])]);
+        $incomplete = $this->u(1000981);
+        $closed = $this->u(1000982);
+        $this->assertTrue($incomplete->legacy_profile_hidden);
+        $this->assertSame(0, $incomplete->legacy_profile_state);
+
+        // 只填一半：還是藏著
+        $this->actingAs($incomplete);
+        $incomplete->profile()->firstOrFail()->update(['job' => '老師']);
+        $this->assertTrue($incomplete->fresh()->legacy_profile_hidden);
+
+        $this->fillBasic($incomplete);
+        $this->fillBasic($closed);
+        $this->assertFalse($incomplete->fresh()->legacy_profile_hidden);
+        $this->assertNotNull($incomplete->fresh()->legacy_profile_opened_at);
+        $this->assertTrue($closed->fresh()->legacy_profile_hidden, '本人在舊站關閉檔案的，新版填資料也不會出現');
+
+        // 下一次同步（舊站還是 0、-1）：不會把填完的人藏回去
+        auth()->logout();
+        $this->import([$this->row(1000981, ['complete1' => 0]), $this->row(1000982, ['complete1' => -1])], true);
+        $this->assertFalse($this->u(1000981)->legacy_profile_hidden);
+        $this->assertTrue($this->u(1000982)->legacy_profile_hidden);
+    }
+
+    public function test_admin_or_sync_filling_profile_does_not_unhide(): void
+    {
+        $this->import([$this->row(1000991, ['complete1' => 0])]);
+        $u = $this->u(1000991);
+        $admin = $this->member('管理員', ['is_admin' => true]);
+        $this->actingAs($admin);
+        $u->profile()->firstOrFail()->update(['live_place' => '台北', 'job' => '老師', 'faith' => '基督徒', 'marital' => '未婚', 'children' => '無',
+            'education' => '大學', 'blood_type' => 'O', 'smoking' => '不抽', 'drinking' => '不喝']);
+        $this->assertTrue($u->fresh()->legacy_profile_hidden, '只有本人填完才算');
+    }
 }
