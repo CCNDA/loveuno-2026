@@ -175,6 +175,30 @@ class LegacyProfileHiddenTest extends TestCase
         $this->assertTrue($this->u(1000982)->legacy_profile_hidden);
     }
 
+    // 小布 12/12 審 B1：上線前（還沒有 legacy_profile_state、saved 不會動）就在新版填完的人，上線後跑一次同步就出現
+    public function test_member_who_completed_before_release_reappears_after_sync(): void
+    {
+        config(['loveuno.beta_audit' => true]);
+        $this->import([$this->row(1001001, ['complete1' => 0]), $this->row(1001002, ['complete1' => 0]), $this->row(1001003, ['complete1' => -2])]);
+        // 模擬上線前：三欄都還沒有值
+        \Illuminate\Support\Facades\DB::table('users')->whereIn('legacy_id', [1001001, 1001002, 1001003])
+            ->update(['legacy_profile_hidden' => false, 'legacy_profile_state' => null, 'legacy_profile_opened_at' => null]);
+        $this->fillBasic($this->u(1001001));                    // 本人在新版填完
+        $this->fillBasic($this->u(1001003));                    // 本人關閉的：填完也不出現
+        $admin = $this->member('管理員', ['is_admin' => true]);
+        $this->actingAs($admin);                                // 管理員替 1001002 填：不算
+        $this->u(1001002)->profile()->firstOrFail()->update(['live_place' => '台北', 'job' => '老師', 'faith' => '基督徒', 'marital' => '未婚',
+            'children' => '無', 'education' => '大學', 'blood_type' => 'O', 'smoking' => '不抽', 'drinking' => '不喝']);
+        $this->assertNull($this->u(1001001)->legacy_profile_opened_at, '上線前 state 是 null，saved 不會動');
+        auth()->logout();
+
+        $this->import([$this->row(1001001, ['complete1' => 0]), $this->row(1001002, ['complete1' => 0]), $this->row(1001003, ['complete1' => -2])], true);
+        $this->assertFalse($this->u(1001001)->legacy_profile_hidden);
+        $this->assertNotNull($this->u(1001001)->legacy_profile_opened_at);
+        $this->assertTrue($this->u(1001002)->legacy_profile_hidden, '管理員填的不算');
+        $this->assertTrue($this->u(1001003)->legacy_profile_hidden, '本人關閉的不出現');
+    }
+
     public function test_admin_or_sync_filling_profile_does_not_unhide(): void
     {
         $this->import([$this->row(1000991, ['complete1' => 0])]);
