@@ -55,11 +55,11 @@ class PhotoTest extends TestCase
     {
         $u = $this->member();
         $fake = UploadedFile::fake()->createWithContent('evil.jpg', '<?php echo 1;');
-        $this->actingAs($u)->post('/me/photo', ['photo' => $fake])->assertSessionHasErrors('photo');
+        $this->actingAs($u)->post('/me/photo', ['photo' => $fake])->assertSessionHasErrors('photo', null, 'photo');
         $small = UploadedFile::fake()->image('tiny.jpg', 100, 100);
-        $this->actingAs($u)->post('/me/photo', ['photo' => $small])->assertSessionHasErrors('photo');
+        $this->actingAs($u)->post('/me/photo', ['photo' => $small])->assertSessionHasErrors('photo', null, 'photo');
         $big = UploadedFile::fake()->image('big.jpg', 800, 800)->size(6000);
-        $this->actingAs($u)->post('/me/photo', ['photo' => $big])->assertSessionHasErrors('photo');
+        $this->actingAs($u)->post('/me/photo', ['photo' => $big])->assertSessionHasErrors('photo', null, 'photo');
         $this->assertNull($u->profile->fresh()->photo_path);
     }
 
@@ -154,7 +154,7 @@ class PhotoTest extends TestCase
 
         // 寬或高超過 6000 被驗證擋下（不會真的解開）
         $huge = UploadedFile::fake()->image('huge.png', 6100, 200);
-        $this->actingAs($u)->post('/me/photo', ['photo' => $huge])->assertSessionHasErrors('photo');
+        $this->actingAs($u)->post('/me/photo', ['photo' => $huge])->assertSessionHasErrors('photo', null, 'photo');
         // 像素總數上限在 AvatarImage 裡也有一道
         $this->assertSame(40_000_000, \App\Support\AvatarImage::MAX_PIXELS);
     }
@@ -182,5 +182,34 @@ class PhotoTest extends TestCase
         $this->artisan('user:admin', ['email' => $u->email, '--off' => true])->assertSuccessful();
         $this->assertFalse($u->fresh()->is_admin);
         $this->artisan('user:admin', ['email' => 'nobody@example.com'])->assertFailed();
+    }
+
+    // 小霏 12/12 補測：自我介紹存檔失敗時，同一頁的大頭照區塊也跳「大頭照沒有上傳成功」（兩個表單共用預設那組錯誤）
+    public function test_intro_errors_do_not_show_in_photo_section(): void
+    {
+        $u = $this->member();
+        $this->actingAs($u)->from(route('profile.intro'))
+            ->put(route('profile.intro.update'), array_diff_key($this->introForm(), ['hobbies' => 1, 'languages' => 1]))
+            ->assertSessionHasErrors(['hobbies', 'languages']);
+        // 畫面（跟著轉回自我介紹頁）：大頭照區塊不出現錯誤摘要
+        $page = $this->actingAs($u)->followingRedirects()->from(route('profile.intro'))
+            ->put(route('profile.intro.update'), array_diff_key($this->introForm(), ['hobbies' => 1]))->assertOk();
+        $page->assertDontSee('大頭照沒有上傳成功');
+        $page->assertSee('自我介紹還沒存好'); // 自我介紹自己的錯誤摘要還在
+    }
+
+    public function test_photo_errors_show_only_in_photo_section(): void
+    {
+        $u = $this->member();
+        $this->actingAs($u)->from(route('profile.intro'))
+            ->post('/me/photo', ['photo' => UploadedFile::fake()->create('a.gif', 10, 'image/gif')])
+            ->assertSessionHasErrors('photo', null, 'photo')
+            ->assertSessionDoesntHaveErrors('photo'); // 預設那組沒有
+        // 畫面（跟著轉回自我介紹頁）：大頭照區塊顯示錯誤
+        $page = $this->actingAs($u)->followingRedirects()->from(route('profile.intro'))
+            ->post('/me/photo', ['photo' => UploadedFile::fake()->create('a.gif', 10, 'image/gif')])->assertOk();
+        $page->assertSee('大頭照沒有上傳成功');
+        $page->assertSee('photo-error', false); // 欄位下面的錯誤也讀得到 photo 那組
+        $this->assertSame(1, substr_count($page->getContent(), 'class="error-summary"')); // 只有大頭照那一塊
     }
 }

@@ -20,7 +20,7 @@
             <label for="photos" class="camera-box photo-box"><img class="photo-box-icon" src="{{ asset('images/brand/camera.svg') }}" alt="" width="32" height="32"><span class="camera-text">點這裡選照片（可以選好幾張）</span></label>
             @if ($err)<p id="photos-error" class="field-error">{{ $err }}</p>@endif
         </div>
-        <button type="submit" class="button">匯入資料</button>
+        <button type="submit" class="button">上傳照片</button>
     </form>
 @else
     <p class="notice" role="status">相簿滿了（{{ $max }} 張），要放新的請先刪掉一張。</p>
