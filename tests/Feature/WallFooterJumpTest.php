@@ -45,5 +45,8 @@ class WallFooterJumpTest extends TestCase
         $this->assertStringContainsString("paused = false;\n        load(more);", $js);
         // 減少動態效果時不要平滑捲動
         $this->assertStringContainsString("prefers-reduced-motion: reduce", $js);
+        // 小布 12/12：抓到一半按「到頁尾」，那批回來後再捲回頁尾；焦點移到頁尾
+        $this->assertStringContainsString("if (paused) { toFooter(); return; }", $js);
+        $this->assertStringContainsString("footer.focus({ preventScroll: true });", $js);
     }
 }

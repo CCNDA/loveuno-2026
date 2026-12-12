@@ -12,6 +12,13 @@
     var paused = false;
     var io = null;
     function say(t) { if (status) { status.textContent = t; } }
+    function toFooter() {
+        if (!footer) { return; }
+        var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        footer.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'end' });
+        if (!footer.hasAttribute('tabindex')) { footer.setAttribute('tabindex', '-1'); }
+        footer.focus({ preventScroll: true });
+    }
     function load(more) {
         if (busy) { return; }
         busy = true;
@@ -28,6 +35,7 @@
                 say('又載入了 ' + items.length + ' 篇日記');
                 document.dispatchEvent(new CustomEvent('wall:more')); // js/ads.js 補上新一批裡的廣告格（2026-12-07）
                 busy = false;
+                if (paused) { toFooter(); return; } // 抓到一半按了「到頁尾」：這批接上後再捲回頁尾（小布 12/12）
                 watch();
             })
             .catch(function () { more.textContent = '載入更多心情日記'; busy = false; });
@@ -58,8 +66,7 @@
         jump.addEventListener('click', function () {
             paused = true;
             if (io) { io.disconnect(); }
-            var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            footer.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'end' });
+            toFooter();
             say('已停止自動載入，要看更多日記請按「載入更多心情日記」');
         });
     }
