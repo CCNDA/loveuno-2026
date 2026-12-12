@@ -1685,10 +1685,22 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 @media (prefers-reduced-motion: reduce) { .notes-thread .note-paper .note { transform: none; } }
 @media (forced-colors: active) { .note-paper .note { border: 1px solid CanvasText; } .note-paper .note::before, .note-paper .note::after { display: none; } }
 
-/* 單篇日記：自己的日記卡片右上「修改」（熊叔叔 12/11「日記修改在右上比較顯著」） */
+/* 單篇日記：自己的日記卡片右上齒輪，按了出現「修改、刪除」（熊叔叔 12/12；取代 12/11 的右上「修改」） */
 .diary-single .wall-card-head > div { flex: 1; min-width: 0; }
-.diary-single .diary-edit-top { align-self: flex-start; flex: none; min-height: 44px; padding: 6px 16px; font-size: .95rem; text-decoration: none; }
-.diary-single .diary-edit-top .icon { width: 18px; height: 18px; }
+.owner-menu { position: relative; align-self: flex-start; flex: none; }
+.owner-menu summary { list-style: none; }
+.owner-menu summary::-webkit-details-marker { display: none; }
+.owner-menu-btn { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1.5px solid var(--plum); border-radius: 50%;
+    background: #fff; color: var(--plum); cursor: pointer; }
+.owner-menu-btn .icon { width: 22px; height: 22px; }
+.owner-menu-btn:hover, .owner-menu[open] .owner-menu-btn { background: #fdf3ec; }
+.owner-menu-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.owner-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 140px; margin: 0; padding: 6px 0; list-style: none;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .12); }
+.owner-menu-panel a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; color: var(--text); text-decoration: none; white-space: nowrap; }
+.owner-menu-panel a:hover, .owner-menu-panel a:focus-visible { background: #fdf3ec; }
+.owner-menu-panel .icon { width: 18px; height: 18px; color: var(--plum); }
+@media (forced-colors: active) { .owner-menu-btn, .owner-menu-panel { border: 1px solid CanvasText; } }
 /* 窄螢幕：名字長時中間欄只剩約 120px，日期、標籤會被拆斷（小布 12/11 複測 360／390 寬）。
    改成格線：頭像佔兩列，第一列名字＋「修改」，第二列日期／標籤拉到右邊整寬；標籤本身不斷行 */
 .diary-single .wall-card-head .tag { white-space: nowrap; }
@@ -1698,5 +1710,5 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .diary-single .wall-card-head > .avatar { grid-row: 1 / span 2; grid-column: 1; }
     .diary-single .wall-card-head .wall-author { grid-row: 1; grid-column: 2; margin: 0; overflow-wrap: anywhere; }
     .diary-single .wall-card-head .meta { grid-row: 2; grid-column: 2 / -1; margin: 0; }
-    .diary-single .diary-edit-top { grid-row: 1; grid-column: 3; align-self: center; }
+    .diary-single .owner-menu { grid-row: 1; grid-column: 3; align-self: center; }
 }

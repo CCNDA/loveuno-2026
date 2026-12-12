@@ -109,8 +109,8 @@ class WriteTest extends TestCase
         $other = $this->member('別人');
         $d = $owner->diaries()->create(['title' => '原本', 'body' => 'x', 'visibility' => 'public', 'published_on' => now()->toDateString()]);
 
-        $this->actingAs($owner)->get("/diaries/{$d->id}")->assertSee('修改這篇');
-        $this->actingAs($other)->get("/diaries/{$d->id}")->assertOk()->assertDontSee('修改這篇');
+        $this->actingAs($owner)->get("/diaries/{$d->id}")->assertSee(route('diaries.edit', $d), false);
+        $this->actingAs($other)->get("/diaries/{$d->id}")->assertOk()->assertDontSee(route('diaries.edit', $d), false);
 
         $this->actingAs($owner)->put("/diaries/{$d->id}", ['title' => '改', 'body' => 'x', 'visibility' => 'public', 'user_id' => $other->id]);
         $this->assertSame($owner->id, $d->fresh()->user_id);

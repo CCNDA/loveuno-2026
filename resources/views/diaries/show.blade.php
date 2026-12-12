@@ -3,6 +3,7 @@
 @section('title', $diary->title)
 
 @section('content')
+<script src="{{ asset('js/owner-menu.js') }}?v={{ $appVersion }}" defer></script>
 {{-- 剛存好的那一次：確認卡片（跟「聯絡單已送出」同一種 .sent-card），告訴他存好了、誰看得到、接下來可以去哪。
      公測回饋 2026-12-04「日記的儲存網頁顯示太過平凡」；重新整理就不再出現 --}}
 @if (session('diary_saved'))
@@ -25,8 +26,16 @@
             </p>
         </div>
         @if ($diary->isOwnedBy(auth()->user()))
-            {{-- 熊叔叔 12/11 TG「日記修改在右上比較顯著」（附截圖圈右上角）：自己的日記，卡片右上放「修改」；刪掉仍在卡片下面 --}}
-            <a class="button button-light diary-edit-top" href="{{ route('diaries.edit', $diary) }}">@include('partials.icon', ['name' => 'edit'])<span>修改</span><span class="visually-hidden">這篇{{ $diary->is_prayer ? '代禱事項' : '日記' }}</span></a>
+            {{-- 熊叔叔 12/12 TG「變成齒輪按下去有 修改 刪除 只能自己看，放在右上角」（取代 12/11 的右上「修改」＋卡片下面的修改／刪掉）。
+                 用 <details>：沒有 JS 也能開關；js/owner-menu.js 補上點外面、按 Esc 關 --}}
+            @php($kindName = $diary->is_prayer ? '代禱事項' : '日記')
+            <details class="owner-menu">
+                <summary class="owner-menu-btn" title="修改、刪除">@include('partials.icon', ['name' => 'gear'])<span class="visually-hidden">這篇{{ $kindName }}的設定（修改、刪除）</span></summary>
+                <ul class="owner-menu-panel">
+                    <li><a href="{{ route('diaries.edit', $diary) }}">@include('partials.icon', ['name' => 'edit'])<span>修改<span class="visually-hidden">這篇{{ $kindName }}</span></span></a></li>
+                    <li><a href="{{ route('diaries.delete', $diary) }}">@include('partials.icon', ['name' => 'trash'])<span>刪除<span class="visually-hidden">這篇{{ $kindName }}</span></span></a></li>
+                </ul>
+            </details>
         @endif
     </header>
     <h1>{{ $diary->title }}</h1>
@@ -41,12 +50,8 @@
     @include('diaries.partials.interact', ['d' => $diary, 'from' => 'show'])
 </article>
 
-{{-- 自己的日記：修改、刪掉；別人的：檢舉（熊叔叔 12/1「檢舉和刪除是不同角度」「自己和他人」）。圖示＋文字，同個人檔案頁的 .rel-actions --}}
+{{-- 自己的日記：修改、刪除在卡片右上的齒輪（熊叔叔 12/12）；別人的：檢舉（熊叔叔 12/1「檢舉和刪除是不同角度」「自己和他人」） --}}
 @if ($diary->isOwnedBy(auth()->user()))
-    <ul class="rel-actions diary-owner-actions">
-        <li><a href="{{ route('diaries.edit', $diary) }}">@include('partials.icon', ['name' => 'edit'])<span>修改這篇</span></a></li>
-        <li><a href="{{ route('diaries.delete', $diary) }}">@include('partials.icon', ['name' => 'trash'])<span>刪掉這篇</span></a></li>
-    </ul>
 @elseauth
     {{-- 2026-11-28 小芯：日記頁加檢舉入口（熊叔叔 11/17 乙；檢測表 1-34）。檢舉的對象是作者，表單會先帶好這篇日記的網址 --}}
     <ul class="rel-actions"><li><a href="{{ route('reports.create', ['user' => $diary->user, 'diary' => $diary->id]) }}">@include('partials.icon', ['name' => 'flag'])<span>檢舉這篇日記</span></a></li></ul>
