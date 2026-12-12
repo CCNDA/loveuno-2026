@@ -54,9 +54,9 @@
                 <div class="relationship rel-row">
                     <p class="rel-level">與您關係：<strong>{{ \App\Models\Friendship::LEVELS[$level] }}</strong></p>
                     <ul class="rel-actions">
-                        @if ($level > 0)<li><a href="{{ route('friends.confirm', $member) }}"><img class="badge-icon" src="{{ asset('images/brand/unfriend-badge.svg') }}" alt="" width="24" height="24"><span>解除關係</span></a></li>@endif
-                        <li><a href="{{ route('reports.create', $member) }}"><img class="badge-icon" src="{{ asset('images/brand/flag-badge.svg') }}" alt="" width="24" height="24"><span>檢舉</span></a></li>
-                        <li><a href="{{ route('blocks.confirm', $member) }}" data-dialog="block"><img class="badge-icon" src="{{ asset('images/brand/block-badge.svg') }}" alt="" width="24" height="24"><span>封鎖</span></a></li>
+                        @if ($level > 0)<li><a href="{{ route('friends.confirm', $member) }}"><img class="badge-icon" src="{{ asset('images/brand/unfriend-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>解除關係</span></a></li>@endif
+                        <li><a href="{{ route('reports.create', $member) }}"><img class="badge-icon" src="{{ asset('images/brand/flag-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>檢舉</span></a></li>
+                        <li><a href="{{ route('blocks.confirm', $member) }}" data-dialog="block"><img class="badge-icon" src="{{ asset('images/brand/block-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>封鎖</span></a></li>
                     </ul>
                 </div>
             @endif

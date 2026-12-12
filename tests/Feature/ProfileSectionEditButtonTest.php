@@ -31,7 +31,7 @@ class ProfileSectionEditButtonTest extends TestCase
         $html = $this->actingAs($me)->get("/members/{$me->id}")->assertOk()->getContent()
             . $this->actingAs($me)->get("/members/{$me->id}?tab=album")->assertOk()->getContent();
         foreach (["profile.edit" => "編輯個人資料", "profile.intro" => "編輯自我介紹", "album.edit" => "編輯個人相簿"] as $route => $label) {
-            $this->assertMatchesRegularExpression("#<a class=\"section-edit\" href=\"" . preg_quote(route($route), "#") . "\"><img src=\"[^\"]*images/brand/edit-badge\.svg\" alt=\"\"[^>]*><span class=\"visually-hidden\">{$label}</span></a>#u", $html);
+            $this->assertMatchesRegularExpression("#<a class=\"section-edit\" href=\"" . preg_quote(route($route), "#") . "\"><img src=\"[^\"]*images/brand/edit-badge\.svg(?:\?v=[^\"]*)?\" alt=\"\"[^>]*><span class=\"visually-hidden\">{$label}</span></a>#u", $html);
         }
 
         $html = $this->actingAs($other)->get("/members/{$me->id}")->assertOk()->getContent()

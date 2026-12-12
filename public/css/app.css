@@ -540,7 +540,7 @@ html.fs-large { font-size: 118.75%; }
 .rel-actions a { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--button); text-decoration: none; }
 .rel-actions a:hover span, .rel-actions a:focus-visible span { text-decoration: underline; text-underline-offset: 3px; }
 .rel-actions svg, .rel-actions img { flex: none; }
-/* 功能圖示全站統一：淺褐圓底白線（熊叔叔 12/12 TG 甲「全部統一成圓底白線款」「需要統一功能圖示，避免不同功能不同圖示」）。
+/* 功能圖示全站統一：圓底白線（圓底 #A86F55，白線對比 4.1；熊叔叔 12/12 TG 甲「(2) 全部改深」）（熊叔叔 12/12 TG 甲「全部統一成圓底白線款」「需要統一功能圖示，避免不同功能不同圖示」）。
    同一個功能只用一張：修改 edit、刪除 trash、檢舉 flag、封鎖 block、解除關係 unfriend、寫 write（images/brand/*-badge.svg） */
 .badge-icon { flex: none; width: 24px; height: 24px; }
 .badge-icon + span { margin-left: 4px; }
@@ -1337,7 +1337,7 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .profile-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 .profile-section-head .profile-section-title { margin: 0; }
 .section-edit { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 50%; background: #fff; }
-/* 熊叔叔 12/12 TG 甲「鉛筆鈕改成日記那種」：同日記齒輪 .owner-menu-btn（白底細框、裡面淺褐圓底白線圖示 edit-badge.svg） */
+/* 熊叔叔 12/12 TG 甲「鉛筆鈕改成日記那種」：同日記齒輪 .owner-menu-btn（白底細框、裡面圓底白線圖示 edit-badge.svg） */
 .section-edit:hover { background: #fdf3ec; }
 .section-edit:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (forced-colors: active) { .section-edit { border: 1px solid CanvasText; } }

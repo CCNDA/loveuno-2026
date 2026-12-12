@@ -17,7 +17,7 @@
 @if ($tab === 'info')
 {{-- 設計稿 Profile：「個人資料」「自我介紹」兩張白卡上下排 --}}
 <div class="card profile-section">
-    <div class="profile-section-head"><h2 class="profile-section-title">個人資料</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.edit') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}" alt="" width="24" height="24"><span class="visually-hidden">編輯個人資料</span></a>@endif</div>
+    <div class="profile-section-head"><h2 class="profile-section-title">個人資料</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.edit') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">編輯個人資料</span></a>@endif</div>
     @php($rows = $p->detailRows())
     @if (empty($rows))
         <p>這位會員還沒有填個人資料。</p>
@@ -32,7 +32,7 @@
 </div>
 
 <div class="card profile-section" id="member-intro">
-    <div class="profile-section-head"><h2 class="profile-section-title">自我介紹</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.intro') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}" alt="" width="24" height="24"><span class="visually-hidden">編輯自我介紹</span></a>@endif</div>
+    <div class="profile-section-head"><h2 class="profile-section-title">自我介紹</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.intro') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">編輯自我介紹</span></a>@endif</div>
     {{-- 設計稿 Profile 自我介紹卡：左欄標題、右欄內容一條清單；興趣等用「｜」分隔的文字（不再是膠囊＋小標題，熊叔叔 11/10「排版不舒服」） --}}
     {{-- 舊站搬來的金句只有經文文字、沒有書卷（小布 11/22）：沒有書卷時直接用 verse_text --}}
     @php($vt = $p->verse_book !== '' ? ($p->verse_text !== '' ? $p->verse_text : (\App\Support\Bible::verse((string) $p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse) ?? '')) : (string) $p->verse_text)
@@ -98,7 +98,7 @@
 </div>
 @else
 <div class="card profile-section">
-    <div class="profile-section-head"><h2 class="profile-section-title">個人相簿</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('album.edit') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}" alt="" width="24" height="24"><span class="visually-hidden">編輯個人相簿</span></a>@endif</div>
+    <div class="profile-section-head"><h2 class="profile-section-title">個人相簿</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('album.edit') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">編輯個人相簿</span></a>@endif</div>
     @include('members.partials.album')
 </div>
 @endif

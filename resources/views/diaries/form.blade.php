@@ -48,6 +48,6 @@
 <script src="{{ asset('js/write-dialog.js') }}?v={{ $appVersion }}" defer></script>
 
 @if ($diary->exists)
-    <ul class="rel-actions danger-zone"><li><a href="{{ route('diaries.delete', $diary) }}"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}" alt="" width="24" height="24"><span>刪掉這篇日記</span></a></li></ul>
+    <ul class="rel-actions danger-zone"><li><a href="{{ route('diaries.delete', $diary) }}"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪掉這篇日記</span></a></li></ul>
 @endif
 @endsection

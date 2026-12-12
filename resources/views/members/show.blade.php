@@ -15,7 +15,7 @@
         @method('DELETE')
         <button type="submit" class="button">解除封鎖</button>
     </form>
-    <ul class="rel-actions"><li><a href="{{ route('reports.create', $member) }}"><img class="badge-icon" src="{{ asset('images/brand/flag-badge.svg') }}" alt="" width="24" height="24"><span>檢舉這位會員</span></a></li></ul>
+    <ul class="rel-actions"><li><a href="{{ route('reports.create', $member) }}"><img class="badge-icon" src="{{ asset('images/brand/flag-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>檢舉這位會員</span></a></li></ul>
 @else
 @php($p = $member->profile ?? new \App\Models\Profile(['user_id' => $member->id]))
 @if (true)

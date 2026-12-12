@@ -17,7 +17,7 @@
             <h2 id="date-list-title" class="letters-head"><span class="letters-heart" aria-hidden="true">♥</span>
                 @if ($newCount > 0)<span>您有 <span class="threads-count">{{ $newCount }}</span> 個新約會邀請</span>@else<span>約會邀請清單</span>@endif
                 @if ($letters->isNotEmpty())
-                    <button type="submit" class="letters-del" aria-label="刪除勾選的約會邀請（只刪除您這邊）"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}" alt="" width="24" height="24"></button>
+                    <button type="submit" class="letters-del" aria-label="刪除勾選的約會邀請（只刪除您這邊）"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"></button>
                 @endif
             </h2>
             @if ($letters->isEmpty())
