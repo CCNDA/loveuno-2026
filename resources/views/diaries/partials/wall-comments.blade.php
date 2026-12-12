@@ -33,7 +33,7 @@
                         <div class="comment-main">
                             <div class="comment-bubble">
                                 <p class="comment-head"><a href="{{ route('members.show', $c->user) }}">{{ $c->user->name }}</a></p>
-                                <p class="comment-body">{!! nl2br(e($c->body)) !!}</p>
+                                <p class="comment-body">{!! nl2br(\App\Support\Linkify::html($c->body)) !!}</p>
                             </div>
                             <time class="comment-time" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
                         </div>

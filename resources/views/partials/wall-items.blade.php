@@ -17,7 +17,7 @@
                     {{-- 2026-11-30 熊叔叔 TG：先「文字多一點、可以直接展開」，21:0x 再改「字太多了，應該只有三行就好，需要再展開」。
                          全文都在頁面上（讀屏軟體、搜尋都看得到），CSS 只露 3 行（.wall-body-clamp）；
                          「展開全文」先 hidden，js/wall-expand.js 量到真的超過 3 行才露出（短的不出現按鈕），按了就地展開／收起。換行照原文。 --}}
-                    <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{{ $d->body }}</p>
+                    <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{!! \App\Support\Linkify::html($d->body) !!}</p>
                     <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden" data-no-ui-terms>：{{ $d->title }}</span></button></p>
                     @if ($d->imageVisibleTo(auth()->user()))
                         <img class="diary-image" src="{{ route('diaries.image', $d) }}?v={{ $d->image_updated_at?->timestamp }}&amp;s=m" alt="{{ $d->user->name }}〈{{ $d->title }}〉附的照片" loading="lazy">

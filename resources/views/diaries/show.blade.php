@@ -40,7 +40,7 @@
         @endif
     </header>
     <h1>{{ $diary->title }}</h1>
-    <div class="diary-body">{!! nl2br(e($diary->body)) !!}</div>
+    <div class="diary-body">{!! nl2br(\App\Support\Linkify::html($diary->body)) !!}</div>
     @if ($diary->imageVisibleTo(auth()->user()))
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
         <a class="diary-image-link" href="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}" data-zoom-href>
@@ -109,7 +109,7 @@
                             <a href="{{ route('members.show', $c->user) }}">{{ $c->user->name }}</a>
                             <time class="meta" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
                         </p>
-                        <p class="comment-body">{!! nl2br(e($c->body)) !!}</p>
+                        <p class="comment-body">{!! nl2br(\App\Support\Linkify::html($c->body)) !!}</p>
                         @if ($c->deletableBy(auth()->user()))
                             <form method="POST" action="{{ route('diaries.comments.destroy', [$diary, $c]) }}">
                                 @csrf
