@@ -559,8 +559,12 @@ class ImportLegacyExport extends Command
     private static function memberKind(array $m, ?int $userId = null): string
     {
         $c1 = $m['complete1'] ?? null;
+        $status = (int) ($m['status'] ?? 2);
+        $c1 = is_numeric($c1) ? (int) $c1 : null;
+        // statusKind 只有 -1／-1 才看 closedByCron；其他人不用算（closedByDormantCron 會查 legacy_outbox，Asana 1221231832390321）
+        $closedByCron = $status === -1 && $c1 === -1 && self::closedByDormantCron($m, $userId);
 
-        return self::statusKind((int) ($m['status'] ?? 2), is_numeric($c1) ? (int) $c1 : null, self::closedByDormantCron($m, $userId));
+        return self::statusKind($status, $c1, $closedByCron);
     }
 
     // 新版後台停權後還沒在新版後台解除：MemberAdminController 停權／解除都會記 admin_actions，舊站同步來的停權不會記。
