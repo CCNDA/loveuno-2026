@@ -46,7 +46,8 @@ class DiaryInteractionController extends Controller
             try {
                 DiaryPrayer::create(['diary_id' => $diary->id, 'user_id' => $me->id]);
                 Points::interact($me, 'pray', 'd' . $diary->id); // 代禱／阿們 +1，每天最多 3 次；取消再按同一篇當天不重複給（D-13）
-                DiaryNotify::amen($diary, $me); // 通知作者（Asana 1221054475708807）；取消阿們不通知
+                // 通知作者（Asana 1221054475708807）；取消阿們不通知。通知失敗只記錄，不讓按阿們本身變 500（小布 12/12 審查建議 1）
+                try { DiaryNotify::amen($diary, $me); } catch (\Throwable $e) { report($e); }
             } catch (UniqueConstraintViolationException) {
                 // 連按兩下、兩個請求同時進來：已經有了就好
             }
@@ -89,7 +90,8 @@ class DiaryInteractionController extends Controller
         if (! $diary->isOwnedBy($request->user())) {
             Points::interact($request->user(), 'comment', 'c' . $comment->id); // 留言 +1，每天最多 3 次；自己的日記不算（D-13）
         }
-        DiaryNotify::comment($diary, $request->user()); // 通知作者（Asana 1221054475708807）；自己留的不通知
+        // 通知作者（Asana 1221054475708807）；自己留的不通知。通知失敗只記錄，不讓留言本身變 500（小布 12/12）
+        try { DiaryNotify::comment($diary, $request->user()); } catch (\Throwable $e) { report($e); }
 
         $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comment-' . $comment->id;
 

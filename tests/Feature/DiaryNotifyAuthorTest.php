@@ -245,6 +245,26 @@ class DiaryNotifyAuthorTest extends TestCase
         Notification::assertSentToTimes($author, NewActivity::class, 1);
     }
 
+    // 小布 12/12 審查建議 1：通知那段出錯只記錄，按阿們、留言本身照常成功（不用 DDL 造錯：DROP 會隱式 COMMIT、弄壞測試交易）
+    public function test_notify_failure_does_not_break_amen_or_comment(): void
+    {
+        $author = $this->member('作者');
+        $f = $this->member('朋友');
+        $this->befriend($author, $f);
+        $d = $this->diary($author);
+        \Illuminate\Support\Facades\Exceptions::fake();
+        DiaryAmenNotice::creating(fn () => throw new \RuntimeException('通知壞掉（阿們）'));
+
+        $this->amen($f, $d)->assertRedirect();
+        $this->assertSame(1, DB::table('diary_prayers')->where('diary_id', $d->id)->where('user_id', $f->id)->count());
+        \Illuminate\Support\Facades\Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === '通知壞掉（阿們）');
+
+        Notification::shouldReceive('send')->andThrow(new \RuntimeException('通知壞掉（留言）')); // 寄信那一步壞掉
+        $this->actingAs($f)->post("/diaries/{$d->id}/comments", ['body' => '照樣留得了'])->assertRedirect();
+        $this->assertSame(1, DiaryComment::where('diary_id', $d->id)->count());
+        \Illuminate\Support\Facades\Exceptions::assertReported(fn (\RuntimeException $e) => $e->getMessage() === '通知壞掉（留言）');
+    }
+
     public function test_deleted_comment_keeps_sent_email(): void
     {
         $author = $this->member('作者');
