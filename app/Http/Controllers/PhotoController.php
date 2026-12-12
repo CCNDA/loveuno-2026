@@ -35,7 +35,8 @@ class PhotoController extends Controller
     {
         $kind = $this->kind($request);
         $cfg = self::KINDS[$kind];
-        $request->validate([
+        // 錯誤放 photo 這一組：大頭照區塊嵌在自我介紹頁，用預設那組的話，自我介紹存檔失敗時大頭照區塊也會跳「沒有上傳成功」（小霏 12/12 補測）
+        $request->validateWithBag('photo', [
             'photo' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120',
                 sprintf('dimensions:min_width=%d,min_height=%d,max_width=6000,max_height=6000', $cfg['min_w'], $cfg['min_h'])],
         ], [
@@ -47,7 +48,7 @@ class PhotoController extends Controller
         try {
             $jpeg = AvatarImage::fromUpload($request->file('photo')->getRealPath(), $cfg['w'], $cfg['h']);
         } catch (RuntimeException) {
-            return back()->withErrors(['photo' => '這個檔案讀不出來，請換一張照片試試看。']);
+            return back()->withErrors(['photo' => '這個檔案讀不出來，請換一張照片試試看。'], 'photo');
         }
 
         $profile = $this->profileOf($request->user());
