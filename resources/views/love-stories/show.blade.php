@@ -2,6 +2,22 @@
 
 @section('title', $story->title . '｜愛的見證')
 @section('main_class', 'wrap wrap-wide center-main page-card')
+@if ($story->status === 'approved')
+    @php
+        $ogDesc = $story->excerpt(120);
+        $ogImage = $story->photo_path ? route('love-stories.photo', $story) : asset('images/app/icon-512.png');
+    @endphp
+    @section('description', $ogDesc)
+    @push('head')
+        <meta property="og:title" content="{{ $story->title }}｜愛的見證｜愛諾園">
+        <meta property="og:type" content="article">
+        <meta property="og:url" content="{{ route('love-stories.show', $story) }}">
+        <meta property="og:site_name" content="愛諾園">
+        <meta property="og:description" content="{{ $ogDesc }}">
+        <meta property="og:image" content="{{ $ogImage }}">
+        <meta name="twitter:card" content="{{ $story->photo_path ? 'summary_large_image' : 'summary' }}">
+    @endpush
+@endif
 
 @section('content')
 {{-- 設計稿 PageViewLoveStory：標題、兩位的頭像＋名字（名字旁有已認證徽章）、內文、照片、「我要投稿」 --}}
