@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Announcement;
+use App\Models\DiaryAmenNotice;
 use App\Models\DiaryComment;
 use App\Models\Gift;
 use App\Models\Meetup;
@@ -11,7 +12,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 
 // 頁首通知鈴點開的浮動框（設計稿 Info_Description 819:11123；熊叔叔 2026-11-05 TG「右上角通知可以點開浮動的資訊」）：
-// 系統公告、收到紙條、別人在我的心情日記留言、收到禮物、約會邀請、好友生日。只看最近 14 天、最多 10 則，新的在前。
+// 系統公告、收到紙條、別人在我的心情日記留言、別人為我的日記按阿們／為你禱告、收到禮物、約會邀請、好友生日。只看最近 14 天、最多 10 則，新的在前。
 class Notifications
 {
     public const DAYS = 14;
@@ -41,6 +42,23 @@ class Notifications
             $items[] = ['kind' => 'comment', 'at' => $c->created_at, 'unread' => false, 'user' => $c->user,
                 'text' => $c->user->name . ' 回應了你的日記〈' . $c->diary->title . '〉。', 'action' => '查看留言',
                 'url' => route('diaries.show', $c->diary) . '#comments-title'];
+        }
+        // 阿們／為你禱告（Asana 1221054475708807）：30 分鐘內同一篇好幾個人按的已經併成一筆，顯示最後按的人「等 N 人」
+        $amens = DiaryAmenNotice::with('diary')->where('user_id', $me->id)
+            ->where('updated_at', '>=', $since)->latest('updated_at')->limit(5)->get();
+        $actors = User::whereIn('id', $amens->flatMap(fn ($a) => $a->actor_ids)->unique()->all())->get()->keyBy('id');
+        foreach ($amens as $a) {
+            $ids = array_values(array_filter($a->actor_ids, fn ($id) => ! in_array((int) $id, $blocked, true) && $actors->has($id)));
+            if (! $ids || ! $a->diary) {
+                continue;
+            }
+            $who = $actors[end($ids)];
+            $name = count($ids) > 1 ? $who->name . ' 等 ' . count($ids) . ' 人' : $who->name;
+            $text = $a->diary->is_prayer
+                ? $name . ' 為你的代禱事項〈' . $a->diary->title . '〉禱告。'
+                : $name . ' 為你的日記〈' . $a->diary->title . '〉說阿們。';
+            $items[] = ['kind' => 'amen', 'at' => $a->updated_at, 'unread' => false, 'user' => $who,
+                'text' => $text, 'action' => '看日記', 'url' => route('diaries.show', $a->diary)];
         }
         foreach (Gift::with('sender')->where('recipient_id', $me->id)->whereNotIn('sender_id', $blocked)
             ->where('created_at', '>=', $since)->latest()->limit(5)->get() as $g) {
