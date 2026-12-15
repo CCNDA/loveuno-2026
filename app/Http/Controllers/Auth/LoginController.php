@@ -68,7 +68,38 @@ class LoginController extends Controller
         // last_login_at、清掉久未登入隱藏：在 Login 事件做（User::markLoggedIn），「記住我」自動登入也會記到
         $request->session()->put('script', $request->user()->script ?: 'hant'); // 帳號設定的「顯示語言」
 
-        return redirect()->intended(route('home'));
+        return redirect()->to(self::safeIntended($request) ?? route('home'));
+    }
+
+    /**
+     * 登入前「本來要去的網址」，只收一般網頁。
+     * 2026-12-15 會員反映（熊叔叔 TG）：好幾次登入後畫面變成自己發過的照片。
+     * 原因：登入過期的頁面還開著時，瀏覽器載入日記圖片、大頭照這種 <img>，被 auth 擋下來也會記成「本來要去的網址」，
+     * 登入後 redirect()->intended() 就把整個畫面導到那張圖（正式站 log：登入後第一個請求是 /diaries/N/image 有 4 次）。
+     * 圖片、截圖、匯出這種回傳檔案的網址不算，回心情日記牆。
+     */
+    private const NOT_PAGES = [
+        'diaries.image', 'photos.show', 'album.show', 'love-stories.photo', 'bible.verse',
+        'admin.verifications.photo', 'admin.feedback.screenshot', 'admin.reports.screenshot', 'admin.feedback.export',
+    ];
+
+    public static function safeIntended(Request $request): ?string
+    {
+        $url = $request->session()->pull('url.intended');
+        if (! is_string($url) || $url === '') {
+            return null;
+        }
+        if (parse_url($url, PHP_URL_HOST) !== $request->getHost()) {
+            return null;   // 不是本站
+        }
+        try {
+            $route = app('router')->getRoutes()->match(Request::create($url, 'GET'));
+        } catch (\Throwable) {
+            return null;   // 對不到任何路由（或不是本站）就不跟
+        }
+        $name = (string) $route->getName();
+
+        return $name === '' || in_array($name, self::NOT_PAGES, true) ? null : $url;
     }
 
     public function destroy(Request $request): RedirectResponse
