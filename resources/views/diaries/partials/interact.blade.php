@@ -11,7 +11,9 @@
         <span class="action-count">{{ $d->amens_count }}<span class="visually-hidden">{{ $d->is_prayer ? ' 人禱告' : ' 人說阿們' }}，看是誰</span></span>
     </a>
     @else
-    <form method="POST" action="{{ route('diaries.pray', $d) }}" data-pray-inline>
+    {{-- data-allow-resubmit：這張表單由 pray-inline.js 用 fetch 送、自己防連按。不加的話防重複送出（once.js）會先把按鈕換成「送出中…」鎖 8 秒，
+         圖示和人數被蓋掉、8 秒內按不了（12/15 改版會議涵萱、熊叔叔「阿們要帶人數」「陌生人按不了」，小芯在測試站重現） --}}
+    <form method="POST" action="{{ route('diaries.pray', $d) }}" data-pray-inline data-allow-resubmit>
         @csrf
         <input type="hidden" name="from" value="{{ $from }}">
         @if ($from === 'wall')@include('diaries.partials.wall-filter-inputs')@endif

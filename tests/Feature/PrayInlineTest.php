@@ -83,7 +83,7 @@ class PrayInlineTest extends TestCase
         Diary::factory()->create(['user_id' => $this->member('別人')->id]);
 
         $html = $this->actingAs($me)->get('/')->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<form method="POST" action="[^"]*\/pray" data-pray-inline>/', $html);
+        $this->assertMatchesRegularExpression('/<form method="POST" action="[^"]*\/pray" data-pray-inline data-allow-resubmit>/', $html); // 不加 data-allow-resubmit 的話 once.js 會把按鈕換成「送出中…」鎖 8 秒（12/15）
         $this->assertStringContainsString('<span data-pray-count>0</span>', $html);
         $this->assertStringContainsString('js/pray-inline.js', $html);
     }

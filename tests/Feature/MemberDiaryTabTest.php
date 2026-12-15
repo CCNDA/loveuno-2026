@@ -47,7 +47,7 @@ class MemberDiaryTabTest extends TestCase
         $tab = route('members.show', ['user' => $author->id, 'tab' => 'diary']);
 
         $html = $this->actingAs($me)->get($tab)->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('#<form method="POST" action="[^"]*/diaries/' . $d->id . '/pray" data-pray-inline>#', $html);
+        $this->assertMatchesRegularExpression('#<form method="POST" action="[^"]*/diaries/' . $d->id . '/pray" data-pray-inline data-allow-resubmit>#', $html);
         $this->assertStringContainsString('<input type="hidden" name="from" value="member">', $html);
         $this->assertMatchesRegularExpression('/data-comments-toggle aria-controls="wall-comments-list-' . $d->id . '" aria-expanded="false"/', $html);
         $this->assertMatchesRegularExpression('#<div id="wall-comments-list-' . $d->id . '" class="comment-all"\s+hidden\s*>#', $html);
