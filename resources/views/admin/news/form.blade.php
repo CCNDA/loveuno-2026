@@ -4,7 +4,8 @@
 
 @section('content')
 <h1>{{ $item->exists ? '修改公告' : '新增公告' }}</h1>
-<p class="meta"><a href="{{ route('admin.news') }}">回公告列表</a></p>
+{{-- 熊叔叔 12/15 TG：不要只有文字的連結，至少加 icon → 跟紙條、禮物頁一樣用 back-link＋返回圖示 --}}
+<p class="meta"><a class="back-link" href="{{ route('admin.news') }}">@include('partials.icon', ['name' => 'back'])<span>回公告列表</span></a></p>
 <form method="POST" action="{{ $item->exists ? route('admin.news.update', $item) : route('admin.news.store') }}" class="form form-wide" novalidate>
     @csrf
     @if ($item->exists) @method('PUT') @endif

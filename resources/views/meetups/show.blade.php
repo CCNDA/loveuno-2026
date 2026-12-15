@@ -4,7 +4,8 @@
 
 @section('content')
 @php($other = $m->otherThan($me))
-<p class="meta"><a href="{{ route('meetups.index') }}">我的約會</a></p>
+{{-- 熊叔叔 12/15 TG：不要只有文字的連結，至少加 icon → 跟紙條、禮物頁一樣用 back-link＋返回圖示 --}}
+<p class="meta"><a class="back-link" href="{{ route('meetups.index') }}">@include('partials.icon', ['name' => 'back'])<span>回我的約會</span></a></p>
 <h1>{{ $isRecipient ? ($other?->name ?? '已註銷會員') . ' 邀請您約會' : '您邀請 ' . ($other?->name ?? '已註銷會員') . ' 約會' }}</h1>
 <p><span class="tag">{{ $m->stateLabel() }}</span></p>
 <dl class="profile">

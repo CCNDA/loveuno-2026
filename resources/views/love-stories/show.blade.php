@@ -5,7 +5,8 @@
 
 @section('content')
 {{-- 設計稿 PageViewLoveStory：標題、兩位的頭像＋名字（名字旁有已認證徽章）、內文、照片、「我要投稿」 --}}
-<p class="meta"><a href="{{ route('love-stories.index') }}">愛的見證</a></p>
+{{-- 熊叔叔 12/15 TG：不要只有文字的連結，至少加 icon → 跟紙條、禮物頁一樣用 back-link＋返回圖示 --}}
+<p class="meta"><a class="back-link" href="{{ route('love-stories.index') }}">@include('partials.icon', ['name' => 'back'])<span>回愛的見證</span></a></p>
 <article aria-labelledby="story-title">
     <h1 id="story-title">{{ $story->title }}</h1>
     @if ($story->status !== 'approved')
