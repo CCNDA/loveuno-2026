@@ -56,4 +56,19 @@ class MemberClosedLinkTest extends TestCase
         $this->assertStringContainsString('沒手機的人<small class="member-closed-note">（對方尚未完成認證）</small>', $html);
         $this->assertStringContainsString('href="' . route('members.show', $ok) . '">有認證的人</a>', $html);
     }
+
+    public function test_love_story_page_has_no_link_to_someone_who_blocked_me(): void
+    {
+        // 小布 12/15 審查：故事頁沒先排除封鎖，封鎖了我的人名字還有連結、點了 404
+        $me = $this->member('我');
+        $he = $this->member('男方');
+        $she = $this->member('女方');
+        $story = new \App\Models\LoveStory;
+        $story->forceFill(['submitter_id' => $she->id, 'male_id' => $he->id, 'female_id' => $she->id, 'title' => '見證', 'body' => '感謝主', 'status' => 'approved', 'approved_at' => now()])->save();
+        $this->actingAs($he)->post(route('blocks.store', $me))->assertRedirect();
+        $html = $this->actingAs($me)->get(route('love-stories.show', $story))->assertOk()->getContent();
+        $this->assertStringNotContainsString('href="' . route('members.show', $he) . '"', $html);
+        $this->assertStringContainsString('<span class="member-closed">男方</span>', $html);
+        $this->assertStringContainsString('href="' . route('members.show', $she) . '">女方</a>', $html);
+    }
 }

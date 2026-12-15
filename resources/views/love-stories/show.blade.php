@@ -17,7 +17,8 @@
             <li>
                 @if ($person)
                     @include('partials.avatar', ['user' => $person, 'size' => 'md'])
-                    <span>@include('partials.member-name', ['u' => $person])
+                    {{-- 故事頁沒先排除封鎖（小布 12/15 審查）：封鎖關係的人只顯示名字 --}}
+                    <span>@include('partials.member-name', ['u' => $person, 'blocked' => auth()->check() && in_array($person->id, auth()->user()->blockRelatedIds())])
                         @if ($person->approvedVerifications()->isNotEmpty()) <img src="{{ asset('images/brand/verified-badge.svg') }}" alt="已認證" width="15" height="15" class="verified-badge">@endif</span>
                 @else
                     <span class="meta">（已經離開愛諾園的會員）</span>
