@@ -20,7 +20,8 @@
     </div>
 
     <div class="profile-row">
-        <div class="profile-avatar">@include('partials.avatar', ['user' => $member, 'size' => 'xl'])</div>
+        {{-- 2026-12-15 熊叔叔 TG：看自己的檔案時，點大頭像就能換（右下角相機） --}}
+        <div class="profile-avatar">@if ($isMe)<a class="avatar-change" href="{{ route('photo.edit') }}">@include('partials.avatar', ['user' => $member, 'size' => 'xl'])<img class="avatar-change-badge" src="{{ asset('images/brand/camera-badge.svg') }}?v={{ $appVersion }}" alt="" width="32" height="32"><span class="visually-hidden">換大頭照</span></a>@else @include('partials.avatar', ['user' => $member, 'size' => 'xl'])@endif</div>
         <div class="profile-main">
             @php($approved = $blocked ? collect() : $member->approvedVerifications())
             <h1 id="member-name">{{ $member->name }}@if ($approved->isNotEmpty()) <img src="{{ asset('images/brand/verified-badge.svg') }}" alt="已認證" width="20" height="20" class="verified-badge">@endif @if($isMe) <span class="tag">我</span>@endif</h1>

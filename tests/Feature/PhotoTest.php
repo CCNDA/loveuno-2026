@@ -40,7 +40,7 @@ class PhotoTest extends TestCase
         $u = $this->member();
         $file = UploadedFile::fake()->image('me.png', 800, 600);
 
-        $this->actingAs($u)->post('/me/photo', ['photo' => $file])->assertRedirect(route('profile.intro') . '#photo-title');
+        $this->actingAs($u)->post('/me/photo', ['photo' => $file])->assertRedirect(route('profile.edit') . '#photo-title');
 
         $p = $u->profile->fresh();
         $this->assertSame('pending', $p->photo_status);
@@ -125,7 +125,7 @@ class PhotoTest extends TestCase
         Storage::disk('avatars')->assertExists($second);
         $this->assertSame('pending', $u->profile->fresh()->photo_status); // 換照片要重新審核
 
-        $this->actingAs($u)->delete('/me/photo')->assertRedirect(route('profile.intro') . '#photo-title');
+        $this->actingAs($u)->delete('/me/photo')->assertRedirect(route('profile.edit') . '#photo-title');
         Storage::disk('avatars')->assertMissing($second);
         $this->assertNull($u->profile->fresh()->photo_path);
     }
@@ -201,12 +201,12 @@ class PhotoTest extends TestCase
     public function test_photo_errors_show_only_in_photo_section(): void
     {
         $u = $this->member();
-        $this->actingAs($u)->from(route('profile.intro'))
+        $this->actingAs($u)->from(route('profile.edit'))
             ->post('/me/photo', ['photo' => UploadedFile::fake()->create('a.gif', 10, 'image/gif')])
             ->assertSessionHasErrors('photo', null, 'photo')
             ->assertSessionDoesntHaveErrors('photo'); // 預設那組沒有
-        // 畫面（跟著轉回自我介紹頁）：大頭照區塊顯示錯誤
-        $page = $this->actingAs($u)->followingRedirects()->from(route('profile.intro'))
+        // 畫面（跟著轉回個人資料頁）：大頭照區塊顯示錯誤
+        $page = $this->actingAs($u)->followingRedirects()->from(route('profile.edit'))
             ->post('/me/photo', ['photo' => UploadedFile::fake()->create('a.gif', 10, 'image/gif')])->assertOk();
         $page->assertSee('大頭照沒有上傳成功');
         $page->assertSee('photo-error', false); // 欄位下面的錯誤也讀得到 photo 那組

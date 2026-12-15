@@ -4,6 +4,8 @@
 
 @section('content')
 @include('center.tabs', ['current' => 'profile', 'sub' => 'info'])
+{{-- 2026-12-15 熊叔叔 TG「頭像感覺可以改到個人資料裡面」：大頭照從自我介紹頁搬過來（11/6 原本併在自我介紹） --}}
+@include('photos.partials.photo-section')
 <h2>個人資料</h2>
 <p class="hint">性別和出生年是註冊時填的，這裡不能改；要改請找管理員。其他會員只會看到年齡層，看不到出生年。標「必填」的要選。</p>
 

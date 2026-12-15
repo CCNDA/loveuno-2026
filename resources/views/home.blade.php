@@ -4,16 +4,28 @@
 
 @section('content')
 {{-- 沒登入的封面頁，照設計稿 Figma Index2 658:10391（電腦版）、Index - Mobile 803:16909（手機版）（熊叔叔 2026-11-05 TG「先把封面處理好」）：
-     米黃大橫幅（我們需要您的支持＋支持奉獻＋插圖）→ 三張特色卡（一半疊在橫幅上）→ 愛的見證兩欄四篇。登入／註冊在頁首。 --}}
+     米黃大橫幅（插圖）→ 三張特色卡（一半疊在橫幅上）→ 愛的見證兩欄四篇。
+     2026-12-15 熊叔叔 TG 選甲（design-deviations #51）：設計稿首屏主標和唯一的大按鈕都在講奉獻，第一次來的人會以為是募款頁 →
+     首屏先說愛諾園是什麼、註冊／登入當主要按鈕，奉獻退成次要的小按鈕。 --}}
 <section class="landing-hero" aria-labelledby="hero-title">
     <div class="wrap wrap-wide landing-hero-row">
         <div class="landing-hero-text">
-            <h1 id="hero-title">我們需要您的支持</h1>
+            <h1 id="hero-title">愛諾園<span class="landing-hero-sub">基督徒的交友平台</span></h1>
             <p>全球華人的基督徒弟兄姊妹交友平台。「中華基督教網路發展協會」2024年最新推出網路交友事工「愛諾園」，期待成為基督徒未婚男女交友、步入婚姻的媒合平台。</p>
-            <p><a class="button" href="{{ config('loveuno.links.devote') }}" rel="noopener">支持奉獻<span class="visually-hidden">（到中華基督教網路發展協會的奉獻頁）</span></a></p>
-            @auth
-                <p><a href="{{ route('home') }}">到心情日記牆 →</a></p>
-            @endauth
+            <p class="landing-hero-actions">
+                @guest
+                    @if (config('loveuno.registration_open'))
+                        <a class="button" href="{{ route('register') }}">註冊加入</a>
+                        <a class="button button-light" href="{{ route('login') }}">登入</a>
+                    @else
+                        <a class="button" href="{{ route('login') }}">登入</a>
+                    @endif
+                @endguest
+                @auth
+                    <a class="button" href="{{ route('home') }}">到心情日記牆</a>
+                @endauth
+            </p>
+            <p class="landing-hero-devote">認同這個事工？<a class="pill-link" href="{{ config('loveuno.links.devote') }}" rel="noopener">支持奉獻<span class="visually-hidden">（到中華基督教網路發展協會的奉獻頁）</span></a></p>
         </div>
         <img class="landing-hero-img" src="{{ asset('images/welcome-hero.svg') }}" alt="" width="763" height="389" fetchpriority="high">
     </div>
@@ -52,11 +64,13 @@
                     <div class="landing-story-text">
                         <h3>{{ $story->title }}</h3>
                         <p>{{ $story->excerpt() }}</p>
-                        <a class="pill-link" href="{{ route('love-stories.show', $story) }}">更多愛的故事<span class="visually-hidden">：{{ $story->title }}</span></a>
+                        <a class="pill-link" href="{{ route('love-stories.show', $story) }}">閱讀這則見證<span class="visually-hidden">：{{ $story->title }}</span></a>
                     </div>
                 </li>
             @endforeach
         </ul>
+        {{-- 2026-12-15 熊叔叔 TG：每張卡開的是單篇，區塊最後另外放「查看全部見證」 --}}
+        <p class="landing-stories-more"><a class="button button-light" href="{{ route('love-stories.index') }}">查看全部見證</a></p>
     </section>
 @endif
 @endsection

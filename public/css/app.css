@@ -1730,6 +1730,19 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 @media (hover: hover) { .wall-jump:hover { background: var(--button); color: #fff; } } /* 手機點完不要一直停在深色 */
 @media (min-width: 641px) { .wall-jump { right: 24px; bottom: 100px; } }
 
+/* 2026-12-15 熊叔叔 TG（Asana 1221505911716397）：首屏先講愛諾園是什麼、註冊登入當主要按鈕，奉獻退成次要；見證卡片按鈕對齊底部；點自己的頭像換大頭照 */
+.landing-hero h1 .landing-hero-sub { display: block; margin-top: 8px; font-size: .55em; color: var(--plum); font-weight: 500; }
+.landing-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.landing-hero-actions .button { min-width: 8em; justify-content: center; text-align: center; }
+.landing-hero-text .landing-hero-devote { font-size: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.landing-story-text { display: flex; flex-direction: column; }
+.landing-story-text .pill-link { margin-top: auto; align-self: flex-start; }
+.landing-stories-more { text-align: center; margin: 32px 0 0; }
+.side-menu-me a { color: inherit; text-decoration: none; }
+.avatar-change { position: relative; display: inline-block; border-radius: 50%; }
+.avatar-change-badge { position: absolute; right: -2px; bottom: -2px; border: 2px solid #fff; border-radius: 50%; background: #fff; }
+.avatar-change:hover .avatar, .avatar-change:focus-visible .avatar { filter: brightness(.92); }
+
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；
    傳紙條 → 回到紙條串，剛送出的那張紙條輕輕落下貼上，右上角蓋一個愛心封蠟（約 0.75 秒）。

@@ -6,10 +6,15 @@
 <div class="side-menu" id="side-menu" hidden>
     <div class="side-menu-panel">
         <button type="button" class="side-menu-close"><span aria-hidden="true">×</span><span class="visually-hidden">關閉選單</span></button>
-        <a class="side-menu-me" href="{{ route('center.account') }}">
-            @include('partials.avatar', ['user' => $me])
-            <span id="side-menu-title" class="side-menu-name">{{ $me->name }}<span class="visually-hidden">（會員中心）</span></span>
-        </a>
+        {{-- 2026-12-15 熊叔叔 TG「左上角點頭像，正常我以為就可以換頭像」：頭像連到換大頭照，名字仍到會員中心 --}}
+        <div class="side-menu-me">
+            <a class="avatar-change" href="{{ route('photo.edit') }}">
+                @include('partials.avatar', ['user' => $me])
+                <img class="avatar-change-badge" src="{{ asset('images/brand/camera-badge.svg') }}?v={{ $appVersion }}" alt="" width="28" height="28">
+                <span class="visually-hidden">換大頭照</span>
+            </a>
+            <a href="{{ route('center.account') }}" id="side-menu-title" class="side-menu-name">{{ $me->name }}<span class="visually-hidden">（會員中心）</span></a>
+        </div>
         <a class="side-menu-points" href="{{ route('center.points') }}"><span aria-hidden="true">♥</span> {{ number_format((int) $me->points) }} 點<span class="visually-hidden">（愛積點）</span></a>
         {{-- 在管理後台（admin.* 路由）時，整個選單換成管理選單；其他時候是會員站選單（熊叔叔 2026-12-02 選甲） --}}
         @if ($me->is_admin && request()->routeIs('admin.*'))

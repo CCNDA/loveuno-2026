@@ -21,14 +21,14 @@ class PhotoController extends Controller
 {
     // 寬、高、最小寬、最小高、名稱、回到哪個編輯頁。封面最小 900×300：再小就會被放大超過 1.33 倍、變模糊
     public const KINDS = [
-        'photo' => ['w' => 600, 'h' => 600, 'min_w' => 200, 'min_h' => 200, 'label' => '大頭照', 'edit' => 'profile.intro'],
+        'photo' => ['w' => 600, 'h' => 600, 'min_w' => 200, 'min_h' => 200, 'label' => '大頭照', 'edit' => 'profile.edit'],  // 2026-12-15 熊叔叔：搬到個人資料頁（原本 11/6 併在自我介紹）
     ];
 
     public function edit(Request $request): RedirectResponse
     {
         $kind = $this->kind($request);
 
-        return redirect()->to(route(self::KINDS[$kind]['edit']) . '#photo-title'); // 熊叔叔 11/6：大頭照併進自我介紹頁
+        return redirect()->to(route(self::KINDS[$kind]['edit']) . '#photo-title'); // 大頭照在個人資料編輯頁（熊叔叔 12/15）
     }
 
     public function update(Request $request): RedirectResponse
