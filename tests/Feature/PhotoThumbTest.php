@@ -266,7 +266,7 @@ class PhotoThumbTest extends TestCase
         if (str_contains($html, $url)) {
             $this->assertStringContainsString('<img src="' . $url . '?s=t"', $html);
             // 大圖在同一頁放大（zoom.js），不開新視窗（公測回饋 2026-12-04）
-            $this->assertStringContainsString('<a href="' . $url . '" data-zoom-href>', $html);
+            $this->assertStringContainsString('<a href="' . $url . '" data-zoom-href data-zoom-group="album">', $html);
             $this->assertStringNotContainsString('target="_blank"', substr($html, strpos($html, 'album-grid'), 2000));
         }
         $mine = $this->actingAs($owner)->get(route('album.edit'))->assertOk()->getContent();

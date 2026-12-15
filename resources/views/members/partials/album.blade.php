@@ -6,7 +6,7 @@
     <ul class="album-grid">
         @foreach ($album as $i => $ph)
             <li class="album-item">
-                <a href="{{ route('album.show', $ph) }}" data-zoom-href>
+                <a href="{{ route('album.show', $ph) }}" data-zoom-href data-zoom-group="album">
                     <img src="{{ route('album.show', $ph) }}?s=t" alt="{{ $member->name }} 的相簿第 {{ $i + 1 }} 張（點了放大看）" loading="lazy">
                 </a>
             </li>
