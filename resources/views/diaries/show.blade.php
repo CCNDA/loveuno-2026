@@ -18,7 +18,7 @@
     <header class="wall-card-head">
         @include('partials.avatar', ['user' => $diary->user])
         <div>
-            <p class="wall-author"><a href="{{ route('members.show', $diary->user) }}">{{ $diary->user->name }}</a></p>
+            <p class="wall-author">@include('partials.member-name', ['u' => $diary->user])</p>
             <p class="meta">
                 <time datetime="{{ $diary->published_on->toDateString() }}">{{ $diary->published_on->format('Y 年 n 月 j 日') }}</time>
                 ・<span class="tag {{ $diary->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $diary->is_prayer ? '代禱事項' : '心情日記' }}</span>
@@ -68,7 +68,7 @@
     @else
         <ul class="amen-list">
             @foreach ($amens as $a)
-                <li><a href="{{ route('members.show', $a->user) }}">@include('partials.avatar', ['user' => $a->user, 'size' => 'sm'])<span>{{ $a->user->name }}</span></a></li>
+                <li>@if ($a->user->profileOpenTo(auth()->user()))<a href="{{ route('members.show', $a->user) }}">@include('partials.avatar', ['user' => $a->user, 'size' => 'sm'])<span>{{ $a->user->name }}</span></a>@else<span class="member-closed">@include('partials.avatar', ['user' => $a->user, 'size' => 'sm'])<span>{{ $a->user->name }}</span></span>@endif</li>
             @endforeach
         </ul>
         <p class="hint">這份名單只有您自己看得到。</p>
@@ -106,7 +106,7 @@
                     @include('partials.avatar', ['user' => $c->user, 'size' => 'sm'])
                     <div class="comment-main">
                         <p class="comment-head">
-                            <a href="{{ route('members.show', $c->user) }}">{{ $c->user->name }}</a>
+                            @include('partials.member-name', ['u' => $c->user])
                             <time class="meta" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
                         </p>
                         <p class="comment-body">{!! nl2br(\App\Support\Linkify::html($c->body)) !!}</p>

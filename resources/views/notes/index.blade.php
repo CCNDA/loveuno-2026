@@ -55,7 +55,7 @@
                 {{-- 一個主題：主題那一張在最上面，回覆排在下面 --}}
                 <p class="notes-back"><a class="back-link" href="{{ route('notes.index') }}">@include('partials.icon', ['name' => 'back'])<span>回紙條清單</span></a></p>
                 <h2 id="thread-title" class="thread-topic">{{ $root->displayTitle() }}</h2>
-                <p class="thread-with">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的往來紙條@if ($notes->count() > 1)・回覆 {{ $notes->count() - 1 }} 則@endif</p>
+                <p class="thread-with">和 @include('partials.member-name', ['u' => $other]) 的往來紙條@if ($notes->count() > 1)・回覆 {{ $notes->count() - 1 }} 則@endif</p>
 
                 {{-- 12/11 熊叔叔 TG「傳紙條這樣的呈現太生硬，沒有情境」→ 選「乙 真的紙條」：每則像一張貼上去的小紙條（膠帶、折角、微歪、信紙橫線），
                      我的在右、對方的在左；名字和時間寫在紙條右下像署名。字多的紙條（熊叔叔「要注意字數多的呈現樣式」）放寬到整行、幾乎不歪，好讀。
@@ -73,10 +73,17 @@
                                     <p class="note-who">我<span class="visually-hidden">寫的{{ $isRoot ? '（第一張）' : '' }}：</span></p>
                                 @else
                                     {{-- 頭像＋名字整塊連到對方的檔案（熊叔叔 12/1：有人反映想看是誰時不能直覺點頭像） --}}
+                                    @if ($other->profileOpenTo(auth()->user()))
                                     <a class="note-person" href="{{ route('members.show', $other) }}" title="看 {{ $other->name }} 的檔案">
                                         @include('partials.avatar', ['user' => $other, 'size' => 'sm'])
                                         <span class="note-who">{{ $other->name }}<span class="visually-hidden">（看檔案）寫的{{ $isRoot ? '（第一張）' : '' }}：</span></span>
                                     </a>
+                                    @else
+                                    <span class="note-person member-closed">
+                                        @include('partials.avatar', ['user' => $other, 'size' => 'sm'])
+                                        <span class="note-who">{{ $other->name }}<span class="visually-hidden">寫的{{ $isRoot ? '（第一張）' : '' }}：</span></span>
+                                    </span>
+                                    @endif
                                 @endif
                                 <p class="note-time">@include('partials.paper-when', ['at' => $n->created_at])@if($mine && $n->read_at)<span class="note-read">・已讀</span>@endif</p>
                             </div>
@@ -87,7 +94,7 @@
             @else
                 {{-- 和這一位的紙條：主題清單＋寫新紙條 --}}
                 <p class="notes-back"><a class="back-link" href="{{ route('notes.index') }}">@include('partials.icon', ['name' => 'back'])<span>回紙條清單</span></a></p>
-                <h2 id="thread-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的往來紙條</h2>
+                <h2 id="thread-title">和 @include('partials.member-name', ['u' => $other]) 的往來紙條</h2>
                 @if (($topics ?? collect())->isEmpty())
                     <p class="hint">還沒有紙條，寫第一張吧。</p>
                 @else

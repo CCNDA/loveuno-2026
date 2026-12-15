@@ -17,7 +17,7 @@
                     <li class="friend-item">
                         @include('partials.avatar', ['user' => $row['friend'], 'size' => 'sm'])
                         <div>
-                            <p class="member-name"><a href="{{ route('members.show', $row['friend']) }}">{{ $row['friend']->name }}</a></p>
+                            <p class="member-name">@include('partials.member-name', ['u' => $row['friend']])</p>
                             <p class="meta">{{ $row['since']?->shown()->format('Y/n/j') }} 成為好友</p>
                         </div>
                     </li>

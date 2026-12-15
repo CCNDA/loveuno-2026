@@ -224,6 +224,27 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     // 手機認證還在 12 個月內（熊叔叔 10/29「2b照舊站」）
+    // 這位會員的檔案頁 $viewer 打得開嗎（MemberController::show 的條件：暫停／註銷／久未登入關閉、沒驗 email、沒手機認證或過期 → 別人看是 404）。
+    // 2026-12-15 網友回報 #5～#7：禮物、紙條上點名字出現 Page Not Found；熊叔叔 TG 選乙「維持看不到，但不放連結、改寫對方尚未完成認證」。
+    // 只看欄位、不查資料庫（列表上每個名字都會叫）；封鎖另外處理（封鎖的人本來就不會出現在這些列表）。
+    public function profileOpenTo(?User $viewer): bool
+    {
+        if ($viewer && ($viewer->is($this) || $viewer->is_admin)) {
+            return true;
+        }
+        if ($this->isOnHold() && $this->deleted_at === null && $this->hasVerifiedEmail()) {
+            return true; // 停用中：打得開，看到「帳號有問題停用」那一句
+        }
+
+        return $this->isVisibleToOthers() && $this->hasVerifiedEmail() && $this->hasValidPhone();
+    }
+
+    // 打不開的原因是「還沒完成 email／手機認證」（不是暫停、註銷）：名字旁邊才寫「尚未完成認證」
+    public function profileClosedForVerification(): bool
+    {
+        return $this->isVisibleToOthers() && (! $this->hasVerifiedEmail() || ! $this->hasValidPhone());
+    }
+
     public function hasValidPhone(): bool
     {
         return $this->phone_verified_at !== null && $this->phone_verified_at->gte(\App\Support\Phone::cutoff());

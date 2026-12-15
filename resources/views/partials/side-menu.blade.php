@@ -70,8 +70,7 @@
             @endif
         </nav>
         @endif
-        {{-- 設計稿選單最下面：社群圖示、服務條款｜隱私權政策（Serve by 熊叔叔 11/5：選單不用寫） --}}
-        @include('partials.social-links', ['class' => 'side-menu-social', 'light' => true])
+        {{-- 設計稿選單最下面原本有六顆社群圖示：12/15 會議（寒軒）跟頁尾重複，拿掉；服務條款等留著（Serve by 熊叔叔 11/5：選單不用寫） --}}
         {{-- 手機頁首放不下繁简切換，放這裡（Salt Chang 在 Figma 留言：登入後也要能切換語言） --}}
         <p class="side-menu-script">@include('partials.script-toggle')</p>
         <p class="side-menu-legal"><a href="{{ route('terms') }}">服務條款</a><span aria-hidden="true">｜</span><a href="{{ route('privacy') }}">隱私權政策</a><span aria-hidden="true">｜</span><a href="{{ route('rules') }}">會員規範</a></p>

@@ -555,6 +555,7 @@ html.fs-large { font-size: 118.75%; }
 .home-wall .wall-head h2 { color: var(--button); }
 .wall-write a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
 .wall-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 4px; }
+.wall-filters > nav + nav { padding-left: 16px; border-left: 1px solid var(--line); } /* 「看誰的」「看哪一種」兩組中間的分隔線（12/15 會議） */
 .chip-group { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .chip-group a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text); text-decoration: none; font-size: .95rem; }
 .chip-group a:hover { background: #fdf3ec; }
@@ -1752,6 +1753,9 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .avatar-change-main:hover .avatar, .avatar-change-main:focus-visible .avatar { filter: brightness(.92); }
 .avatar-change-badge-link:hover .avatar-change-badge, .avatar-change-badge-link:focus-visible .avatar-change-badge { filter: brightness(.92); }
 .member-tabs { scroll-margin-top: 12px; }
+/* 打不開檔案頁的會員：只有名字、不放連結（12/15 熊叔叔 TG 選乙） */
+.member-closed { color: var(--text); }
+.member-closed-note { margin-left: 2px; color: var(--muted, #7a6f6a); font-size: .82em; font-weight: 400; }
 
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；

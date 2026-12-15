@@ -17,7 +17,7 @@
             <li>
                 @if ($person)
                     @include('partials.avatar', ['user' => $person, 'size' => 'md'])
-                    <span><a href="{{ route('members.show', $person) }}">{{ $person->name }}</a>
+                    <span>@include('partials.member-name', ['u' => $person])
                         @if ($person->approvedVerifications()->isNotEmpty()) <img src="{{ asset('images/brand/verified-badge.svg') }}" alt="已認證" width="15" height="15" class="verified-badge">@endif</span>
                 @else
                     <span class="meta">（已經離開愛諾園的會員）</span>

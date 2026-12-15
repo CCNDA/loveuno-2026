@@ -19,7 +19,7 @@
                         <a href="{{ route('diaries.show', $diary) }}">{{ $diary->title }}</a>
                     </h2>
                     <p class="meta">
-                        <a href="{{ route('members.show', $diary->user) }}">{{ $diary->user->name }}</a>
+                        @include('partials.member-name', ['u' => $diary->user])
                         ・<time datetime="{{ $diary->published_on->toDateString() }}">{{ $diary->published_on->format('Y 年 n 月 j 日') }}</time>
                         @if ($diary->is_prayer)・<span class="tag tag-prayer">代禱</span>@endif
                         @if ($diary->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif

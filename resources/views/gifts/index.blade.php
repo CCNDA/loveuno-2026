@@ -45,7 +45,7 @@
 
     <section class="notes-thread gift-pane" aria-labelledby="gift-pane-title">
         @if ($other)
-            <h2 id="gift-pane-title">和 <a href="{{ route('members.show', $other) }}">{{ $other->name }}</a> 的禮物</h2>
+            <h2 id="gift-pane-title">和 @include('partials.member-name', ['u' => $other]) 的禮物</h2>
             <p class="notes-back"><a class="back-link" href="{{ route('gifts.index') }}">@include('partials.icon', ['name' => 'back'])<span>回禮物清單</span></a></p>
         @else
             <h2 id="gift-pane-title" class="visually-hidden">禮物內容</h2>
@@ -63,7 +63,7 @@
                         <div class="note-head gift-letter-head">
                             <input type="checkbox" form="letters-form" name="ids[]" value="{{ $g->id }}" id="del-{{ $g->id }}" class="gift-del-check" aria-label="勾選：{{ $mine ? '送給' : '來自' }} {{ $who->name }} 的「{{ $g->itemName() }}」">
                             @include('partials.avatar', ['user' => $who, 'size' => 'sm'])
-                            <p class="note-who">{{ $mine ? '送給 ' : '' }}<a href="{{ route('members.show', $who) }}">{{ $who->name }}</a></p>
+                            <p class="note-who">{{ $mine ? '送給 ' : '' }}@include('partials.member-name', ['u' => $who])</p>
                             <p class="gift-letter-title">@if (in_array($g->id, $newIds, true))<span class="tag">新</span> @endif{{ $mine ? '' : '送你一份' }}「{{ $g->itemName() }}」</p>
                             <p class="note-time"><time datetime="{{ $g->created_at->toIso8601String() }}">{{ $g->created_at->shown()->format('Y-m-d H:i') }}</time></p>
                         </div>

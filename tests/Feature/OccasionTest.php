@@ -56,11 +56,9 @@ class OccasionTest extends TestCase
         // 只看「特殊節日」那一塊（好友推薦、歡迎新朋友也會列出這些人）
         $start = strpos($page, 'id="occasion-title"');
         $html = substr($page, $start, strpos($page, '</section>', $start) - $start);
-        $this->assertStringContainsString('今天生日的</a>
-                            生日快到了！', $html); // 當天也不說「今天」，免得知道是哪一天
+        $this->assertMatchesRegularExpression('#今天生日的</a>\s+生日快到了！#u', $html); // 當天也不說「今天」，免得知道是哪一天
         $this->assertStringNotContainsString('今天生日！', $html);
-        $this->assertStringContainsString('快生日的</a>
-                            生日快到了！', $html);
+        $this->assertMatchesRegularExpression('#快生日的</a>\\s+生日快到了！#u', $html);
         $this->assertStringNotContainsString('還早的', $html);
         $this->assertStringNotContainsString('>路人<', $html); // 不是好友
         $this->assertStringContainsString(route('gifts.create', $soon), $html);

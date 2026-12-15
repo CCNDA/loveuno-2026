@@ -98,10 +98,17 @@
                             @include('partials.avatar', ['user' => $me, 'size' => 'sm'])
                             <p class="note-who">我<span class="visually-hidden">留言：</span></p>
                         @else
+                            @if ($msg->user->profileOpenTo(auth()->user()))
                             <a class="note-person" href="{{ route('members.show', $msg->user) }}" title="看 {{ $msg->user->name }} 的檔案">
                                 @include('partials.avatar', ['user' => $msg->user, 'size' => 'sm'])
                                 <span class="note-who">{{ $msg->user->name }}<span class="visually-hidden">（看檔案）留言：</span></span>
                             </a>
+                            @else
+                            <span class="note-person member-closed">
+                                @include('partials.avatar', ['user' => $msg->user, 'size' => 'sm'])
+                                <span class="note-who">{{ $msg->user->name }}<span class="visually-hidden">留言：</span></span>
+                            </span>
+                            @endif
                         @endif
                         <p class="note-time">@include('partials.paper-when', ['at' => $msg->created_at])</p>
                     </div>
