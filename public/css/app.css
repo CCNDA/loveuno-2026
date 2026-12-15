@@ -1418,7 +1418,7 @@ main.page-card.wrap-wide { max-width: 75rem; }
     .zoom-dialog.zoom-wide img { width: auto; height: min(60vh, 420px); max-width: none; }
 }
 /* 照片放大（相簿、日記照片；zoom.js 的 zoom-photo）：整張縮進螢幕、不出捲軸；相簿一組可上一張／下一張（熊叔叔 2026-12-13） */
-.zoom-dialog.zoom-photo { width: auto; max-width: none; max-height: none; padding: 0; overflow: hidden; background: transparent; border-radius: 0; touch-action: pan-y pinch-zoom; }
+.zoom-dialog.zoom-photo { width: fit-content; height: fit-content; max-width: none; max-height: none; padding: 0; overflow: hidden; background: transparent; border-radius: 0; touch-action: pan-y pinch-zoom; }
 .zoom-dialog.zoom-photo img { width: calc(100vw - 32px); height: calc(100vh - 32px); height: calc(100dvh - 32px); max-width: none; object-fit: contain; }
 .zoom-dialog.zoom-photo.zoom-gallery img { width: calc(100vw - 128px); }
 .zoom-nav, .zoom-count { display: none; }
