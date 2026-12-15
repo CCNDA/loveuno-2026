@@ -1763,7 +1763,7 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .landing-hero-text .landing-hero-devote { font-size: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .landing-story-text { display: flex; flex-direction: column; }
 .landing-story-text .pill-link { margin-top: auto; align-self: flex-start; }
-.landing-stories-more { text-align: center; margin: 32px 0 0; }
+.landing-stories-more { text-align: right; margin: 24px 0 0; }
 .side-menu-me a { color: inherit; text-decoration: none; }
 .avatar-change { position: relative; display: inline-block; border-radius: 50%; }
 .avatar-change-badge { position: absolute; right: -2px; bottom: -2px; border: 2px solid #fff; border-radius: 50%; background: #fff; }

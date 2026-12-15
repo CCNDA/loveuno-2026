@@ -89,7 +89,7 @@ class NewsLoveStoryTest extends TestCase
         $this->get("/love-stories/{$s->id}/photo")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         // 單篇頁照片點了同頁放大看整張（熊叔叔 12/8）
         $this->get("/love-stories/{$s->id}")->assertSee('class="story-photo"', false)->assertSee('data-zoom>', false)->assertSee('點了放大看整張');
-        $this->get('/')->assertSee('愛的見證')->assertSee(route('love-stories.show', $s), false)->assertSee('閱讀這則見證')->assertSee(route('love-stories.index'), false)->assertSee('查看全部見證');
+        $this->get('/')->assertSee('愛的見證')->assertSee(route('love-stories.show', $s), false)->assertSee('閱讀完整內容')->assertSee(route('love-stories.index'), false)->assertSee('更多愛的故事')->assertDontSee('閱讀這則見證');
 
         // 撤下：照片刪掉、不公開
         $path = $s->photo_path;
@@ -97,7 +97,7 @@ class NewsLoveStoryTest extends TestCase
         Storage::disk('avatars')->assertMissing($path);
         auth()->logout();
         $this->get("/love-stories/{$s->id}")->assertNotFound();
-        $this->get('/')->assertDontSee('閱讀這則見證')->assertDontSee('查看全部見證');
+        $this->get('/')->assertDontSee('閱讀完整內容')->assertDontSee('更多愛的故事');
     }
 
     public function test_welcome_page_follows_design(): void

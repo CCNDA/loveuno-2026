@@ -64,13 +64,13 @@
                     <div class="landing-story-text">
                         <h3>{{ $story->title }}</h3>
                         <p>{{ $story->excerpt() }}</p>
-                        <a class="pill-link" href="{{ route('love-stories.show', $story) }}">閱讀這則見證<span class="visually-hidden">：{{ $story->title }}</span></a>
+                        <a class="pill-link" href="{{ route('love-stories.show', $story) }}">閱讀完整內容<span class="visually-hidden">：{{ $story->title }}</span></a>
                     </div>
                 </li>
             @endforeach
         </ul>
-        {{-- 2026-12-15 熊叔叔 TG：每張卡開的是單篇，區塊最後另外放「查看全部見證」 --}}
-        <p class="landing-stories-more"><a class="button button-light" href="{{ route('love-stories.index') }}">查看全部見證</a></p>
+        {{-- 2026-12-15 熊叔叔 TG：每張卡開的是單篇（按鈕「閱讀完整內容」），區塊右下角另外放「更多愛的故事」連到清單 --}}
+        <p class="landing-stories-more"><a class="button button-light" href="{{ route('love-stories.index') }}">更多愛的故事</a></p>
     </section>
 @endif
 @endsection
