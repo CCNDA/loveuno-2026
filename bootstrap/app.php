@@ -75,4 +75,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // 沒登入被擋：只有「整頁瀏覽」才記成登入後要回去的網址（小布 12/15 審查建議，第一道）。
+        // <img> 載圖送 Sec-Fetch-Dest: image，記下來的話登入後整個畫面會變成那張照片（會員反映、熊叔叔 12/15 TG）。
+        // 舊瀏覽器不送這個標頭時照舊記，由 LoginController::safeIntended 的名單接手（第二道）。
+        $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return null;
+            }
+            $dest = (string) $request->headers->get('Sec-Fetch-Dest', '');
+            if ($dest !== '' && $dest !== 'document') {
+                return redirect()->to($e->redirectTo($request) ?? route('login'));
+            }
+            return null;
+        });
     })->create();

@@ -50,4 +50,14 @@ class LoginIntendedTest extends TestCase
             ->post(route('login.store'), ['email' => $u->email, 'password' => 'secret-pass-1'])
             ->assertRedirect(route('home'));
     }
+
+    public function test_image_requests_by_fetch_dest_are_not_remembered(): void
+    {
+        // 第一道（小布 12/15 建議）：<img> 送 Sec-Fetch-Dest: image，被擋時不記；以後新增的圖片路由不用記得加名單
+        $this->get(route('notes.index'), ['Sec-Fetch-Dest' => 'image'])->assertRedirect(route('login'));
+        $this->assertNull(session('url.intended'));
+        // 整頁瀏覽（document）照舊記
+        $this->get(route('notes.index'), ['Sec-Fetch-Dest' => 'document'])->assertRedirect(route('login'));
+        $this->assertSame(route('notes.index'), session('url.intended'));
+    }
 }
