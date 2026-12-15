@@ -5,11 +5,12 @@
 <nav class="center-tabs" aria-label="會員中心">
     <ul>
         {{-- 圖示照設計稿 253:15337／396:9221：愛積點在帳號管理、個人檔案是 P，在愛積點（328:6429）、交友條件（396:8842）頁是愛心；手機一律愛心 --}}
+        {{-- 2026-12-15 會議（寒軒）：帳號管理是設定、不常用，移到最後；個人檔案最常用放第一 --}}
         @foreach ([
-            'account' => ['帳號管理', 'center.account', 'center-account'],
             'profile' => ['個人檔案', 'profile.edit', 'center-profile'],
             'points' => ['愛積點', 'center.points', 'center-points'],
             'preferences' => ['交友條件', 'center.preferences', 'center-prefs'],
+            'account' => ['帳號管理', 'center.account', 'center-account'],
         ] as $key => [$label, $route, $icon])
             <li><a href="{{ route($route) }}" @if($current === $key) aria-current="page" @endif><span class="ui-icon icon-{{ $icon === 'center-points' && in_array($current, ['points', 'preferences'], true) ? 'center-points-heart' : $icon }}" aria-hidden="true"></span>{{ $label }}</a></li>
         @endforeach

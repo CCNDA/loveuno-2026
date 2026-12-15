@@ -5,10 +5,11 @@
      內容照舊是合一頁、瀏覽器捲到自我介紹卡，作用中標示跟著點的那一顆（$current）——不用 JavaScript --}}
 @php($current = $tab)
 @php($tab = $tab === 'intro' ? 'info' : $tab)
-<nav class="center-subtabs member-tabs" aria-label="{{ $member->name }} 的檔案">
+{{-- 2026-12-15 會議：小螢幕點分頁後又從頁首開始，分頁列被擠到下面看不到（寒軒）→ 個人資料／相簿／日記加 #member-tabs，點了停在分頁列（熊叔叔「加錨點」） --}}
+<nav class="center-subtabs member-tabs" id="member-tabs" aria-label="{{ $member->name }} 的檔案">
     <ul>
         @foreach (['info' => '個人資料', 'intro' => '自我介紹', 'album' => '個人相簿', 'diary' => '心情日記'] as $key => $label)
-            @php($href = match ($key) { 'info' => route('members.show', $member), 'intro' => route('members.show', ['user' => $member, 'tab' => 'intro']) . '#member-intro', default => route('members.show', ['user' => $member, 'tab' => $key]) })
+            @php($href = match ($key) { 'info' => route('members.show', $member) . '#member-tabs', 'intro' => route('members.show', ['user' => $member, 'tab' => 'intro']) . '#member-intro', default => route('members.show', ['user' => $member, 'tab' => $key]) . '#member-tabs' })
             <li><a href="{{ $href }}" @if($current === $key) aria-current="page" @endif>{{ $label }}</a></li>
         @endforeach
     </ul>

@@ -6,14 +6,14 @@
 <div class="side-menu" id="side-menu" hidden>
     <div class="side-menu-panel">
         <button type="button" class="side-menu-close"><span aria-hidden="true">×</span><span class="visually-hidden">關閉選單</span></button>
-        {{-- 2026-12-15 熊叔叔 TG「左上角點頭像，正常我以為就可以換頭像」：頭像連到換大頭照，名字仍到會員中心 --}}
+        {{-- 2026-12-15 會議（寒軒實測、熊叔叔 TG 選甲）：頭像、暱稱都到「個人檔案」（最常用；帳號管理是設定，不常用）；
+             換大頭照是頭像右下的相機小圖示，自己一個連結 --}}
         <div class="side-menu-me">
-            <a class="avatar-change" href="{{ route('photo.edit') }}">
-                @include('partials.avatar', ['user' => $me])
-                <img class="avatar-change-badge" src="{{ asset('images/brand/camera-badge.svg') }}?v={{ $appVersion }}" alt="" width="28" height="28">
-                <span class="visually-hidden">換大頭照</span>
-            </a>
-            <a href="{{ route('center.account') }}" id="side-menu-title" class="side-menu-name">{{ $me->name }}<span class="visually-hidden">（會員中心）</span></a>
+            <span class="avatar-change">
+                <a class="avatar-change-main" href="{{ route('profile.edit') }}">@include('partials.avatar', ['user' => $me])<span class="visually-hidden">我的個人檔案</span></a>
+                <a class="avatar-change-badge-link" href="{{ route('photo.edit') }}"><img class="avatar-change-badge" src="{{ asset('images/brand/camera-badge.svg') }}?v={{ $appVersion }}" alt="" width="28" height="28"><span class="visually-hidden">換大頭照</span></a>
+            </span>
+            <a href="{{ route('profile.edit') }}" id="side-menu-title" class="side-menu-name">{{ $me->name }}<span class="visually-hidden">（個人檔案）</span></a>
         </div>
         <a class="side-menu-points" href="{{ route('center.points') }}"><span aria-hidden="true">♥</span> {{ number_format((int) $me->points) }} 點<span class="visually-hidden">（愛積點）</span></a>
         {{-- 在管理後台（admin.* 路由）時，整個選單換成管理選單；其他時候是會員站選單（熊叔叔 2026-12-02 選甲） --}}
@@ -48,7 +48,7 @@
                 <li><a href="{{ route('friends.index') }}" @if(request()->routeIs('friends.*')) aria-current="page" @endif>我的朋友</a></li>
                 <li><a href="{{ route('gifts.index') }}" @if(request()->routeIs('gifts.index')) aria-current="page" @endif>我的禮物</a></li>
                 {{-- 2026-12-05 熊叔叔 TG「選單要加一個會員中心」：帳號管理（通知方式、密碼…）、愛積點、交友條件原本只能點頭像進去，選單上看不到 --}}
-                <li><a href="{{ route('center.account') }}" @if(request()->routeIs('center.*', 'settings.*')) aria-current="page" @endif>會員中心</a></li>
+                <li><a href="{{ route('profile.edit') }}" @if(request()->routeIs('center.*', 'settings.*')) aria-current="page" @endif>會員中心</a></li>
                 <li><a href="{{ route('love-stories.index') }}" @if(request()->routeIs('love-stories.*')) aria-current="page" @endif>愛的見證</a></li>
                 <li><a href="{{ route('about') }}" @if(request()->routeIs('about')) aria-current="page" @endif>關於愛諾園</a></li>
                 <li><a href="{{ config('loveuno.links.devote') }}" rel="noopener">支持奉獻</a></li>

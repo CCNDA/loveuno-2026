@@ -7,7 +7,7 @@
 {{-- 照設計稿 Figma 首頁（電腦版 Index 6:6038、手機版 Index - Mobile 216:8236；熊叔叔 2026-11-05 TG「有照著 figma 走嗎」→ A）：
      電腦版兩欄——左：好友推薦、心情日記牆；右：特殊節日、歡迎新朋友、廣告（300×250）。
      手機版一欄：好友推薦、特殊節日、心情日記牆、廣告、歡迎新朋友（右欄 display: contents，用 order 排）。
-     篩選（全部人／只看朋友 × 全部／心情日記／代禱事項）設計稿沒有，熊叔叔 11/5 要的，放在標題下面一列小按鈕。 --}}
+     篩選（全部人／只看朋友 × 心情日記／代禱事項兩顆開關）設計稿沒有，熊叔叔 11/5 要的，放在標題下面一列小按鈕。 --}}
 <h1 class="visually-hidden">心情日記牆</h1>
 @if ($pendingDates > 0)
     <p class="notice"><a href="{{ route('meetups.index') }}">您有 {{ $pendingDates }} 個約會邀請等您回覆，去看看 →</a></p>
@@ -65,9 +65,16 @@
             </nav>
             <nav aria-label="心情日記牆：看哪一種">
                 <ul class="chip-group">
-                    <li><a href="{{ $wallLink(['kind' => null]) }}" @if ($kind === 'all') aria-current="page" @endif>全部</a></li>
-                    <li><a href="{{ $wallLink(['kind' => 'diary']) }}" @if ($kind === 'diary') aria-current="page" @endif>心情日記</a></li>
-                    <li><a href="{{ $wallLink(['kind' => 'prayer']) }}" @if ($kind === 'prayer') aria-current="page" @endif>代禱事項</a></li>
+                    {{-- 2026-12-15 會議（寒軒「全部人」「全部」同畫面看不懂；熊叔叔「不要秀全部…兩個都是深色…點一下就可以取消」）：
+                         兩顆都亮＝全部；點亮著的那顆就取消、只看另一種；只剩一顆亮時那顆不能再取消，點另一顆回到兩種都看 --}}
+                    @foreach (['diary' => ['心情日記', 'prayer'], 'prayer' => ['代禱事項', 'diary']] as $k => [$label, $other])
+                        @php($on = $kind === 'all' || $kind === $k)
+                        @if ($on && $kind === $k)
+                            <li><span class="chip-on" aria-current="page">{{ $label }}<span class="visually-hidden">（已選）</span></span></li>
+                        @else
+                            <li><a href="{{ $wallLink(['kind' => $on ? $other : null]) }}"@if ($on) class="chip-on"@endif>{{ $label }}<span class="visually-hidden">{{ $on ? '（已選，點一下取消）' : '（點一下加進來）' }}</span></a></li>
+                        @endif
+                    @endforeach
                 </ul>
             </nav>
         </div>

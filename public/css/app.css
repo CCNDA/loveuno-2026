@@ -559,6 +559,11 @@ html.fs-large { font-size: 118.75%; }
 .chip-group a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text); text-decoration: none; font-size: .95rem; }
 .chip-group a:hover { background: #fdf3ec; }
 .chip-group a[aria-current="page"] { background: var(--button); border-color: var(--button); color: #fff; font-weight: 700; }
+/* 心情日記牆「看哪一種」開關：亮著＝深色（12/15 會議） */
+.chip-group .chip-on { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--button); border-radius: 999px; background: var(--button); color: #fff; font-weight: 700; font-size: .95rem; text-decoration: none; }
+.chip-group a.chip-on:hover { background: var(--button); filter: brightness(.95); }
+/* 手機版右欄排到最下面，兩格廣告會跟日記牆裡的廣告格疊在一起（12/15 會議，熊叔叔「手機版最後兩塊廣告應該拿掉」）；藏起來的格子 ads.js 不會要廣告 */
+.home-side .ad-slot { display: none; }
 .home-wall .wall-list { gap: 0; margin: 0; }
 .home-wall .wall-card { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 0; }
 .home-wall .wall-title a { color: var(--button-dark); }
@@ -589,6 +594,7 @@ html.fs-large { font-size: 118.75%; }
     .home-suggest { grid-column: 1; grid-row: 1; }
     .home-wall { grid-column: 1; grid-row: 2; }
     .home-side { display: flex; flex-direction: column; gap: 16px; grid-column: 2; grid-row: 1 / span 2; }
+    .home-side .ad-slot { display: block; }
     .home-grid .home-side > * { order: 0; } /* 右欄照畫面順序：特殊節日、歡迎新朋友、廣告 A、廣告 B（熊叔叔 12/1「右邊都在下方，廣告不要干擾主要功能」；要蓋過手機版的 order） */
     .home-side .welcome-new { font-size: .92rem; }
     .home-side .welcome-item { flex-wrap: wrap; }
@@ -1742,6 +1748,10 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .avatar-change { position: relative; display: inline-block; border-radius: 50%; }
 .avatar-change-badge { position: absolute; right: -2px; bottom: -2px; border: 2px solid #fff; border-radius: 50%; background: #fff; }
 .avatar-change:hover .avatar, .avatar-change:focus-visible .avatar { filter: brightness(.92); }
+.avatar-change-main, .avatar-change-badge-link { display: block; border-radius: 50%; }
+.avatar-change-main:hover .avatar, .avatar-change-main:focus-visible .avatar { filter: brightness(.92); }
+.avatar-change-badge-link:hover .avatar-change-badge, .avatar-change-badge-link:focus-visible .avatar-change-badge { filter: brightness(.92); }
+.member-tabs { scroll-margin-top: 12px; }
 
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；
