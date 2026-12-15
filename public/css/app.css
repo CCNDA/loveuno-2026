@@ -1425,6 +1425,24 @@ main.page-card.wrap-wide { max-width: 75rem; }
     .zoom-dialog.zoom-wide { width: calc(100vw - 16px); overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .zoom-dialog.zoom-wide img { width: auto; height: min(60vh, 420px); max-width: none; }
 }
+/* 照片放大（相簿、日記照片；zoom.js 的 zoom-photo）：整張縮進螢幕、不出捲軸；相簿一組可上一張／下一張（熊叔叔 2026-12-13） */
+.zoom-dialog.zoom-photo { width: fit-content; height: fit-content; max-width: none; max-height: none; padding: 0; overflow: hidden; background: transparent; border-radius: 0; touch-action: pan-y; touch-action: pan-y pinch-zoom; }
+.zoom-dialog.zoom-photo img { width: calc(100vw - 32px); height: calc(100vh - 32px); height: calc(100dvh - 32px); max-width: none; object-fit: contain; }
+.zoom-dialog.zoom-photo.zoom-gallery img { width: calc(100vw - 128px); }
+.zoom-nav, .zoom-count { display: none; }
+.zoom-dialog.zoom-gallery .zoom-nav { display: flex; align-items: center; justify-content: center; position: fixed; top: 50%; z-index: 2; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .9); color: #4f3a30; cursor: pointer; }
+.zoom-dialog.zoom-gallery .zoom-nav[hidden] { display: none; }
+.zoom-dialog.zoom-gallery .zoom-nav:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.zoom-prev { left: 12px; }
+.zoom-next { right: 12px; }
+.zoom-dialog.zoom-gallery .zoom-count { display: block; position: fixed; top: 20px; left: 16px; z-index: 2; margin: 0; padding: 2px 10px; border-radius: 12px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 14px; line-height: 1.6; }
+@media (max-width: 640px) {
+    /* 手機：照片用滿寬度，箭頭疊在照片兩側（主要靠左右滑） */
+    .zoom-dialog.zoom-photo img, .zoom-dialog.zoom-photo.zoom-gallery img { width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); }
+    .zoom-dialog.zoom-gallery .zoom-nav { width: 40px; height: 40px; margin-top: -20px; background: rgba(255, 255, 255, .75); }
+    .zoom-prev { left: 6px; }
+    .zoom-next { right: 6px; }
+}
 
 /* 查看禮物手機版：信頭固定排法（熊叔叔 11/6 07:11 TG 截圖「排版字會亂」：名字長時禮物名被擠到旁邊斷行、時間掉到下一行）
    頭像｜右邊三列：誰、禮物名、時間（名字長也不會擠到別的欄） */
