@@ -555,7 +555,8 @@ html.fs-large { font-size: 118.75%; }
 .home-wall .wall-head h2 { color: var(--button); }
 .wall-write a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
 .wall-filters { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0 4px; }
-.wall-filters > nav + nav { padding-left: 16px; border-left: 1px solid var(--line); } /* 「看誰的」「看哪一種」兩組中間的分隔線（12/15 會議） */
+/* 「看誰的」「看哪一種」兩組中間的分隔線（12/15 會議）；手機上兩組會分兩行，換行本身就分開了，不畫直線 */
+@media (min-width: 30rem) { .wall-filters > nav + nav { padding-left: 16px; border-left: 1px solid var(--line); } }
 .chip-group { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .chip-group a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--text); text-decoration: none; font-size: .95rem; }
 .chip-group a:hover { background: #fdf3ec; }
