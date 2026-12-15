@@ -65,7 +65,8 @@
                         @php($mine = $n->sender_id === auth()->id())
                         @php($isRoot = $n->id === $root->id)
                         @php($long = mb_strlen($n->body) > 120 || substr_count($n->body, "\n") >= 4)
-                        <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }} {{ $isRoot ? 'note-root' : 'note-reply' }}{{ $long ? ' note-long' : '' }}" id="note-{{ $n->id }}">
+                        <li class="note {{ $mine ? 'note-mine' : 'note-theirs' }} {{ $isRoot ? 'note-root' : 'note-reply' }}{{ $long ? ' note-long' : '' }}{{ $mine && session('sent_note') === $n->id ? ' note-just-sent' : '' }}" id="note-{{ $n->id }}">
+                            @if ($mine && session('sent_note') === $n->id) @include('partials.sent-motion', ['kind' => 'note']) @endif
                             <div class="note-sign">
                                 @if ($mine)
                                     @include('partials.avatar', ['user' => auth()->user(), 'size' => 'sm'])

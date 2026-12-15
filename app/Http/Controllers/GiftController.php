@@ -178,7 +178,7 @@ class GiftController extends Controller
             $msg = sprintf('您和 %s 交換禮物成功，成為「普通好友」了！', $user->name);
         }
 
-        return redirect()->route('members.show', $user)->with('status', $msg);
+        return redirect()->route('members.show', $user)->with('status', $msg)->with('sent_motion', 'gift'); // 回檔案頁時通知列的小禮盒動一下（熊叔叔 12/1）
     }
 
     // 不能送給自己、有封鎖關係的、還沒驗證或沒有檔案的人（跟傳紙條同一套）；送的人自己也要有檔案（舊站 gift.php 要先建檔）

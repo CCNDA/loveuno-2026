@@ -110,7 +110,8 @@ class NoteController extends Controller
             defer(fn () => $user->notify(new NewActivity('一張新紙條', route('notes.index'))));
         }
 
-        return redirect(route('notes.thread', $note->thread_id) . '#note-' . $note->id)->with('status', $root ? '回覆送出了。' : '紙條送出了。');
+        return redirect(route('notes.thread', $note->thread_id) . '#note-' . $note->id)->with('status', $root ? '回覆送出了。' : '紙條送出了。')
+            ->with('sent_note', $note->id); // 紙條串裡剛送出的這張落下貼上（熊叔叔 12/1）
     }
 
     // 兩人之間還沒有任何紙條（不管誰寄的、也不管有沒有被其中一邊刪掉）
