@@ -151,4 +151,60 @@ class NewsLoveStoryTest extends TestCase
         config(['loveuno.face.python' => '/nonexistent/python', 'loveuno.face.script' => '/nonexistent/face_focus.py']);
         $this->assertNull(\App\Support\FaceFocus::find(__FILE__));
     }
+
+    public function test_approved_love_story_outputs_og_meta_tags(): void
+    {
+        Storage::fake('avatars');
+        $he = $this->member('弟兄', '男');
+        $she = $this->member('姊妹', '女');
+
+        $makeStory = function (array $attrs) use ($he, $she): LoveStory {
+            $s = new LoveStory;
+            $s->forceFill(array_merge([
+                'submitter_id' => $she->id,
+                'male_id' => $he->id,
+                'female_id' => $she->id,
+            ], $attrs))->save();
+
+            return $s;
+        };
+
+        $pending = $makeStory([
+            'title' => '草稿見證',
+            'body' => '尚未公開的見證內容。',
+            'status' => 'pending',
+        ]);
+        // 未公開見證（投稿者預覽）不輸出文章 OG 標籤
+        $this->actingAs($she)->get("/love-stories/{$pending->id}")
+            ->assertOk()
+            ->assertDontSee('property="og:image"', false);
+
+        auth()->logout();
+        $withPhoto = $makeStory([
+            'title' => '「真愛」見證 <感謝主>',
+            'body' => "第一行\n\n第二行與「主的恩典」",
+            'photo_path' => 'love/sample.jpg',
+            'status' => 'approved',
+        ]);
+        $this->get("/love-stories/{$withPhoto->id}")
+            ->assertOk()
+            ->assertSee('<meta property="og:title" content="「真愛」見證 &lt;感謝主&gt;｜愛的見證｜愛諾園">', false)
+            ->assertSee('<meta property="og:type" content="article">', false)
+            ->assertSee('<meta property="og:url" content="' . route('love-stories.show', $withPhoto) . '">', false)
+            ->assertSee('<meta property="og:site_name" content="愛諾園">', false)
+            ->assertSee('<meta property="og:description" content="第一行 第二行與「主的恩典」">', false)
+            ->assertSee('<meta property="og:image" content="' . route('love-stories.photo', $withPhoto) . '">', false)
+            ->assertSee('<meta name="twitter:card" content="summary_large_image">', false);
+
+        $noPhoto = $makeStory([
+            'title' => '無照片見證',
+            'body' => '文字見證內容。',
+            'photo_path' => null,
+            'status' => 'approved',
+        ]);
+        $this->get("/love-stories/{$noPhoto->id}")
+            ->assertOk()
+            ->assertSee('<meta property="og:image" content="' . asset('images/app/icon-512.png') . '">', false)
+            ->assertSee('<meta name="twitter:card" content="summary">', false);
+    }
 }
