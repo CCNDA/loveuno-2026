@@ -14,7 +14,7 @@
     @endif
 @else
     <p>邀請一次 {{ $cost }} 點（您現在有 {{ $balance }} 點），對方婉拒或取消都不會退。為了安全，請約在教會的活動見面，不要隨便喝陌生人給的飲料。</p>
-    <form id="{{ $fp }}meetup" tabindex="-1" method="POST" action="{{ route('meetups.store', $member) }}" class="form form-wide" novalidate>
+    <form id="{{ $fp }}meetup" tabindex="-1" method="POST" action="{{ route('meetups.store', $member) }}" class="form form-wide" novalidate data-sunday-check>
         @csrf
         @if ($inDialog ?? false)<input type="hidden" name="_dialog" value="date">@endif
         @include('partials.errors', ['title' => '約會邀請還沒送出', 'fieldPrefix' => $fp])
@@ -33,6 +33,23 @@
             @error('place')<p id="{{ $fp }}place-error" class="field-error">{{ $message }}</p>@enderror
         </div>
         @include('partials.select-field', ['name' => 'activity', 'label' => '活動類型', 'options' => \App\Models\Meetup::ACTIVITIES, 'value' => $useOld ? old('activity') : null, 'fieldPrefix' => $fp])
+        @php
+            // 選「主日聚會」但日期不是週日：提醒、不擋（週六晚崇拜等例外）。小雙 12/14 補丁 2a5d316 的做法，改成共用表單版
+            $sundayHint = '';
+            $oldDate = $useOld ? (string) old('meet_on', '') : '';
+            if ($useOld && old('activity') === 'sunday' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $oldDate)) {
+                try {
+                    $parsedDate = \Carbon\Carbon::createFromFormat('!Y-m-d', $oldDate);
+                    if ($parsedDate->format('Y-m-d') === $oldDate && $parsedDate->dayOfWeek !== 0) {
+                        $wk = ['日', '一', '二', '三', '四', '五', '六'][$parsedDate->dayOfWeek];
+                        $sundayHint = "提醒：您選的 {$oldDate} 是星期{$wk}，不是週日。如果教會主日聚會在週日，請確認日期有沒有選錯。";
+                    }
+                } catch (\Throwable) {
+                    // 日期格式不對交給表單驗證
+                }
+            }
+        @endphp
+        <p id="{{ $fp }}meet_on-sunday-hint" class="notice" role="status" aria-live="polite" data-sunday-hint @if ($sundayHint === '') hidden @endif>{{ $sundayHint }}</p>
         @include('partials.select-field', ['name' => 'company', 'label' => '邀請對象', 'options' => \App\Models\Meetup::COMPANY, 'value' => $useOld ? old('company') : null, 'fieldPrefix' => $fp])
         <div class="field">
             <label for="{{ $fp }}message">除了以上制式的約會邀請，您還可以為這次約會多寫幾句話</label>
@@ -42,4 +59,5 @@
         </div>
         <button type="submit" class="button">送出</button>
     </form>
+    <script src="{{ asset('js/meetup-sunday.js') }}?v={{ $appVersion }}" defer></script>
 @endif
