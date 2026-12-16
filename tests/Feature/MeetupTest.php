@@ -165,6 +165,71 @@ class MeetupTest extends TestCase
         $this->actingAs($she)->get('/dates')->assertOk()->assertDontSee(route('meetups.show', $m), false);
     }
 
+    // 選主日聚會但日期不是週日：提醒、不擋（小雙 12/14 補丁 2a5d316 的測試，改成約會頁＋個人首頁對話框共用表單）
+    public function test_sunday_activity_warns_on_non_sunday_without_blocking(): void
+    {
+        Notification::fake();
+        [$he, $she] = $this->pair();
+
+        // 約會頁：有提醒區（預設藏起來）和腳本
+        $this->actingAs($he)->get("/members/{$she->id}/date")
+            ->assertOk()
+            ->assertSee('<form id="meetup" tabindex="-1"', false)
+            ->assertSee('data-sunday-check', false)
+            ->assertSee('<p id="meet_on-sunday-hint" class="notice" role="status" aria-live="polite" data-sunday-hint  hidden >', false)
+            ->assertSee('js/meetup-sunday.js', false);
+
+        $tuesday = today()->addDays(2);
+        while ($tuesday->dayOfWeek !== 2) {
+            $tuesday = $tuesday->addDay();
+        }
+        $sunday = today()->addDays(2);
+        while ($sunday->dayOfWeek !== 0) {
+            $sunday = $sunday->addDay();
+        }
+
+        // 主日聚會＋週二（缺地點，回填表單）：顯示「不是週日」
+        $this->actingAs($he)->from("/members/{$she->id}/date")
+            ->post("/members/{$she->id}/date", $this->form(['meet_on' => $tuesday->toDateString(), 'activity' => 'sunday', 'place' => '']))
+            ->assertRedirect("/members/{$she->id}/date");
+        $this->actingAs($he)->get("/members/{$she->id}/date")
+            ->assertOk()
+            ->assertSee("提醒：您選的 {$tuesday->toDateString()} 是星期二，不是週日。");
+
+        // 主日聚會＋週日：不提醒
+        $this->actingAs($he)->from("/members/{$she->id}/date")
+            ->post("/members/{$she->id}/date", $this->form(['meet_on' => $sunday->toDateString(), 'activity' => 'sunday', 'place' => '']))
+            ->assertRedirect("/members/{$she->id}/date");
+        $this->actingAs($he)->get("/members/{$she->id}/date")
+            ->assertOk()
+            ->assertDontSee('不是週日');
+
+        // 不擋：週二照樣送得出去
+        $this->actingAs($he)->post("/members/{$she->id}/date", $this->form(['meet_on' => $tuesday->toDateString(), 'activity' => 'sunday']))
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(1, Meetup::count());
+    }
+
+    // 個人首頁的「約會」對話框（欄位前綴 d-）也有提醒區；對話框送出回填時同樣提醒
+    public function test_sunday_hint_in_profile_dialog_uses_prefixed_id(): void
+    {
+        [$he, $she] = $this->pair();
+        $html = $this->actingAs($he)->get("/members/{$she->id}")->assertOk()->getContent();
+        $this->assertStringContainsString('<form id="d-meetup" tabindex="-1"', $html);
+        $this->assertStringContainsString('<p id="d-meet_on-sunday-hint" class="notice" role="status" aria-live="polite" data-sunday-hint  hidden >', $html);
+        $this->assertSame(1, substr_count($html, 'js/meetup-sunday.js'));
+
+        $tuesday = today()->addDays(2);
+        while ($tuesday->dayOfWeek !== 2) {
+            $tuesday = $tuesday->addDay();
+        }
+        $this->actingAs($he)->from("/members/{$she->id}")
+            ->post("/members/{$she->id}/date", $this->form(['_dialog' => 'date', 'meet_on' => $tuesday->toDateString(), 'activity' => 'sunday', 'place' => '']))
+            ->assertRedirect();
+        $html = $this->actingAs($he)->get("/members/{$she->id}")->assertOk()->getContent();
+        $this->assertStringContainsString('<p id="d-meet_on-sunday-hint" class="notice" role="status" aria-live="polite" data-sunday-hint >提醒：您選的 ' . $tuesday->toDateString() . ' 是星期二，不是週日。', $html);
+    }
+
     // 熊叔叔 11/6：約會邀請清單上，收到、還沒回覆的那封直接有「不參加」「參加」兩顆鈕
     public function test_index_has_quick_attend_buttons_for_pending_received(): void
     {
