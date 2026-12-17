@@ -64,7 +64,7 @@
             @if (\App\Http\Controllers\NoteController::canNote(auth()->user(), $member))
                 <p class="member-actions">
                     @if (\App\Http\Controllers\NoteController::canSendNote(auth()->user(), $member))
-                        <a class="pill-action pill-note" href="{{ route('notes.show', $member) }}" data-dialog="note">傳紙條<span class="visually-hidden">給 {{ $member->name }}</span></a>
+                        <a class="pill-action pill-note" href="{{ route('notes.show', $member) }}" data-dialog="note">@include('members.partials.pill-icon', ['name' => 'note'])傳紙條<span class="visually-hidden">給 {{ $member->name }}</span></a>
                     @endif
                     @if ($dialogs['sentToday'] ?? false) {{-- 熊叔叔 11/6 選甲：一直出現，今天送過就灰色「今天已送」 --}}
                         <span class="pill-action pill-gift is-done" aria-disabled="true"><img src="{{ asset('images/brand/gift.svg') }}" alt="" width="18" height="18"> 今天已送<span class="visually-hidden">禮物給 {{ $member->name }}，明天可以再送</span></span>
@@ -72,7 +72,7 @@
                         <a class="pill-action pill-gift" href="{{ route('gifts.create', $member) }}" data-dialog="gift"><img src="{{ asset('images/brand/gift.svg') }}" alt="" width="18" height="18"> 送禮物</a>
                     @endif
                     @if (auth()->user()->friendLevelWith($member) >= 2) {{-- 約會：聊天好友以上才出現（熊叔叔 11/6「都要按照條件顯示」） --}}
-                        <a class="pill-action pill-date" href="{{ route('meetups.create', $member) }}" data-dialog="date">約會<span class="visually-hidden">（邀請 {{ $member->name }}）</span></a>
+                        <a class="pill-action pill-date" href="{{ route('meetups.create', $member) }}" data-dialog="date">@include('members.partials.pill-icon', ['name' => 'date'])約會<span class="visually-hidden">（邀請 {{ $member->name }}）</span></a>
                     @endif
                 </p>
             @endif
