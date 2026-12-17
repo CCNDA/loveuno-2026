@@ -36,8 +36,10 @@ class Notifications
             $items[] = ['kind' => 'note', 'at' => $n->created_at, 'unread' => $n->read_at === null, 'user' => $n->sender,
                 'text' => $n->sender->name . ' 傳了紙條給你。', 'action' => '查看紙條', 'url' => route('notes.thread', $n->thread_id ?? $n->id) . '#note-' . $n->id];
         }
+        // 留言和阿們的人如果現在別人看不到（暫停、久未登入關閉、交友檔案關閉），通知鈴也不列（小布 12/12 審查提醒 2）
         foreach (DiaryComment::with('user', 'diary')->whereHas('diary', fn ($q) => $q->where('user_id', $me->id))
             ->where('user_id', '!=', $me->id)->whereNotIn('user_id', $blocked)
+            ->whereHas('user', fn ($q) => $q->active())
             ->where('created_at', '>=', $since)->latest()->limit(5)->get() as $c) {
             $items[] = ['kind' => 'comment', 'at' => $c->created_at, 'unread' => false, 'user' => $c->user,
                 'text' => $c->user->name . ' 回應了你的日記〈' . $c->diary->title . '〉。', 'action' => '查看留言',
@@ -46,7 +48,7 @@ class Notifications
         // 阿們／為你禱告（Asana 1221054475708807）：30 分鐘內同一篇好幾個人按的已經併成一筆，顯示最後按的人「等 N 人」
         $amens = DiaryAmenNotice::with('diary')->where('user_id', $me->id)
             ->where('updated_at', '>=', $since)->latest('updated_at')->limit(5)->get();
-        $actors = User::whereIn('id', $amens->flatMap(fn ($a) => $a->actor_ids)->unique()->all())->get()->keyBy('id');
+        $actors = User::active()->whereIn('id', $amens->flatMap(fn ($a) => $a->actor_ids)->unique()->all())->get()->keyBy('id');
         foreach ($amens as $a) {
             $ids = array_values(array_filter($a->actor_ids, fn ($id) => ! in_array((int) $id, $blocked, true) && $actors->has($id)));
             if (! $ids || ! $a->diary) {

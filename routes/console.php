@@ -30,6 +30,15 @@ Artisan::command('diaries:purge-drafts', function () {
 })->purpose('日記／代禱草稿只留當天');
 Schedule::command('diaries:purge-drafts')->dailyAt('00:05');
 
+// 日記阿們通知（diary_amen_notices）只留 DiaryNotify::AMEN_KEEP_DAYS 天（小布 12/12 審查提醒 3：沒清理表會一直長）。
+// 通知鈴只看 14 天；留久一點是為了「同一個人在同一篇按過、取消、又按不再通知」，超過保留天數再按會再通知一次。
+Artisan::command('diaries:prune-amen-notices', function () {
+    $days = \App\Support\DiaryNotify::AMEN_KEEP_DAYS;
+    $n = \App\Models\DiaryAmenNotice::where('updated_at', '<', now()->subDays($days))->delete();
+    $this->info("刪掉 {$n} 筆超過 {$days} 天的日記阿們通知");
+})->purpose('日記阿們通知只留 N 天');
+Schedule::command('diaries:prune-amen-notices')->dailyAt('03:50');
+
 // 縮圖快取（storage/app/thumbs）上限：每天砍到 LOVEUNO_THUMB_CACHE_MB（預設 500）以下，舊的先刪，刪掉的下次有人看會重做。
 // 小布 2026-12-03 複測提醒：日記附圖 7,490 張估 0.7～1.5GB，vm10 磁碟只剩 6.9G（Asana 1220767466375779）。
 Artisan::command('thumbs:prune {--max-mb= : 上限（MB），不給就用設定值}', function () {
