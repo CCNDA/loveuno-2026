@@ -56,12 +56,37 @@ class OccasionTest extends TestCase
         // 只看「特殊節日」那一塊（好友推薦、歡迎新朋友也會列出這些人）
         $start = strpos($page, 'id="occasion-title"');
         $html = substr($page, $start, strpos($page, '</section>', $start) - $start);
-        $this->assertMatchesRegularExpression('#今天生日的</a>\s+生日快到了！#u', $html); // 當天也不說「今天」，免得知道是哪一天
+        $this->assertMatchesRegularExpression('#今天生日的</a></span>\s+<span class="occasion-line occasion-keep">生日快到了！#u', $html); // 當天也不說「今天」，免得知道是哪一天
         $this->assertStringNotContainsString('今天生日！', $html);
-        $this->assertMatchesRegularExpression('#快生日的</a>\\s+生日快到了！#u', $html);
+        $this->assertMatchesRegularExpression('#快生日的</a></span>\\s+<span class="occasion-line occasion-keep">生日快到了！#u', $html);
         $this->assertStringNotContainsString('還早的', $html);
         $this->assertStringNotContainsString('>路人<', $html); // 不是好友
         $this->assertStringContainsString(route('gifts.create', $soon), $html);
+    }
+
+    // 票 1221430262843042：特殊節日卡照 Figma（圖示在上、兩行置中白字、時鐘浮水印），第二行不斷字；會員頁傳紙條／約會補圖示
+    public function test_occasion_card_and_profile_buttons_follow_figma(): void
+    {
+        Carbon::setTestNow('2026-10-29 10:00:00');
+        $me = $this->member('我');
+        $bday = $this->member('快生日的', ['birth_month' => 10, 'birth_day' => 30]);
+        Friendship::raise($me, $bday, 2); // 聊天好友：傳紙條、約會鈕都會出現
+
+        $page = $this->actingAs($me)->get('/')->getContent();
+        $start = strpos($page, 'id="occasion-title"');
+        $html = substr($page, $start, strpos($page, '</section>', $start) - $start);
+        $this->assertStringContainsString('class="occasion-icon"', $html);
+        $this->assertMatchesRegularExpression('#<span class="occasion-line occasion-keep">生日快到了！</span>#u', $html);
+
+        $css = file_get_contents(public_path('css/app.css'));
+        $this->assertMatchesRegularExpression('#\.occasion-keep \{ white-space: nowrap; \}#', $css);
+        $this->assertMatchesRegularExpression('#\.occasion-item::after \{[^}]*clock-watermark\.svg#', $css);
+        $this->assertMatchesRegularExpression('#\.occasion-item \{[^}]*flex-direction: column;[^}]*color: \#fff;[^}]*text-align: center;#', $css);
+        $this->assertFileExists(public_path('images/brand/clock-watermark.svg'));
+
+        $profile = $this->actingAs($me)->get("/members/{$bday->id}")->getContent();
+        $this->assertMatchesRegularExpression('#data-dialog="note">\s*<svg class="pill-icon"#', $profile);
+        $this->assertMatchesRegularExpression('#data-dialog="date">\s*<svg class="pill-icon"#', $profile);
     }
 
     // 熊叔叔 11/30「關閉的帳號不用顯示」：停用、信箱沒驗證、手機沒認證（別人點不開）的好友不提醒生日
