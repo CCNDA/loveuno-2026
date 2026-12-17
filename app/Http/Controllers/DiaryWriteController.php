@@ -188,14 +188,14 @@ class DiaryWriteController extends Controller
         Storage::disk('avatars')->put($path, $jpeg);
         $diary->forceFill(['image_path' => $path, 'image_status' => 'approved', 'image_updated_at' => now()])->save();
         if ($old && $old !== $path) {
-            \App\Support\PhotoStore::delete($old);
+            \App\Support\PhotoStore::delete($old, 'diary_image_replace', (int) $diary->user_id);
         }
     }
 
     private function deleteImage(Diary $diary): void
     {
         if ($diary->image_path) {
-            \App\Support\PhotoStore::delete($diary->image_path);
+            \App\Support\PhotoStore::delete($diary->image_path, 'diary_image_delete', (int) $diary->user_id);
             $diary->forceFill(['image_path' => null, 'image_status' => '', 'image_updated_at' => now()])->save();
         }
     }

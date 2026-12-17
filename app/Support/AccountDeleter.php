@@ -68,6 +68,12 @@ class AccountDeleter
             return false;
         }
         foreach ($files as $path) {
+            if (\App\Support\PhotoStore::isLegacy((string) $path)) {
+                // 舊站搬來的原檔不在新版的磁碟上：記到 legacy_photo_removals，切換後再刪（Asana 1220767329191271）
+                \App\Support\PhotoStore::recordLegacyRemoval((string) $path, 'account_delete', (int) $user->id);
+
+                continue;
+            }
             \App\Http\Controllers\VerificationController::deleteQuietly((string) $path);
         }
         // 讓管理員知道（舊站會寄信給管理員）

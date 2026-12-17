@@ -299,11 +299,39 @@ final class PhotoStore
         return $bytes((string) ini_get('memory_limit')) >= $bytes($to);
     }
 
-    // 刪檔：舊站的原檔不刪（舊站還在用），只刪新版自己存的
-    public static function delete(?string $path): void
+    // 刪檔：舊站的原檔不刪（舊站還在用），只刪新版自己存的。
+    // 舊站的（legacy:）記到 legacy_photo_removals，正式切換、舊站下線後照表刪 R2 原檔（Asana 1220767329191271）。
+    // $source：哪裡刪的（album／profile_photo_delete…）；$ownerId：照片是誰的
+    public static function delete(?string $path, string $source = 'unknown', ?int $ownerId = null): void
     {
-        if ($path !== null && $path !== '' && ! self::isLegacy($path)) {
-            Storage::disk('avatars')->delete($path);
+        if ($path === null || $path === '') {
+            return;
+        }
+        if (self::isLegacy($path)) {
+            self::recordLegacyRemoval($path, $source, $ownerId);
+
+            return;
+        }
+        Storage::disk('avatars')->delete($path);
+    }
+
+    // 記一筆「新版不再用的舊站照片」；寫不進去只回報，不擋會員刪照片
+    public static function recordLegacyRemoval(string $path, string $source, ?int $ownerId = null): void
+    {
+        if (! self::isLegacy($path)) {
+            return;
+        }
+        try {
+            $uid = auth()->id();
+            \Illuminate\Support\Facades\DB::table('legacy_photo_removals')->insert([
+                'path' => mb_substr($path, 0, 255),
+                'source' => mb_substr($source, 0, 40),
+                'owner_id' => $ownerId,
+                'actor' => $uid ? 'user:' . $uid : (app()->runningInConsole() ? 'console' : 'guest'),
+                'created_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 

@@ -88,7 +88,7 @@ class AlbumController extends Controller
         abort_unless($photo->user_id === (int) $request->user()->id, 404);
         $path = $photo->path;
         $photo->delete(); // 先刪紀錄，再刪檔案：刪紀錄失敗就不會留下指到空檔案的紀錄
-        \App\Support\PhotoStore::delete($path); // 舊站搬來的（legacy:）只刪紀錄
+        \App\Support\PhotoStore::delete($path, 'album', (int) $photo->user_id); // 舊站搬來的（legacy:）只刪紀錄、記到 legacy_photo_removals
 
         return redirect()->route('album.edit')->with('status', '照片刪掉了。');
     }
