@@ -89,6 +89,11 @@ class NewsLoveStoryTest extends TestCase
         $this->get("/love-stories/{$s->id}/photo")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         // 單篇頁照片點了同頁放大看整張（熊叔叔 12/8）
         $this->get("/love-stories/{$s->id}")->assertSee('class="story-photo"', false)->assertSee('data-zoom>', false)->assertSee('點了放大看整張');
+        // 列表照片維持裁切、點了同頁看完整原圖（12/8 公測會議）；沒登入也要載 zoom.js
+        $list = $this->get('/love-stories')->getContent();
+        $this->assertStringContainsString('<a class="story-img-link" href="' . route('love-stories.photo', $s) . '" data-zoom-href aria-label="放大看「', $list);
+        $this->assertStringContainsString('js/zoom.js', $list);
+        $this->assertStringContainsString('js/zoom.js', $this->get("/love-stories/{$s->id}")->getContent());
         // 回清單的連結有返回圖示、不是只有文字（熊叔叔 12/15 TG）
         $this->assertMatchesRegularExpression('#<a class="back-link" href="' . preg_quote(route('love-stories.index'), '#') . '">\\s*<svg class="icon"[^>]*>.*?</svg>\\s*<span>回愛的見證</span></a>#s', $this->get("/love-stories/{$s->id}")->getContent());
         $this->get('/')->assertSee('愛的見證')->assertSee(route('love-stories.show', $s), false)->assertSee('閱讀完整內容')->assertSee(route('love-stories.index'), false)->assertSee('更多愛的故事')->assertDontSee('閱讀這則見證');
