@@ -19,6 +19,9 @@ class DiaryNotify
     // 同一篇日記這段時間內好幾個人按阿們，併成一則通知、只寄第一封信
     public const AMEN_MERGE_MINUTES = 30;
 
+    // diary_amen_notices 保留天數（routes/console.php 的 diaries:prune-amen-notices 每天清）
+    public const AMEN_KEEP_DAYS = 90;
+
     public static function amen(Diary $diary, User $actor): void
     {
         $author = $diary->user;
@@ -27,6 +30,9 @@ class DiaryNotify
         }
 
         $isNew = DB::transaction(function () use ($diary, $actor, $author) {
+            // 先鎖這篇日記那一列：兩個人同時按阿們時，第二個要等第一個寫完，才不會兩邊都「沒有 open 那筆」→ 各建一筆、各寄一封
+            //（小布 12/12 審查提醒 1；原本只鎖 $open，那筆還不存在時什麼都沒鎖到）
+            Diary::whereKey($diary->id)->lockForUpdate()->first();
             // 同一個人在同一篇按過、取消、又按：已經通知過就不再通知（不管隔多久）
             if (DiaryAmenNotice::where('diary_id', $diary->id)->whereJsonContains('actor_ids', (int) $actor->id)->exists()) {
                 return null;
