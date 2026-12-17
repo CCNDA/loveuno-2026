@@ -23,11 +23,12 @@
     <script src="{{ asset('js/error-focus.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/motion.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/once.js') }}?v={{ $appVersion }}" defer></script>
+    {{-- 圖片放大：沒登入的人也看得到見證照片，所以不放在 @auth 裡（見證列表／單篇頁） --}}
+    <script src="{{ asset('js/zoom.js') }}?v={{ $appVersion }}" defer></script>
     @auth<script src="{{ asset('js/side-menu.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/notifications.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/autosave.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/pray-inline.js') }}?v={{ $appVersion }}" defer></script>
-    <script src="{{ asset('js/zoom.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/photo-pick.js') }}?v={{ $appVersion }}" defer></script>
     {{-- 電腦版上次收起選單：畫面出來前就收好，不會先閃一下 --}}
     <script>try { if (localStorage.getItem('lu-menu') === 'collapsed') { document.documentElement.classList.add('side-menu-collapsed'); } } catch (e) {}</script>@endauth

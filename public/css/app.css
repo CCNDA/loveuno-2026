@@ -503,6 +503,7 @@ html.fs-large { font-size: 118.75%; }
 .story-card p { margin-bottom: 16px; }
 .story-card h3 a { display: inline-flex; align-items: center; min-height: 44px; }
 .story-img { display: block; width: 100%; height: auto; aspect-ratio: 400 / 260; object-fit: cover; }
+.story-img-link { display: block; cursor: zoom-in; }
 .story-couple { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 16px 32px; }
 .story-couple li { display: flex; align-items: center; gap: 8px; }
 .story-photo { display: block; max-width: 100%; height: auto; border-radius: var(--radius); margin: 16px 0; }
