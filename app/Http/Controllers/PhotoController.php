@@ -62,7 +62,7 @@ class PhotoController extends Controller
             $kind . '_updated_at' => now(),
         ])->save();
         if ($old && $old !== $path) {
-            \App\Support\PhotoStore::delete($old); // 舊站搬來的（legacy:）不刪原檔
+            \App\Support\PhotoStore::delete($old, $kind . '_replace', (int) $profile->user_id); // 舊站搬來的（legacy:）不刪原檔、記到 legacy_photo_removals
         }
 
         return redirect()->to(route($cfg['edit']) . '#photo-title')->with('status', $cfg['label'] . '上傳好了，管理員審核通過後其他會員就看得到。');
@@ -72,7 +72,7 @@ class PhotoController extends Controller
     {
         $kind = $this->kind($request);
         $profile = $this->profileOf($request->user());
-        \App\Support\PhotoStore::delete($profile->{$kind . '_path'});
+        \App\Support\PhotoStore::delete($profile->{$kind . '_path'}, $kind . '_delete', (int) $profile->user_id);
         $profile->forceFill([$kind . '_path' => null, $kind . '_status' => '', $kind . '_updated_at' => now()])->save();
 
         return redirect()->to(route(self::KINDS[$kind]['edit']) . '#photo-title')->with('status', self::KINDS[$kind]['label'] . '刪掉了。');

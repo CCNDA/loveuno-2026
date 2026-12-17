@@ -193,7 +193,7 @@ class ImportLegacyExport extends Command
                         && $profile->photo_path !== \App\Support\PhotoStore::localizedName($ref)) {
                         $old = $profile->photo_path;
                         $profile->forceFill(['photo_path' => $ref, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
-                        \App\Support\PhotoStore::delete($old);
+                        \App\Support\PhotoStore::delete($old, 'import_replace', (int) $profile->user_id);
                     }
                 } elseif ($photo !== '' && preg_match('#^photos/\d{7}\.img$#', $photo) && is_file("{$dir}/{$photo}")) {
                     try {
@@ -203,7 +203,7 @@ class ImportLegacyExport extends Command
                         Storage::disk('avatars')->put($path, $jpeg);
                         $profile->forceFill(['photo_path' => $path, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
                         if ($old && $old !== $path) {
-                            \App\Support\PhotoStore::delete($old);
+                            \App\Support\PhotoStore::delete($old, 'import_replace', (int) $profile->user_id);
                         }
                     } catch (RuntimeException) {
                         $this->warn("{$id} 的照片讀不出來，略過照片");

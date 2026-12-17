@@ -772,7 +772,7 @@ class ImportLegacyContent extends Command
             DB::table($table)->insert($row);
         } catch (Throwable $e) {
             if ($path) {
-                \App\Support\PhotoStore::delete($path);
+                \App\Support\PhotoStore::delete($path, 'import_rollback');
             }
             throw $e;
         }
