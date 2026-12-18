@@ -360,10 +360,11 @@ final class PhotoStore
         }
         if (self::isLegacy($path)) {
             self::recordLegacyRemoval($path, $source, $ownerId);
-
-            return;
+        } else {
+            Storage::disk('avatars')->delete($path);
         }
-        Storage::disk('avatars')->delete($path);
+        // 舊站、新版的照片都要清 R2 縮圖（縮圖是新版做的）；合併 feat/photo-r2 時 git 把這行併進 recordLegacyRemoval，新版照片就漏清
+        self::forgetThumbs($path);
     }
 
     // 記一筆「新版不再用的舊站照片」；寫不進去只回報，不擋會員刪照片
@@ -384,7 +385,6 @@ final class PhotoStore
         } catch (\Throwable $e) {
             report($e);
         }
-        self::forgetThumbs($path);
     }
 
     // 照片換掉／刪掉／退回時，連 R2 上的縮圖一起刪（舊站的照片也是：縮圖是新版做的），之前發出去的網址就打不開了。
