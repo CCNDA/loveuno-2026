@@ -4,7 +4,7 @@
 # 票：Asana 1221503519924735（比照書目網 deploy.sh；熊叔叔 12/15 核准①）；骨架同 poc_taiwanbible deploy/deploy.sh（小布 12/19 審過 b241e05）
 #
 # 順序（lu26-beta-deploy-config-cache 記憶）：檢查 → fetch → 暫存目錄 php -l → 整庫備份 → merge --ff-only
-#   → composer install（lock 有變才跑）→ migrate --force → config:cache → view:clear → 抽查
+#   → composer install（lock 有變才跑）→ config:cache → migrate --force → view:clear → 抽查（小布 12/19：config:cache 要在 migrate 前）
 #   - config:cache 一定要跑：公測站有設定快取，沒重建的話 config／.env 改動不生效也不報錯（12/1 踩過）
 #   - 整庫備份用 tools/backup-db.sh（讀 ~/.my.cnf，驗 gzip＋Dump completed）；失敗就停，正式目錄還沒動
 #   - 不設 umask（umask-and-deploy-verify：077 讓 artisan 快取寫出 600 → 500）；但開跑前檢查目前 umask 是 0002
@@ -75,7 +75,9 @@ main() {
       echo "!! beta-sync／backup-db 正在跑，停止部署（等它跑完再來）："; echo "$running"; exit 1
     fi
   }
-  errcount() { grep -c 'production\.ERROR' storage/logs/laravel.log 2>/dev/null || true; }
+  # 不綁 APP_ENV（staging.ERROR 也算），連 CRITICAL 以上一起數；log 是單一檔 laravel.log（vm10 LOG_STACK=single，12/19 查）
+  local ERRPAT='\.(ERROR|CRITICAL|ALERT|EMERGENCY):'
+  errcount() { grep -c -E "$ERRPAT" storage/logs/laravel.log 2>/dev/null || true; }
 
   echo "===== 部署前狀態 ====="
   BEFORE="$(git rev-parse HEAD)"
@@ -90,6 +92,10 @@ main() {
     if [ -e "$f" ]; then echo "OK   $f"; else echo "缺少 $f"; missing=1; fi
   done
   [ "$missing" -eq 0 ] || { echo "!! 缺檔，停止"; exit 1; }
+  # 路由／事件快取：12/19 公測站沒有；有的話這支腳本沒處理到，新路由會不生效，先停（小布 12/19 第 3 點）
+  if compgen -G 'bootstrap/cache/routes-*.php' >/dev/null || [ -e bootstrap/cache/events.php ]; then
+    echo "!! bootstrap/cache 有路由或事件快取，這支腳本沒處理，停止（要的話改成 php artisan optimize）"; exit 1
+  fi
   local err_before; err_before="$(errcount)"
 
   echo ""
@@ -103,7 +109,12 @@ main() {
       echo "!! 主機 HEAD 不在 origin/main 歷史裡（不能 fast-forward），停止部署"; exit 1
     fi
     echo "新 commit："; git log --oneline "$BEFORE..$AFTER"
-    local migs; migs="$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- database/migrations)"
+    local migs modmigs
+    modmigs="$(git diff --name-only --diff-filter=M "$BEFORE" "$AFTER" -- database/migrations)"
+    if [ -n "$modmigs" ]; then
+      echo "!! 改到已經存在的 migration（已跑過的不會重跑，多半是改錯地方），停止："; echo "$modmigs"; exit 1
+    fi
+    migs="$(git diff --name-only --diff-filter=A "$BEFORE" "$AFTER" -- database/migrations)"
     if [ -n "$migs" ]; then NEWMIGS="$(grep -c . <<<"$migs")"; echo "這次有新 migration（$NEWMIGS 支）："; echo "$migs"; fi
 
     echo ""
@@ -122,7 +133,7 @@ main() {
     echo "===== 整庫備份（失敗就停，正式目錄還沒動）====="
     local blog; blog="$($BACKUP 2>&1)" || { echo "$blog"; echo "!! 備份失敗，停止"; exit 1; }
     echo "$blog"
-    BACKUP_FILE="$(echo "$blog" | grep -o '[^ ]*\.sql\.gz' | tail -1)"
+    BACKUP_FILE="$(sed -n 's/^BACKUP_FILE=//p' <<<"$blog" | tail -1)"   # backup-db.sh 最後一行固定格式（小布 12/19 第 4 點）
     [ -n "$BACKUP_FILE" ] || { echo "!! 看不出備份檔名，停止"; exit 1; }
 
     echo ""
@@ -139,6 +150,9 @@ main() {
       "$COMPOSER" install --no-dev --no-interaction --prefer-dist --optimize-autoloader
     fi
 
+    # 先重建設定快取再 migrate：設定有快取時 artisan 不讀 .env／config，舊快取會讓 migrate 連錯而不報錯（小布 12/19 第 2 點）
+    echo ""; echo "===== config:cache（migrate 之前）====="
+    $ARTISAN config:cache
     echo ""; echo "===== migrate ====="
     busy_check
     MIGRATED=1
@@ -146,8 +160,10 @@ main() {
   fi
 
   echo ""; echo "===== 重建快取 ====="
-  $ARTISAN config:cache
+  [ "$BEFORE" = "$(git rev-parse HEAD)" ] && $ARTISAN config:cache   # 有更新的話 migrate 前已經建過
   $ARTISAN view:clear
+  # 常駐 queue worker：12/19 公測站沒有（schedule:run 每分鐘重新啟動，會跑到新程式）；有的話要叫它重啟
+  if pgrep -f 'artisan (queue:work|queue:listen|horizon)' >/dev/null; then $ARTISAN queue:restart; fi
   if [ "$DOWN" = 1 ]; then $ARTISAN up; DOWN=0; fi
   echo "HEAD    : ${BEFORE:0:7} -> $(git rev-parse --short HEAD)  VERSION = $(cat VERSION)"
 
@@ -170,7 +186,7 @@ main() {
   else echo "!!   首頁 css 沒有 ?v=${ver}（設定快取或新程式沒生效）"; fail=1; fi
   local err_after; err_after="$(errcount)"
   if [ "${err_after:-0}" -gt "${err_before:-0}" ]; then
-    echo "!!   laravel.log 多了 $((err_after - err_before)) 筆 ERROR："; grep 'production\.ERROR' storage/logs/laravel.log | tail -3 | cut -c1-300; fail=1
+    echo "!!   laravel.log 多了 $((err_after - err_before)) 筆 ERROR 以上："; grep -E "$ERRPAT" storage/logs/laravel.log | tail -3 | cut -c1-300; fail=1
   else echo "OK   laravel.log 沒有新增 ERROR"; fi
 
   if [ "$fail" -ne 0 ]; then

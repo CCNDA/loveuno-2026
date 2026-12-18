@@ -25,14 +25,16 @@ cat > "$T/artisan" <<EOF
 #!/bin/sh
 echo "artisan \$*" >> "$T/calls"
 [ "\$STUB_FAIL" = "\$1" ] && exit 3
-[ "\$1" = config:cache ] && [ -n "\$STUB_LOG_ERROR" ] && echo "[x] production.ERROR: boom" >> storage/logs/laravel.log
+[ "\$1" = config:cache ] && [ -n "\$STUB_LOG_ERROR" ] && echo "[x] staging.CRITICAL: boom" >> storage/logs/laravel.log
 exit 0
 EOF
 cat > "$T/backup" <<EOF
 #!/bin/sh
 echo "backup" >> "$T/calls"
 [ "\$STUB_FAIL" = backup ] && { echo "🔴 mysqldump 失敗"; exit 1; }
-echo "2026-12-19 06:00:00 ✅ loveuno2026-20261219-060000.sql.gz 30M；刪掉超過 14 天的 0 份"
+echo "2026-12-19 06:00:00 ✅ loveuno2026-20261219-060000.sql.gz 30M；刪掉超過 14 天的 1 份：loveuno2026-20261201-000000.sql.gz"
+echo "BACKUP_FILE=/home/ubuntu/backups/loveuno2026/loveuno2026-20261219-060000.sql.gz"
+echo "（測試：BACKUP_FILE 之後還有別的檔名）已刪 /home/ubuntu/backups/loveuno2026/loveuno2026-20261201-000000.sql.gz"
 EOF
 cat > "$T/composer" <<EOF
 #!/bin/sh
@@ -71,7 +73,7 @@ reset_calls
 # 2 新 commit（含 migration）：順序要是 備份 → migrate → config:cache → view:clear，不跑 composer
 mkdir -p "$T/dev/database/migrations"; echo '<?php return 1;' > "$T/dev/database/migrations/2026_12_19_000000_test.php"; bump 9.9.1; push_dev "新版 9.9.1"
 reset_calls; want="$(git -C "$T/dev" rev-parse HEAD)"
-[ "$(run)" = 0 ] && [ "$(head_live)" = "$want" ] && [ "$(calls)" = "backup artisan down --retry=30 artisan migrate --force artisan config:cache artisan view:clear artisan up " ] \
+[ "$(run)" = 0 ] && [ "$(head_live)" = "$want" ] && [ "$(calls)" = "backup artisan down --retry=30 artisan config:cache artisan migrate --force artisan view:clear artisan up " ] \
   && grep -q "這次有新 migration" "$T/out" && grep -q "?v=9.9.1（新版已生效）" "$T/out" && ok "2 順序對、新版生效" || { bad "2 $(calls)"; cat "$T/out"; }
 
 # 3 新版有語法錯誤：不備份、不 merge
@@ -88,7 +90,7 @@ reset_calls
 echo '<?php return 2;' > "$T/dev/database/migrations/2026_12_19_000001_test2.php"; bump 9.9.3; push_dev "又一支 migration"
 reset_calls
 rc5="$(STUB_FAIL=migrate run)"
-o5="$(grep -n -E "migrate:rollback|git reset --hard ${before:0:12}|config:cache &&|artisan up|最後手段" "$T/out" | cut -d: -f1 | tr '\n' ' ')"
+o5="$(grep -n -E "migrate:rollback|git reset --hard ${before:0:12}|config:cache &&|artisan up|/home/ubuntu/backups/loveuno2026/loveuno2026-20261219-060000.sql.gz（會蓋掉" "$T/out" | cut -d: -f1 | tr '\n' ' ')"
 [ "$rc5" != 0 ] && [ "$(echo $o5 | wc -w)" = 5 ] && [ "$o5" = "$(echo $o5 | tr ' ' '\n' | sort -n | tr '\n' ' ')" ] && grep -q "這次 1 支新 migration" "$T/out" \
   && ok "5 migrate 失敗：回滾 4 步順序對、附備份檔" || { bad "5 行號 $o5"; cat "$T/out"; }
 git -C "$T/live" reset -q --hard "$before"
@@ -107,6 +109,18 @@ before="$(head_live)"
 echo z >> "$T/dev/README_t.txt"; push_dev "沒有 migration 的版本"
 reset_calls; [ "$(run)" = 0 ] && ! grep -q "artisan down" "$T/calls" && ok "5b 沒有新 migration 不 down" || { bad "5b $(calls)"; cat "$T/out"; }
 before="$(head_live)"
+
+# 5c 改到已經存在的 migration：停、正式目錄不動
+before5c="$(head_live)"; echo '// 改' >> "$T/dev/database/migrations/2026_12_19_000000_test.php"; push_dev "改舊 migration"
+reset_calls
+[ "$(run)" = 1 ] && grep -q "改到已經存在的 migration" "$T/out" && [ "$(head_live)" = "$before5c" ] && [ -z "$(calls)" ] && ok "5c 改舊 migration 擋下" || { bad "5c $(calls)"; cat "$T/out"; }
+git -C "$T/dev" revert --no-edit HEAD >/dev/null && git -C "$T/dev" push -q origin main
+[ "$(run)" = 0 ] || { bad "5c 收尾"; cat "$T/out"; }; before="$(head_live)"
+
+# 5d 有路由快取：停
+touch "$T/live/bootstrap/cache/routes-v7.php" 2>/dev/null || { mkdir -p "$T/live/bootstrap/cache"; touch "$T/live/bootstrap/cache/routes-v7.php"; }
+[ "$(run)" = 1 ] && grep -q "路由或事件快取" "$T/out" && ok "5d 有路由快取擋下" || { bad "5d"; cat "$T/out"; }
+rm -f "$T/live/bootstrap/cache/routes-v7.php"
 
 # 7 umask 不是 0002：停
 [ "$(UM=0077 run)" = 1 ] && grep -q "umask 是 0077" "$T/out" && ok "7 umask 不對擋下" || { bad "7"; cat "$T/out"; }
@@ -130,7 +144,7 @@ touch "$T/stale"
 rm -f "$T/stale"
 
 # 11 部署中 laravel.log 多了 ERROR：要報錯
-[ "$(STUB_LOG_ERROR=1 run)" = 1 ] && grep -q "laravel.log 多了 1 筆 ERROR" "$T/out" && ok "11 新 ERROR 會報錯" || { bad "11"; cat "$T/out"; }
+[ "$(STUB_LOG_ERROR=1 run)" = 1 ] && grep -q "laravel.log 多了 1 筆 ERROR 以上" "$T/out" && ok "11 新 ERROR 會報錯" || { bad "11"; cat "$T/out"; }
 
 # 12 機密被服務到：要報錯
 touch "$T/leak"
