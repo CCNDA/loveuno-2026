@@ -24,6 +24,15 @@ use Throwable;
 // - 照順序：同一筆（model＋record_id）前面還有沒送成功的（pending／failed），後面的這一輪先不送，
 //   不然下一輪重送舊的那筆會把新內容蓋回去（小布 11/21 審查 🟠3）；failed 的要人處理後才會放行
 // - 日記新增重送時先找舊站有沒有一模一樣的一篇（上次 insert 成功、存回編號之前出錯），有就沿用（🟠4）
+// - 送禮（Asana 1221048056233496）：只回寫新送出的一筆 INSERT gift，要 lu2026_legacy 對 gift 表的 INSERT 權限。
+//   · giftid：舊站 1–12 是「送女生」那組、13–24 是「送男生」那組（docs/legacy-migration.md；gift.php 依收禮人性別列出），
+//     單雙號沒有意義；匯入是二換一 intdiv(舊+1, 2)，回寫取 2×新−1，再匯入一次會回到同一個新編號（來回不漂移）
+//   · 積點不碰舊站：新版送禮已在新版積點帳本扣 3 點；舊站餘額每次同步會結轉成新版的「舊站積點結轉」，
+//     若回寫時也在舊站扣 3 點，同步後會變成扣兩次。退回（gift_refund）同理只在新版退
+//   · 看過不回寫：舊站 open=1 是「好人卡」，不是「看過」
+//   · 簡訊照舊站 gift.php 的存法：< > 換成 &lt; &gt;、' 換成 ‵。message 欄雖是 utf8mb4，legacy 連線是 utf8mb3，
+//     emoji 送過去會變「????」（測試抓到的），所以跟其他欄位一樣先換成「□」
+//   · 寫完把舊站編號存回 gifts.legacy_id（query builder，不觸發事件）；下一輪匯入看到 legacy_id 已有就略過，不會變兩份
 class PushLegacyOutbox extends Command
 {
     protected $signature = 'legacy:push-outbox {--limit=200 : 這次最多處理幾筆} {--dry-run : 只列出要做什麼，不寫舊站、不改狀態}';
@@ -64,6 +73,18 @@ class PushLegacyOutbox extends Command
         }
 
         return $set;
+    }
+
+    // 新版 12 種 → 舊站編號：二換一的反向取單號（舊 1、2 → 新 1，回寫用 1；舊 23、24 → 新 12，回寫用 23）
+    public static function legacyGiftId(int $item): int
+    {
+        return max(1, min(12, $item)) * 2 - 1;
+    }
+
+    // 舊站 gift.php 存簡訊前做的三個替換；匯出端（tools/legacy_export_content.php）會還原
+    public static function legacyGiftMessage(?string $s): string
+    {
+        return str_replace(['<', '>', "'"], ['&lt;', '&gt;', '‵'], self::fit($s));
     }
 
     public function handle(): int
@@ -189,6 +210,41 @@ class PushLegacyOutbox extends Command
                 DB::table('diaries')->where('id', $r->record_id)->update(['legacy_source' => 'diary', 'legacy_id' => $newId]); // query builder：不觸發事件
                 // 同一篇後面排著的「更新」要用這個編號
                 return "diary#{$newId} 新增";
+
+            case 'Gift':
+                if ($r->action !== 'created') {
+                    return 'skip：送禮只回寫新送出';
+                }
+                $g = DB::table('gifts')->where('id', $r->record_id)->first();
+                if ($g === null) {
+                    return 'skip：這份禮物已經在新版刪掉了';
+                }
+                if ($g->legacy_id !== null) {
+                    return "skip：舊站已經有了（gift#{$g->legacy_id}）";
+                }
+                $from = $this->legacyIdOf((int) $g->sender_id);
+                $to = $this->legacyIdOf((int) $g->recipient_id);
+                if ($from === null || $to === null) {
+                    return 'skip：有一方是新版自己開的帳號';
+                }
+                $row = [
+                    'giftid' => self::legacyGiftId((int) $g->item),
+                    'sender' => $from,
+                    'sendee' => $to,
+                    'send_timestamp' => \Illuminate\Support\Carbon::parse($g->created_at, config('app.timezone'))->setTimezone('Asia/Taipei')->format('Y-m-d H:i:s'),
+                    'send_date' => substr((string) $g->sent_on, 0, 10),
+                    'message' => self::legacyGiftMessage($g->message),
+                ];
+                if ($dry) {
+                    return "gift 新增（{$from}→{$to} 舊編號 {$row['giftid']}）";
+                }
+                $dup = $r->attempts > 0
+                    ? $legacy->table('gift')->where('sender', $from)->where('sendee', $to)->where('send_date', $row['send_date'])->where('giftid', $row['giftid'])->orderByDesc('id')->value('id')
+                    : null;
+                $newId = $dup !== null ? (int) $dup : (int) $legacy->table('gift')->insertGetId($row);
+                DB::table('gifts')->where('id', $g->id)->update(['legacy_id' => $newId]); // query builder：不觸發事件
+
+                return "gift#{$newId} 新增";
 
             case 'Friendship':
                 $a = $this->legacyIdOf((int) ($p['user_id'] ?? 0));
