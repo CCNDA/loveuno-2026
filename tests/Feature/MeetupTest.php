@@ -59,7 +59,7 @@ class MeetupTest extends TestCase
         $this->assertSame('pending', $m->status);
         $this->assertSame(20, $he->fresh()->points);
         $this->actingAs($she)->get('/')->assertSee('您有 1 個約會邀請等您回覆');
-        $this->actingAs($she)->getJson('/push/summary')->assertJsonFragment(['body' => '您有 1 個約會邀請等您回覆。']);
+        $this->actingAs($she)->getJson('/push/summary')->assertJsonFragment(['title' => '您有 1 個約會邀請等您回覆', 'body' => '']); // 沒設推播金鑰：沒有記準確文字，退回總數說法
         // 還沒結束的邀請不能再送一張（不會扣兩次）
         $this->actingAs($he)->post("/members/{$she->id}/date", $this->form())->assertSessionHasErrors('meetup');
         $this->assertSame(1, Meetup::count());

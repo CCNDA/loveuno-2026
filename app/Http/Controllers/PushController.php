@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Gift;
 use App\Models\Note;
 use App\Models\PushSubscription;
+use App\Support\Notifications;
 use App\Support\WebPush;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -55,14 +57,25 @@ class PushController extends Controller
     public function summary(Request $request): JsonResponse
     {
         $me = $request->user();
+        // 剛剛那則推播的準確內容（WebPush::notify 記的）；一天內有效，過了就退回下面的總數說法
+        $last = Cache::get(WebPush::lastKey((int) $me->id));
+        if (is_array($last) && isset($last['title'], $last['body'], $last['url'])) {
+            $more = Notifications::badgeCount($me) - (! empty($last['counted']) ? 1 : 0);
+
+            return response()->json([
+                'title' => $last['title'],
+                'body' => $more > 0 ? '還有 ' . $more . ' 則未讀' : '',
+                'url' => $last['url'],
+            ]);
+        }
         $notes = Note::unreadCountFor($me);
         $gifts = Gift::unopenedCountFor($me);
         $dates = \App\Models\Meetup::where('recipient_id', $me->id)->where('status', 'pending')->whereDate('meet_on', '>', today())->whereNull('recipient_deleted_at')->count();
         $parts = array_filter([$notes ? $notes . ' 封新紙條' : null, $gifts ? $gifts . ' 份新禮物' : null, $dates ? $dates . ' 個約會邀請等您回覆' : null]);
 
         return response()->json([
-            'title' => '愛諾園',
-            'body' => $parts ? '您有 ' . implode('、', $parts) . '。' : '您有新的消息。',
+            'title' => $parts ? '您有 ' . implode('、', $parts) : '您有新的消息', // 不寫「愛諾園」：iPhone 自己會顯示 from 愛諾園
+            'body' => '',
             'url' => $notes ? route('notes.index') : ($gifts ? route('gifts.index') : ($dates ? route('meetups.index') : route('home'))),
         ]);
     }
