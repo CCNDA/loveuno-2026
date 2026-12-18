@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# deploy/deploy.sh 的測試：暫存沙盒裡架假 origin＋假正式目錄＋假站（php -S），artisan／備份／composer 用替身記錄呼叫順序。
+# 不碰資料庫、不碰正式機、不碰 GitHub。只在開發機跑。
+# 用法：bash deploy/test_deploy.sh        票：Asana 1221503519924735
+set -uo pipefail
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+DEPLOY="${DEPLOY_UNDER_TEST:-$REPO/deploy/deploy.sh}"  # 陰性對照時換成改壞的版本
+T="$(mktemp -d)"; PORT=$((18900 + RANDOM % 800)); SPID=""
+cleanup() { [ -n "$SPID" ] && kill "$SPID" 2>/dev/null; rm -rf "$T"; }
+trap cleanup EXIT
+pass=0; failn=0
+ok()  { echo "PASS $1"; pass=$((pass+1)); }
+bad() { echo "FAIL $1"; failn=$((failn+1)); }
+
+git clone -q --bare "$REPO" "$T/origin.git"
+git -C "$T/origin.git" branch -f main "$(git -C "$REPO" rev-parse HEAD)" >/dev/null
+git -C "$T/origin.git" symbolic-ref HEAD refs/heads/main
+git clone -q -b main "$T/origin.git" "$T/live"; git clone -q -b main "$T/origin.git" "$T/dev"
+for d in live dev; do git -C "$T/$d" config user.email t@example.invalid; git -C "$T/$d" config user.name t; done
+mkdir -p "$T/live/vendor" "$T/live/storage/logs"; echo '<?php' > "$T/live/vendor/autoload.php"; echo 'APP_ENV=testing' > "$T/live/.env"
+: > "$T/live/storage/logs/laravel.log"
+
+# 替身：每次呼叫記一行到 calls；STUB_FAIL=<步驟> 讓那一步失敗；STUB_LOG_ERROR=1 讓 config:cache 寫一筆 ERROR
+cat > "$T/artisan" <<EOF
+#!/bin/sh
+echo "artisan \$*" >> "$T/calls"
+[ "\$STUB_FAIL" = "\$1" ] && exit 3
+[ "\$1" = config:cache ] && [ -n "\$STUB_LOG_ERROR" ] && echo "[x] production.ERROR: boom" >> storage/logs/laravel.log
+exit 0
+EOF
+cat > "$T/backup" <<EOF
+#!/bin/sh
+echo "backup" >> "$T/calls"
+[ "\$STUB_FAIL" = backup ] && { echo "🔴 mysqldump 失敗"; exit 1; }
+echo "2026-12-19 06:00:00 ✅ loveuno2026-20261219-060000.sql.gz 30M；刪掉超過 14 天的 0 份"
+EOF
+cat > "$T/composer" <<EOF
+#!/bin/sh
+echo "composer \$*" >> "$T/calls"
+[ "\$STUB_FAIL" = composer ] && exit 2
+exit 0
+EOF
+chmod +x "$T/artisan" "$T/backup" "$T/composer"
+
+# 假站：首頁帶 css?v=<live 的 VERSION>（STALE=1 時故意帶舊版號）；/up、/login、/css/app.css 200；其他 404
+cat > "$T/router.php" <<EOF
+<?php
+\$p = parse_url(\$_SERVER["REQUEST_URI"], PHP_URL_PATH);
+\$v = trim(@file_get_contents("$T/live/VERSION"));
+if (is_file("$T/stale")) \$v = "0.0.0";
+if (\$p === "/") { echo '<link href="https://beta.loveuno.com/css/app.css?v=' . \$v . '">'; return; }
+if (in_array(\$p, ["/up", "/login", "/css/app.css"])) { echo "ok"; return; }
+if (is_file("$T/leak") && \$p === "/.env") { echo "APP_KEY=x"; return; }
+http_response_code(404);
+EOF
+php -S 127.0.0.1:$PORT "$T/router.php" >"$T/phpS.log" 2>&1 &
+SPID=$!; sleep 1
+
+run() { (cd "$T/live" && umask "${UM:-0002}" && LU_ROOT="$T/live" LU_URL="http://127.0.0.1:$PORT" LU_CURL_OPTS="" \
+         ARTISAN="$T/artisan" BACKUP_BIN="$T/backup" COMPOSER_BIN="$T/composer" bash "$DEPLOY") >"$T/out" 2>&1; echo $?; }
+push_dev() { git -C "$T/dev" add -A && git -C "$T/dev" commit -qm "$1" && git -C "$T/dev" push -q origin main; }
+bump() { echo "$1" > "$T/dev/VERSION"; }
+head_live() { git -C "$T/live" rev-parse HEAD; }
+calls() { tr '\n' ' ' < "$T/calls" 2>/dev/null; }
+reset_calls() { rm -f "$T/calls"; }
+
+# 1 沒有新 commit：不備份、不 migrate，但重建快取，抽查全過
+reset_calls
+[ "$(run)" = 0 ] && grep -q "沒有新 commit" "$T/out" && [ "$(calls)" = "artisan config:cache artisan view:clear " ] && ok "1 沒有新 commit" || { bad "1 $(calls)"; cat "$T/out"; }
+
+# 2 新 commit（含 migration）：順序要是 備份 → migrate → config:cache → view:clear，不跑 composer
+mkdir -p "$T/dev/database/migrations"; echo '<?php return 1;' > "$T/dev/database/migrations/2026_12_19_000000_test.php"; bump 9.9.1; push_dev "新版 9.9.1"
+reset_calls; want="$(git -C "$T/dev" rev-parse HEAD)"
+[ "$(run)" = 0 ] && [ "$(head_live)" = "$want" ] && [ "$(calls)" = "backup artisan migrate --force artisan config:cache artisan view:clear " ] \
+  && grep -q "這次有新 migration" "$T/out" && grep -q "?v=9.9.1（新版已生效）" "$T/out" && ok "2 順序對、新版生效" || { bad "2 $(calls)"; cat "$T/out"; }
+
+# 3 新版有語法錯誤：不備份、不 merge
+before="$(head_live)"; printf '<?php\nfunction (\n' > "$T/dev/app_broken_test.php"; bump 9.9.2; push_dev "壞檔"
+reset_calls
+[ "$(run)" = 1 ] && [ "$(head_live)" = "$before" ] && [ -z "$(calls)" ] && grep -q "正式目錄沒有更新" "$T/out" && ok "3 語法錯誤擋在備份與上線前" || { bad "3 $(calls)"; cat "$T/out"; }
+git -C "$T/dev" rm -q app_broken_test.php; push_dev "拿掉壞檔"
+
+# 4 備份失敗：停、正式目錄不動、不印回滾（還沒動）
+reset_calls
+[ "$(STUB_FAIL=backup run)" = 1 ] && [ "$(head_live)" = "$before" ] && grep -q "備份失敗" "$T/out" && ! grep -q "git reset --hard" "$T/out" && ok "4 備份失敗不上線" || { bad "4"; cat "$T/out"; }
+
+# 5 migrate 失敗：要印回滾＋備份檔名
+reset_calls
+[ "$(STUB_FAIL=migrate run)" != 0 ] && grep -q "git reset --hard ${before:0:12}" "$T/out" && grep -q "loveuno2026-20261219-060000.sql.gz" "$T/out" && ok "5 migrate 失敗印回滾和備份檔" || { bad "5"; cat "$T/out"; }
+git -C "$T/live" reset -q --hard "$before"
+
+# 6 composer.lock 有變：跑 composer；composer 失敗要印回滾＋composer 提示
+echo "" >> "$T/dev/composer.lock"; push_dev "lock 變了"
+reset_calls
+[ "$(STUB_FAIL=composer run)" != 0 ] && grep -q "composer.lock 有變：再跑 composer install" "$T/out" && grep -q "git reset --hard ${before:0:12}" "$T/out" && ok "6 composer 失敗印回滾" || { bad "6"; cat "$T/out"; }
+git -C "$T/live" reset -q --hard "$before"
+reset_calls
+[ "$(run)" = 0 ] && grep -q "composer install --no-dev" "$T/calls" && ok "6b lock 有變跑 composer install --no-dev" || { bad "6b $(calls)"; cat "$T/out"; }
+before="$(head_live)"
+
+# 7 umask 不是 0002：停
+[ "$(UM=0077 run)" = 1 ] && grep -q "umask 是 0077" "$T/out" && ok "7 umask 不對擋下" || { bad "7"; cat "$T/out"; }
+
+# 8 手改追蹤檔：停
+echo x >> "$T/live/VERSION"
+[ "$(run)" = 1 ] && grep -q "未提交的修改" "$T/out" && ok "8 手改擋下" || { bad "8"; cat "$T/out"; }
+git -C "$T/live" checkout -q -- VERSION
+
+# 9 beta-sync 正在跑：停；tail 它的 log 不算
+( exec -a "/bin/bash /home/ubuntu/loveuno-2026/tools/beta-sync.sh inc" sleep 30 ) & F1=$!; sleep 0.3
+[ "$(run)" = 1 ] && grep -q "beta-sync／backup-db 正在跑" "$T/out" && ok "9 beta-sync 在跑擋下" || { bad "9"; cat "$T/out"; }
+kill "$F1" 2>/dev/null; wait "$F1" 2>/dev/null
+( exec -a "tail -f tools/beta-sync.sh.log" sleep 30 ) & F2=$!; sleep 0.3
+[ "$(run)" = 0 ] && ok "9b tail log 不誤擋" || { bad "9b"; cat "$T/out"; }
+kill "$F2" 2>/dev/null; wait "$F2" 2>/dev/null
+
+# 10 設定快取沒生效（首頁版號是舊的）：要報錯
+touch "$T/stale"
+[ "$(run)" = 1 ] && grep -q "首頁 css 沒有 ?v=" "$T/out" && ok "10 版號沒生效會報錯" || { bad "10"; cat "$T/out"; }
+rm -f "$T/stale"
+
+# 11 部署中 laravel.log 多了 ERROR：要報錯
+[ "$(STUB_LOG_ERROR=1 run)" = 1 ] && grep -q "laravel.log 多了 1 筆 ERROR" "$T/out" && ok "11 新 ERROR 會報錯" || { bad "11"; cat "$T/out"; }
+
+# 12 機密被服務到：要報錯
+touch "$T/leak"
+[ "$(run)" = 1 ] && grep -q "/.env .*被服務到了" "$T/out" && ok "12 機密外露會報錯" || { bad "12"; cat "$T/out"; }
+rm -f "$T/leak"
+
+# 13 分岔：停
+git -C "$T/live" commit -q --allow-empty -m "主機自己的 commit"; echo y >> "$T/dev/README_t.txt"; push_dev "又一版"
+[ "$(run)" = 1 ] && grep -q "不能 fast-forward" "$T/out" && ok "13 分岔擋下" || { bad "13"; cat "$T/out"; }
+git -C "$T/live" reset -q --hard "$before"
+
+# 14 站沒回應：要報錯（curl 非 0 不能讓 set -e 靜默結束）
+kill "$SPID"; wait "$SPID" 2>/dev/null; SPID=""
+[ "$(run)" = 1 ] && grep -q "期望 200" "$T/out" && ok "14 站沒回應會報錯" || { bad "14"; cat "$T/out"; }
+
+echo "通過 $pass／失敗 $failn"
+[ "$failn" -eq 0 ]
