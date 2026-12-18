@@ -70,7 +70,8 @@ class PushController extends Controller
         }
         $notes = Note::unreadCountFor($me);
         $gifts = Gift::unopenedCountFor($me);
-        $dates = \App\Models\Meetup::where('recipient_id', $me->id)->where('status', 'pending')->whereDate('meet_on', '>', today())->whereNull('recipient_deleted_at')->count();
+        $dates = \App\Models\Meetup::where('recipient_id', $me->id)->where('status', 'pending')->whereDate('meet_on', '>', today())->whereNull('recipient_deleted_at')
+            ->whereNotIn('sender_id', $me->blockRelatedIds())->count(); // 跟 Notifications::badgeCount 一樣排除封鎖關係（小布 12/18）
         $parts = array_filter([$notes ? $notes . ' 封新紙條' : null, $gifts ? $gifts . ' 份新禮物' : null, $dates ? $dates . ' 個約會邀請等您回覆' : null]);
 
         return response()->json([

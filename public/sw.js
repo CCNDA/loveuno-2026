@@ -6,7 +6,7 @@ self.addEventListener('push', function (event) {
       .then(function (r) { return r.ok ? r.json() : null; })
       .catch(function () { return null; })
       .then(function (d) {
-        d = d || { title: '愛諾園', body: '您有新的消息。', url: '/' };
+        d = d || { title: '您有新的消息', body: '', url: '/' }; // 抓不到內容時的備用文字；不寫「愛諾園」（iPhone 自己會顯示 from 愛諾園；小布 12/18）
         return self.registration.showNotification(d.title, {
           body: d.body,
           icon: '/images/app/icon-192.png',

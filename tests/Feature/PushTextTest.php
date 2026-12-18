@@ -126,6 +126,13 @@ class PushTextTest extends TestCase
         $this->assertNoContent($s, '標題', '內文');
     }
 
+    public function test_service_worker_fallback_has_no_site_name(): void
+    {
+        $js = file_get_contents(public_path('sw.js'));
+        $this->assertStringContainsString("title: '您有新的消息', body: ''", $js);
+        $this->assertStringNotContainsString("title: '愛諾園'", $js);
+    }
+
     public function test_cached_text_is_per_user(): void
     {
         $a = $this->member('小明', '男');
