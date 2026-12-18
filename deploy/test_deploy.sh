@@ -71,7 +71,7 @@ reset_calls
 # 2 新 commit（含 migration）：順序要是 備份 → migrate → config:cache → view:clear，不跑 composer
 mkdir -p "$T/dev/database/migrations"; echo '<?php return 1;' > "$T/dev/database/migrations/2026_12_19_000000_test.php"; bump 9.9.1; push_dev "新版 9.9.1"
 reset_calls; want="$(git -C "$T/dev" rev-parse HEAD)"
-[ "$(run)" = 0 ] && [ "$(head_live)" = "$want" ] && [ "$(calls)" = "backup artisan migrate --force artisan config:cache artisan view:clear " ] \
+[ "$(run)" = 0 ] && [ "$(head_live)" = "$want" ] && [ "$(calls)" = "backup artisan down --retry=30 artisan migrate --force artisan config:cache artisan view:clear artisan up " ] \
   && grep -q "這次有新 migration" "$T/out" && grep -q "?v=9.9.1（新版已生效）" "$T/out" && ok "2 順序對、新版生效" || { bad "2 $(calls)"; cat "$T/out"; }
 
 # 3 新版有語法錯誤：不備份、不 merge
@@ -84,18 +84,28 @@ git -C "$T/dev" rm -q app_broken_test.php; push_dev "拿掉壞檔"
 reset_calls
 [ "$(STUB_FAIL=backup run)" = 1 ] && [ "$(head_live)" = "$before" ] && grep -q "備份失敗" "$T/out" && ! grep -q "git reset --hard" "$T/out" && ok "4 備份失敗不上線" || { bad "4"; cat "$T/out"; }
 
-# 5 migrate 失敗：要印回滾＋備份檔名
+# 5 migrate 失敗（這次有新 migration）：回滾順序 rollback → reset → config:cache → up，附備份檔
+echo '<?php return 2;' > "$T/dev/database/migrations/2026_12_19_000001_test2.php"; bump 9.9.3; push_dev "又一支 migration"
 reset_calls
-[ "$(STUB_FAIL=migrate run)" != 0 ] && grep -q "git reset --hard ${before:0:12}" "$T/out" && grep -q "loveuno2026-20261219-060000.sql.gz" "$T/out" && ok "5 migrate 失敗印回滾和備份檔" || { bad "5"; cat "$T/out"; }
+rc5="$(STUB_FAIL=migrate run)"
+o5="$(grep -n -E "migrate:rollback|git reset --hard ${before:0:12}|config:cache &&|artisan up|最後手段" "$T/out" | cut -d: -f1 | tr '\n' ' ')"
+[ "$rc5" != 0 ] && [ "$(echo $o5 | wc -w)" = 5 ] && [ "$o5" = "$(echo $o5 | tr ' ' '\n' | sort -n | tr '\n' ' ')" ] && grep -q "這次 1 支新 migration" "$T/out" \
+  && ok "5 migrate 失敗：回滾 4 步順序對、附備份檔" || { bad "5 行號 $o5"; cat "$T/out"; }
 git -C "$T/live" reset -q --hard "$before"
 
 # 6 composer.lock 有變：跑 composer；composer 失敗要印回滾＋composer 提示
 echo "" >> "$T/dev/composer.lock"; push_dev "lock 變了"
 reset_calls
-[ "$(STUB_FAIL=composer run)" != 0 ] && grep -q "composer.lock 有變：再跑 composer install" "$T/out" && grep -q "git reset --hard ${before:0:12}" "$T/out" && ok "6 composer 失敗印回滾" || { bad "6"; cat "$T/out"; }
+[ "$(STUB_FAIL=composer run)" != 0 ] && grep -q "composer install --no-dev.*（這次 composer.lock 有變）" "$T/out" && grep -q "git reset --hard ${before:0:12}" "$T/out" && ok "6 composer 失敗印回滾" || { bad "6"; cat "$T/out"; }
 git -C "$T/live" reset -q --hard "$before"
 reset_calls
 [ "$(run)" = 0 ] && grep -q "composer install --no-dev" "$T/calls" && ok "6b lock 有變跑 composer install --no-dev" || { bad "6b $(calls)"; cat "$T/out"; }
+before="$(head_live)"
+
+# 5b 沒有新 migration 的部署不進維護模式
+[ "$(run)" = 0 ] || { bad "5b 前置：帶 migration 的版本應能部署"; cat "$T/out"; }
+echo z >> "$T/dev/README_t.txt"; push_dev "沒有 migration 的版本"
+reset_calls; [ "$(run)" = 0 ] && ! grep -q "artisan down" "$T/calls" && ok "5b 沒有新 migration 不 down" || { bad "5b $(calls)"; cat "$T/out"; }
 before="$(head_live)"
 
 # 7 umask 不是 0002：停
