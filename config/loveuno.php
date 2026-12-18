@@ -76,6 +76,14 @@ return [
 
     'contact_email' => env('LOVEUNO_CONTACT_EMAIL', 'support@loveuno.com'),
 
+    // 久未登入三段（members:inactive-stages，每天 04:30）：半年寄信、一年寄信並藏起來、兩年藏起來。
+    // 預設關：公測期間舊站排程還在跑，兩邊都開會重複寄信；新站取代舊站那天才打開（熊叔叔 2026-12-07 TG 甲；Asana 1221086075491638）
+    // 每天上限照舊站（熊叔叔 2026-12-17 TG 甲）：半年 7、一年 10、兩年 33
+    'inactive_stages' => [
+        'enabled' => (bool) env('LOVEUNO_INACTIVE_STAGES_ENABLED', false),
+        'limits' => [1 => 7, 2 => 10, 3 => 33],
+    ],
+
     // 收不到手機認證碼的人，把會員編號傳簡訊到這支協會手機，由同工人工驗證（熊叔叔 2026-12-01）。
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
     'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),

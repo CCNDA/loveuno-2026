@@ -54,3 +54,6 @@ Artisan::command('thumbs:prune {--max-mb= : 上限（MB），不給就用設定�
     return 0;
 })->purpose('縮圖快取超過上限就從舊的開始刪');
 Schedule::command('thumbs:prune')->dailyAt('03:50');
+
+// 久未登入三段（App\Console\Commands\InactiveStages）：設定沒開（LOVEUNO_INACTIVE_STAGES_ENABLED）就什麼都不做。時間照舊站 check_login_status 04:30
+Schedule::command('members:inactive-stages')->dailyAt('04:30');
