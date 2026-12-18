@@ -48,7 +48,7 @@
     @endauth
     @if ($story->photo_path)
         {{-- 頁面上照片裁成最高 420（object-fit: cover）；點了在同頁放大看整張（zoom.js 的 data-zoom，熊叔叔 12/8「要能點選放大，不然都沒辦法看到整張照片」） --}}
-        <img src="{{ route('love-stories.photo', $story) }}" alt="{{ $story->title }}的照片（點了放大看整張）" class="story-photo" loading="lazy" style="{{ $story->photoFocusStyle() }}" data-zoom>
+        <img src="{{ \App\Support\PhotoUrl::story($story, auth()->user()) }}" alt="{{ $story->title }}的照片（點了放大看整張）" class="story-photo" loading="lazy" style="{{ $story->photoFocusStyle() }}" data-zoom>
     @endif
     <div class="prose">{!! nl2br(e($story->body)) !!}</div>
 </article>

@@ -1,0 +1,193 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AlbumPhoto;
+use App\Models\Profile;
+use App\Models\User;
+use App\Support\PhotoStore;
+use App\Support\PhotoUrl;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+// 照片直接給 R2 網址（12/15 會議三-11「送禮物慢」；熊叔叔 12/15 TG 選乙「照片改直接給 R2 網址（減輕主機負擔）」）
+class PhotoDirectUrlTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const BASE = 'https://img.example.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+        Storage::fake('avatars');
+        config(['loveuno.legacy_photo_url' => self::BASE, 'loveuno.photo_direct' => true]);
+        PhotoUrl::$signUsing = static fn (string $key): string => 'https://signed.example.test/' . $key . '?sig=1';
+    }
+
+    protected function tearDown(): void
+    {
+        PhotoUrl::$signUsing = null;
+        parent::tearDown();
+    }
+
+    private function jpeg(int $w = 900, int $h = 700): string
+    {
+        $im = imagecreatetruecolor($w, $h);
+        imagefilledrectangle($im, 10, 10, 200, 200, imagecolorallocate($im, 200, 40, 40));
+        ob_start();
+        imagejpeg($im, null, 90);
+
+        return (string) ob_get_clean();
+    }
+
+    private function owner(string $status = 'approved'): User
+    {
+        $u = User::factory()->create(['name' => '有照片的人']);
+        $p = Profile::create(['user_id' => $u->id, 'gender' => '女']);
+        $p->forceFill(['photo_path' => 'legacy:member_photo/image/2019/me.jpg', 'photo_status' => $status, 'photo_updated_at' => now()])->save();
+
+        return $u;
+    }
+
+    private function viewer(): User
+    {
+        $v = User::factory()->create();
+        Profile::create(['user_id' => $v->id, 'gender' => '男']);
+
+        return $v;
+    }
+
+    private function avatarHtml(User $u, User $as): string
+    {
+        $this->actingAs($as);
+
+        return view('partials.avatar', ['user' => $u->fresh()])->render();
+    }
+
+    public function test_avatar_uses_route_until_thumb_is_on_r2_then_signed_url(): void
+    {
+        Http::fake([self::BASE . '/*' => Http::response($this->jpeg(), 200)]);
+        $owner = $this->owner();
+        $viewer = $this->viewer();
+
+        // 還沒做縮圖：照舊給站內路由
+        $this->assertStringContainsString('src="' . route('photos.show', $owner) . '?v=', $this->avatarHtml($owner, $viewer));
+
+        // 有人看過一次（站內路由做縮圖）→ 回應後推上 R2、寫記號檔
+        $this->actingAs($viewer)->get(route('photos.show', $owner) . '?s=t')->assertOk();
+        $key = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
+        Storage::disk('avatars')->assertExists($key);
+        $this->assertTrue(PhotoStore::thumbOnR2($key));
+
+        // 之後頁面直接給 R2 預簽網址
+        $this->assertStringContainsString('src="https://signed.example.test/' . $key . '?sig=1"', $this->avatarHtml($owner, $viewer));
+    }
+
+    public function test_no_direct_url_for_viewers_who_cannot_see_the_photo(): void
+    {
+        $owner = $this->owner('pending');
+        $viewer = $this->viewer();
+        $key = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
+        $this->assertTrue(PhotoStore::pushThumbNow($key, $this->jpeg(320, 320)));
+
+        // 待審核的照片：別人拿不到 R2 網址（partial 本來就不放照片；直接問 PhotoUrl 也只給站內路由，路由會 404）
+        $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner, $viewer));
+        $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner, null));
+        // 本人看得到
+        $this->assertStringContainsString('signed.example.test', PhotoUrl::avatar($owner, $owner));
+
+        // 封鎖：照片已經推上 R2，被封鎖的人也拿不到網址
+        $owner->profile->forceFill(['photo_status' => 'approved'])->save();
+        $this->assertStringContainsString('signed.example.test', PhotoUrl::avatar($owner->fresh(), $viewer));
+        \Illuminate\Support\Facades\DB::table('blocks')->insert(['blocker_id' => $owner->id, 'blocked_id' => $viewer->id, 'created_at' => now(), 'updated_at' => now()]);
+        request()->attributes->remove('block_ids:' . $viewer->id); // blockRelatedIds 同一個請求內有快取
+        $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner->fresh(), $viewer->fresh()));
+    }
+
+    public function test_album_original_goes_straight_to_legacy_public_url_and_can_be_switched_off(): void
+    {
+        $owner = $this->owner();
+        $viewer = $this->viewer();
+        $ph = new AlbumPhoto;
+        $ph->forceFill(['user_id' => $owner->id, 'path' => 'legacy:member_photo/image/2019/a b.jpg', 'status' => 'approved'])->save();
+
+        $this->assertSame(self::BASE . '/member_photo/image/2019/a%20b.jpg', PhotoUrl::album($ph, $viewer, false));
+        // 縮圖還沒推上 R2：站內路由
+        $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph, $viewer, true));
+        // 沒登入／被退回：站內路由（路由會擋）
+        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph, null, false));
+        $ph->forceFill(['status' => 'rejected'])->save();
+        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph->fresh(), $viewer, false));
+
+        // 關掉開關：全部回站內路由
+        $ph->forceFill(['status' => 'approved'])->save();
+        config(['loveuno.photo_direct' => false]);
+        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph->fresh(), $viewer, false));
+    }
+
+    public function test_new_uploads_are_signed_only_when_avatar_disk_is_remote(): void
+    {
+        $owner = $this->owner();
+        $viewer = $this->viewer();
+        $ph = new AlbumPhoto;
+        $ph->forceFill(['user_id' => $owner->id, 'path' => 'album/x.jpg', 'status' => 'approved'])->save();
+        $this->assertSame('https://signed.example.test/album/x.jpg?sig=1', PhotoUrl::album($ph, $viewer, false));
+
+        // 測試站（avatars 是本機磁碟、沒有測試替身）：簽不了，照舊給站內路由，縮圖也不推
+        PhotoUrl::$signUsing = null;
+        config(['filesystems.disks.avatars.driver' => 'local']);
+        $this->assertFalse(PhotoUrl::signable());
+        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph, $viewer, false));
+        PhotoStore::pushThumb('thumbs/aa/x.jpg', 'jpeg', 480, true);
+        $this->assertFalse(PhotoStore::thumbOnR2('thumbs/aa/x.jpg'));
+    }
+
+    public function test_deleting_a_photo_removes_its_thumbs_from_r2(): void
+    {
+        $path = 'album/old.jpg';
+        foreach (PhotoStore::THUMB_VARIANTS as [$size, $crop]) {
+            $this->assertTrue(PhotoStore::pushThumbNow(PhotoStore::thumbKey($path, $size, $crop), 'jpeg'));
+        }
+        $other = PhotoStore::thumbKey('album/keep.jpg', 480, true);
+        PhotoStore::pushThumbNow($other, 'jpeg');
+
+        PhotoStore::delete($path);
+
+        foreach (PhotoStore::THUMB_VARIANTS as [$size, $crop]) {
+            $key = PhotoStore::thumbKey($path, $size, $crop);
+            Storage::disk('avatars')->assertMissing($key);
+            $this->assertFalse(PhotoStore::thumbOnR2($key));
+        }
+        Storage::disk('avatars')->assertExists($other);
+    }
+
+    public function test_push_command_backfills_local_thumbs_once(): void
+    {
+        $avatarKey = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
+        $albumKey = PhotoStore::thumbKey('album/a.jpg', 480, true);
+        Storage::disk('local')->put($avatarKey, $this->jpeg(320, 320));
+        Storage::disk('local')->put($albumKey, $this->jpeg(480, 480));
+        Storage::disk('local')->put('thumbs/.big.lock', '');
+
+        $this->artisan('thumbs:push-r2')->expectsOutputToContain('推 2 張、失敗 0 張、之前推過 0 張')->assertExitCode(0);
+        Storage::disk('avatars')->assertExists($avatarKey);
+        Storage::disk('avatars')->assertExists($albumKey);
+        $this->assertTrue(PhotoStore::thumbOnR2($avatarKey));
+
+        $this->artisan('thumbs:push-r2')->expectsOutputToContain('推 0 張、失敗 0 張、之前推過 2 張')->assertExitCode(0);
+    }
+
+    public function test_public_love_story_photo_on_home_page_for_guests(): void
+    {
+        $owner = $this->owner();
+        $story = new \App\Models\LoveStory;
+        $story->forceFill(['submitter_id' => $owner->id, 'title' => '見證', 'body' => '內容', 'photo_path' => 'legacy:member_photo/testi_pic/s.jpg', 'status' => 'approved'])->save();
+        $this->assertSame(self::BASE . '/member_photo/testi_pic/s.jpg', PhotoUrl::story($story, null));
+        $story->forceFill(['status' => 'pending'])->save();
+        $this->assertSame(route('love-stories.photo', $story), PhotoUrl::story($story->fresh(), null));
+    }
+}

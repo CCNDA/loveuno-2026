@@ -129,8 +129,7 @@ final class PhotoStore
         if ($path === null || $path === '') {
             return null;
         }
-        $hash = sha1($path . '|' . $size . ($crop ? '' : '|fit'));
-        $cache = 'thumbs/' . substr($hash, 0, 2) . '/' . $hash . '.jpg';
+        $cache = self::thumbKey($path, $size, $crop);
         $disk = Storage::disk('local');
         try {
             if ($disk->exists($cache)) {
@@ -138,8 +137,12 @@ final class PhotoStore
                 if ($disk->lastModified($cache) < time() - 86400) {
                     @touch($disk->path($cache));
                 }
+                $bytes = $disk->get($cache);
+                if (! self::thumbOnR2($cache)) {
+                    self::pushThumb($cache, $bytes, $size, $crop); // 改直接給 R2 網址以前做好的縮圖：有人看到就補推上去
+                }
 
-                return ['bytes' => $disk->get($cache), 'type' => 'image/jpeg'];
+                return ['bytes' => $bytes, 'type' => 'image/jpeg'];
             }
         } catch (Throwable) {
             // 快取讀不到就當作沒有，往下重做
@@ -187,8 +190,56 @@ final class PhotoStore
         } catch (Throwable) {
             // 存不了（磁碟滿、權限）不影響這一次回應
         }
+        self::pushThumb($cache, $jpeg, $size, $crop);
 
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
+    }
+
+    // 縮圖的儲存路徑（本機 local 磁碟與 R2 avatars 磁碟用同一個）：由「原圖路徑＋尺寸」算，換照片就換路徑
+    public static function thumbKey(string $path, int $size, bool $crop): string
+    {
+        $hash = sha1($path . '|' . $size . ($crop ? '' : '|fit'));
+
+        return 'thumbs/' . substr($hash, 0, 2) . '/' . $hash . '.jpg';
+    }
+
+    // 這張縮圖推上 R2 了沒：看本機的記號檔（<key 去掉 .jpg>.r2）。畫頁面時每張頭像都要問，所以只看本機、不連 R2。
+    // thumbs:prune 只刪 .jpg，記號檔留著：本機那份被刪了，R2 上的還在，照樣給 R2 網址
+    public static function thumbOnR2(string $key): bool
+    {
+        return is_file(Storage::disk('local')->path(self::thumbMarker($key)));
+    }
+
+    private static function thumbMarker(string $key): string
+    {
+        return substr($key, 0, -4) . '.r2';
+    }
+
+    // 推上 R2（avatars 私有桶）：回應送出以後才做（defer），不拖慢這一次；推成功才寫記號檔，推失敗下次再推。
+    // 頭像小圖瀏覽器可以留 7 天（網址帶照片更新時間）；相簿格子、日記附圖照原本只留 1 小時（被退回或刪掉後別人的瀏覽器不要留太久）
+    public static function pushThumb(string $key, string $jpeg, int $size, bool $crop): void
+    {
+        if (! PhotoUrl::signable()) {
+            return;
+        }
+        $cache = ($crop && $size === 320) ? 'private, max-age=604800' : 'private, max-age=3600';
+        defer(static function () use ($key, $jpeg, $cache): void {
+            self::pushThumbNow($key, $jpeg, $cache);
+        });
+    }
+
+    public static function pushThumbNow(string $key, string $jpeg, string $cacheControl = 'private, max-age=3600'): bool
+    {
+        try {
+            if (! Storage::disk('avatars')->put($key, $jpeg, ['CacheControl' => $cacheControl, 'ContentType' => 'image/jpeg'])) {
+                return false;
+            }
+            Storage::disk('local')->put(self::thumbMarker($key), '');
+
+            return true;
+        } catch (Throwable) {
+            return false; // R2 連不上：下次有人看再推
+        }
     }
 
     // 超過單檔上限被擋的舊站照片記一行，之後才知道是哪幾張（要不要另外縮小搬回）。只記儲存路徑與大小，不記完整網址。
@@ -333,6 +384,36 @@ final class PhotoStore
         } catch (\Throwable $e) {
             report($e);
         }
+        self::forgetThumbs($path);
+    }
+
+    // 照片換掉／刪掉／退回時，連 R2 上的縮圖一起刪（舊站的照片也是：縮圖是新版做的），之前發出去的網址就打不開了。
+    // 三種尺寸：頭像 320、相簿 480、日記附圖 960（不裁）
+    public const THUMB_VARIANTS = [[320, true], [480, true], [960, false]];
+
+    public static function forgetThumbs(?string $path): void
+    {
+        if ($path === null || $path === '') {
+            return;
+        }
+        foreach (self::THUMB_VARIANTS as [$size, $crop]) {
+            $key = self::thumbKey($path, $size, $crop);
+            if (! self::thumbOnR2($key)) {
+                continue;
+            }
+            try {
+                Storage::disk('avatars')->delete($key);
+                Storage::disk('local')->delete(self::thumbMarker($key));
+            } catch (Throwable) {
+                // 刪不掉：記號檔留著，網址照給（權限檢查已經擋住看不到的人）
+            }
+        }
+    }
+
+    // 舊站照片的公開網址（PhotoUrl 直接給瀏覽器用）
+    public static function legacyPublicUrl(string $path): ?string
+    {
+        return self::isLegacy($path) ? self::legacyUrl($path) : null;
     }
 
     private static function legacyUrl(string $path): ?string
