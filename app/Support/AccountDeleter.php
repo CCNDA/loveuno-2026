@@ -68,6 +68,9 @@ class AccountDeleter
             return false;
         }
         foreach ($files as $path) {
+            // 小芯 12/19（小秘 photo-r2 合併審查第 2 點）：R2 上的縮圖是新版做的，舊站、新版的照片都要清；
+            // 不清的話，註銷前發出去的預簽網址兩天內還打得開
+            \App\Support\PhotoStore::forgetThumbs((string) $path);
             if (\App\Support\PhotoStore::isLegacy((string) $path)) {
                 // 舊站搬來的原檔不在新版的磁碟上：記到 legacy_photo_removals，切換後再刪（Asana 1220767329191271）
                 \App\Support\PhotoStore::recordLegacyRemoval((string) $path, 'account_delete', (int) $user->id);
