@@ -35,6 +35,17 @@
             if (e.newState === 'closed') { ta.focus(); ta.setSelectionRange(start, end); }
         });
 
+        // 不支援 popover 的瀏覽器（iOS Safari 16 以前）：面板會整片攤開、關閉鈕沒作用 → 改用 hidden 開關，排在輸入框下面（小布 12/19 審查）
+        if (!('popover' in HTMLElement.prototype)) {
+            panel.hidden = true;
+            Array.prototype.forEach.call(box.querySelectorAll('[popovertarget]'), function (b) {
+                b.addEventListener('click', function () {
+                    panel.hidden = b.getAttribute('popovertargetaction') === 'hide' ? true : !panel.hidden;
+                    if (panel.hidden) { ta.focus(); ta.setSelectionRange(start, end); }
+                });
+            });
+        }
+
         var tabs = Array.prototype.slice.call(panel.querySelectorAll('[role=tab]'));
         function select(tab) {
             tabs.forEach(function (t) {
