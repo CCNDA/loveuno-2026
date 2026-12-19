@@ -77,7 +77,10 @@ class ContentAdminTest extends TestCase
         $r = $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '廣告或詐騙'])->assertRedirect();
         $this->assertStringEndsWith('#d' . $d->id, $r->headers->get('Location'));
         // 訊息放在這一筆裡（頁面會跳到這一筆，頁首的訊息看不到）
-        $this->assertStringContainsString('<p class="notice" role="status">代禱事項〈代禱一〉隱藏了', $this->actingAs($admin)->followingRedirects()->post(route('admin.content.diary', [$p, 'hide']), ['reason' => '不雅內容'])->getContent());
+        $html = $this->actingAs($admin)->followingRedirects()->post(route('admin.content.diary', [$p, 'hide']), ['reason' => '不雅內容'])->getContent();
+        $item = substr($html, strpos($html, 'id="d' . $p->id . '"'));
+        $item = substr($item, 0, strpos($item, '</article>'));
+        $this->assertStringContainsString('<p class="notice" role="status">代禱事項〈代禱一〉隱藏了', $item);
         $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'hide']), ['reason' => '騷擾或人身攻擊'])->assertRedirect();
         $this->assertNotNull($d->fresh()->hidden_at);
         $this->assertSame($admin->id, (int) $p->fresh()->hidden_by);
