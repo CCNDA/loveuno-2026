@@ -256,6 +256,10 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
         Route::post('/feedback/{feedback}/status', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'status'])->whereNumber('feedback')->name('admin.feedback.status');
         Route::get('/feedback/{feedback}/screenshot', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'screenshot'])->whereNumber('feedback')->name('admin.feedback.screenshot');
         Route::get('/reports', [ReportReviewController::class, 'index'])->name('admin.reports');
+        // D-03：日記／代禱／留言的隱藏、恢復、刪除
+        Route::get('/content', [\App\Http\Controllers\Admin\ContentAdminController::class, 'index'])->name('admin.content');
+        Route::post('/content/diaries/{diary}/{op}', [\App\Http\Controllers\Admin\ContentAdminController::class, 'diary'])->whereNumber('diary')->whereIn('op', ['hide', 'unhide', 'delete'])->name('admin.content.diary');
+        Route::post('/content/comments/{comment}/{op}', [\App\Http\Controllers\Admin\ContentAdminController::class, 'comment'])->whereNumber('comment')->whereIn('op', ['hide', 'unhide', 'delete'])->name('admin.content.comment');
         Route::post('/reports/{report}/close', [ReportReviewController::class, 'close'])->whereNumber('report')->name('admin.reports.close');
         Route::get('/reports/{report}/screenshot', [ReportReviewController::class, 'screenshot'])->whereNumber('report')->name('admin.reports.screenshot');
     });

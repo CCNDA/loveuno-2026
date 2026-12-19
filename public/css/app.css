@@ -324,6 +324,12 @@ html.side-menu-open { overflow: hidden; }
 
 /* 日記：代禱標籤、附圖、為你禱告／留言（設計稿 DiaryWall） */
 .tag-prayer { background: #cdeaf3; color: #05678a; font-weight: 700; }
+.tag-hidden { background: #fde2e1; color: #9b1c1c; font-weight: 700; } /* D-03：管理員隱藏的，作者自己看得到這個標示 */
+.button-danger { background: var(--error); color: #fff; }
+.content-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.content-actions .form-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.content-actions .form-inline input { width: auto; min-width: 12em; }
+.content-delete summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; color: var(--error); }
 .tag-diary { background: #f6e3d6; color: #7a3b1d; font-weight: 700; } /* 心情日記：品牌暖色，對比 6.83:1（11/5 實算） */
 .wall-write { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .wall-filter ul { margin: 12px 0 0; } /* 設計稿 #0893c1 字對 #cdeaf3 只有 2.8:1，加深到 5.0:1 */
