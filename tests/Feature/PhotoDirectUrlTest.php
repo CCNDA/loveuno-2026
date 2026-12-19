@@ -165,6 +165,36 @@ class PhotoDirectUrlTest extends TestCase
         Storage::disk('avatars')->assertExists($other);
     }
 
+    // 註銷帳號：舊站和新版的照片縮圖都從 R2 清掉（小秘 photo-r2 合併審查第 2 點）
+    public function test_account_delete_removes_thumbs_for_legacy_and_new_photos(): void
+    {
+        $u = $this->owner();
+        $legacy = 'legacy:member_photo/image/2019/me.jpg';
+        $mine = 'album/mine.jpg';
+        Storage::disk('avatars')->put($mine, 'x');
+        $ph = new AlbumPhoto();
+        $ph->forceFill(['user_id' => $u->id, 'path' => $mine, 'status' => 'approved'])->save();
+        $keys = [];
+        foreach ([$legacy, $mine] as $p) {
+            foreach (PhotoStore::THUMB_VARIANTS as [$size, $crop]) {
+                $k = PhotoStore::thumbKey($p, $size, $crop);
+                $this->assertTrue(PhotoStore::pushThumbNow($k, 'jpeg'));
+                $keys[] = $k;
+            }
+        }
+        $other = PhotoStore::thumbKey('album/keep.jpg', 480, true);
+        PhotoStore::pushThumbNow($other, 'jpeg');
+
+        $this->assertTrue(\App\Support\AccountDeleter::delete($u, '測試註銷', $u));
+
+        foreach ($keys as $k) {
+            Storage::disk('avatars')->assertMissing($k);
+            $this->assertFalse(PhotoStore::thumbOnR2($k));
+        }
+        Storage::disk('avatars')->assertExists($other);
+        Storage::disk('avatars')->assertMissing($mine);
+    }
+
     public function test_push_command_backfills_local_thumbs_once(): void
     {
         $avatarKey = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
