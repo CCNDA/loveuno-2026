@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\PushSubscription;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -45,11 +46,22 @@ class WebPush
         return (string) config('loveuno.push.public_key') !== '' && (string) config('loveuno.push.private_key') !== '';
     }
 
+    // 手機收到推播後回來抓 /push/summary 用的快取鍵（推播本身沒有內容，見檔頭）
+    public static function lastKey(int $userId): string
+    {
+        return 'push:last:' . $userId;
+    }
+
     // 對這個會員所有的裝置送一則推播；失效的訂閱（404／410）刪掉
-    public static function notify(User $user): void
+    // $msg：['title' => 誰做了什麼, 'body' => 摘要, 'url' => 點了去哪, 'counted' => 這件有沒有算在鈴鐺數字裡]
+    // 熊叔叔 12/18 TG「應該要準確一點」「不要重複兩次愛諾園」「誰做了什麼就好 不用內容」：標題寫誰做了什麼，不寫站名（iPhone 自己會顯示 from 愛諾園），內文不放內容，只在有別的未讀時寫「還有 N 則未讀」
+    public static function notify(User $user, ?array $msg = null): void
     {
         if (! self::enabled()) {
             return;
+        }
+        if ($msg !== null) {
+            Cache::put(self::lastKey((int) $user->id), $msg + ['at' => now()->getTimestamp()], now()->addDay());
         }
         foreach (PushSubscription::where('user_id', $user->id)->get() as $sub) {
             if (! self::allowedEndpoint($sub->endpoint)) {
