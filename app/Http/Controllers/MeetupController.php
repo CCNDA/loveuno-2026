@@ -110,7 +110,7 @@ class MeetupController extends Controller
         } catch (NotEnoughPoints) {
             throw ValidationException::withMessages(['meetup' => sprintf('愛諾積點不夠（邀請約會要 %d 點）。可以到「會員中心 → 愛積點」看怎麼得到積點。', Points::COSTS[self::COST_TYPE][0])]);
         }
-        $this->notifyOther($user, $meetup, '一個新的約會邀請');
+        $this->notifyOther($user, $meetup, '一個新的約會邀請', $me->name . ' 邀請您約會', true);
 
         return redirect()->route('meetups.show', $meetup)->with('status', sprintf('約會邀請送給 %s 了，扣了 %d 點。', $user->name, Points::COSTS[self::COST_TYPE][0]));
     }
@@ -141,7 +141,7 @@ class MeetupController extends Controller
         $msg->meetup_id = $meetup->id;
         $msg->user_id = $me->id;
         $msg->save();
-        $this->notifyOther($meetup->otherThan($me), $meetup, '一則新的約會留言'); // 跟紙條一樣，通知裡不放內容
+        $this->notifyOther($meetup->otherThan($me), $meetup, '一則新的約會留言', $me->name . ' 在約會留言板留言給您'); // 跟紙條一樣，通知裡不放內容
 
         return redirect(route('meetups.show', $meetup) . '#meetup-board')->with('status', '留言送出了。');
     }
@@ -160,7 +160,7 @@ class MeetupController extends Controller
         if (! $this->transition($meetup, 'pending', ['status' => $status, 'reply' => (string) ($data['reply'] ?? ''), 'responded_at' => now()])) {
             return $this->changed($meetup);
         }
-        $this->notifyOther($meetup->sender, $meetup, '約會邀請的回覆');
+        $this->notifyOther($meetup->sender, $meetup, '約會邀請的回覆', $me->name . ($status === 'accepted' ? ' 接受了您的約會邀請' : ' 婉拒了您的約會邀請'));
 
         return redirect()->route('meetups.show', $meetup)->with('status', $status === 'accepted' ? '您接受了約會邀請，到時候見！' : '您婉拒了這次的約會邀請。');
     }
@@ -174,7 +174,7 @@ class MeetupController extends Controller
         if (! $this->transition($meetup, 'accepted', ['status' => 'cancelled', 'closing_note' => $data['closing_note'], 'closed_by' => $me->id, 'closed_at' => now()])) {
             return $this->changed($meetup);
         }
-        $this->notifyOther($meetup->otherThan($me), $meetup, '約會取消的通知');
+        $this->notifyOther($meetup->otherThan($me), $meetup, '約會取消的通知', $me->name . ' 取消了約會');
 
         return redirect()->route('meetups.show', $meetup)->with('status', '約會取消了。');
     }
@@ -199,7 +199,7 @@ class MeetupController extends Controller
             Friendship::raise($me, $meetup->sender, 3);
             $msg = sprintf('您和 %s 成為「真實好友」了！', $meetup->sender->name);
         }
-        $this->notifyOther($meetup->sender, $meetup, '約會的回覆');
+        $this->notifyOther($meetup->sender, $meetup, '約會的回覆', $me->name . ($yes ? ' 回覆：有去約會' : ' 回覆：沒有去約會'));
 
         return redirect()->route('meetups.show', $meetup)->with('status', $msg);
     }
@@ -246,12 +246,18 @@ class MeetupController extends Controller
             ->whereIn('status', ['pending', 'accepted'])->whereDate('meet_on', '>', today())->exists();
     }
 
-    private function notifyOther(?User $other, Meetup $meetup, string $what): void
+    // $pushTitle：推播標題寫誰做了什麼（熊叔叔 12/18「應該要準確一點」）；$counted：這件有沒有算在鈴鐺數字裡（只有新邀請算）
+    private function notifyOther(?User $other, Meetup $meetup, string $what, string $pushTitle, bool $counted = false): void
     {
         if (! $other) {
             return;
         }
-        defer(fn () => WebPush::notify($other));
+        defer(fn () => WebPush::notify($other, [
+            'title' => $pushTitle,
+            'body' => '',
+            'url' => route('meetups.show', $meetup),
+            'counted' => $counted,
+        ]));
         if ($other->notify_email) {
             defer(fn () => $other->notify(new NewActivity($what, route('meetups.show', $meetup))));
         }

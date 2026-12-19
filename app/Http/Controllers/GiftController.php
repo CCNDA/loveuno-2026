@@ -165,7 +165,12 @@ class GiftController extends Controller
             throw ValidationException::withMessages(['item' => $this->notEnoughPointsMessage()]);
         }
 
-        defer(fn () => WebPush::notify($user)); // 有開推播的裝置
+        defer(fn () => WebPush::notify($user, [ // 有開推播的裝置
+            'title' => $me->name . ' 送您一份禮物',
+            'body' => '',
+            'url' => route('gifts.index'),
+            'counted' => true,
+        ]));
         if ($user->notify_email) { // 帳號設定「Email 通知」（舊站 gift.php「禮物通知」信）
             defer(fn () => $user->notify(new NewActivity('一份新禮物', route('gifts.index'))));
         }
