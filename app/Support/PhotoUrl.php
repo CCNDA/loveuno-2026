@@ -46,40 +46,43 @@ final class PhotoUrl
     }
 
     // 相簿：$thumb＝格子用的小圖（480 正方形），否則原圖（點開放大）
+    // 相簿不是公開內容：原圖一律走站內路由（每次檢查權限），只有縮圖直連（小布 12/19 審查）
     public static function album(AlbumPhoto $photo, ?User $viewer, bool $thumb): string
     {
         $fallback = route('album.show', $photo) . ($thumb ? '?s=t' : '');
-        if ($photo->path === '' || ! $viewer || ! $photo->visibleTo($viewer)) {
+        if (! $thumb || $photo->path === '' || ! $viewer || ! $photo->visibleTo($viewer)) {
             return $fallback;
         }
 
-        return ($thumb ? self::thumb($photo->path, 480, true) : self::original($photo->path)) ?? $fallback;
+        return self::thumb($photo->path, 480, true) ?? $fallback;
     }
 
     // 日記附圖：$medium＝頁面上顯示的縮小版（長邊 960、不裁），否則原圖
     public static function diary(Diary $diary, ?User $viewer, bool $medium): string
     {
         $fallback = route('diaries.image', $diary) . '?v=' . $diary->image_updated_at?->timestamp . ($medium ? '&s=m' : '');
-        if (! $viewer || ! $diary->imageVisibleTo($viewer)) {
+        // 日記要登入才看得到：原圖一律走站內路由，只有縮小版直連
+        if (! $medium || ! $viewer || ! $diary->imageVisibleTo($viewer)) {
             return $fallback;
         }
 
-        return ($medium ? self::thumb($diary->image_path, 960, false) : self::original($diary->image_path)) ?? $fallback;
+        return self::thumb($diary->image_path, 960, false) ?? $fallback;
     }
 
     // 愛的見證照片（原圖；公開的故事沒登入也看得到）
     public static function story(LoveStory $story, ?User $viewer): string
     {
         $fallback = route('love-stories.photo', $story);
-        if (! $story->photo_path || ! $story->visibleTo($viewer)) {
+        // 只有已公開（沒登入也看得到）的見證直連；審核中、退回的照片走站內路由
+        if (! $story->photo_path || ! $story->visibleTo(null)) {
             return $fallback;
         }
 
         return self::original($story->photo_path) ?? $fallback;
     }
 
-    // 原圖的直接網址；給不出來回 null
-    public static function original(?string $path): ?string
+    // 原圖的直接網址；給不出來回 null。只給公開內容用（舊站照片的網址撤不回來）
+    private static function original(?string $path): ?string
     {
         if (! self::enabled() || $path === null || $path === '') {
             return null;

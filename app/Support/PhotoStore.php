@@ -397,10 +397,8 @@ final class PhotoStore
             return;
         }
         foreach (self::THUMB_VARIANTS as [$size, $crop]) {
+            // 不看記號檔：記號檔可能遺失（換機、清快取），R2 上的縮圖照樣要刪
             $key = self::thumbKey($path, $size, $crop);
-            if (! self::thumbOnR2($key)) {
-                continue;
-            }
             try {
                 Storage::disk('avatars')->delete($key);
                 Storage::disk('local')->delete(self::thumbMarker($key));
