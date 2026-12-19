@@ -20,6 +20,8 @@ class AdminMemberNote extends Model
     }
 
     // 寫了就不能改：已存在的那筆再 save() 直接擋（只允許新增）
+    // 🔴 這道擋只管 Eloquent 模型事件：不要用 query builder（AdminMemberNote::where(...)->update()／->delete()、
+    //    DB::table('admin_member_notes')）批次改刪，會繞過去（小布 12/19 審查）
     protected static function booted(): void
     {
         static::updating(fn () => throw new \LogicException('內部備註只能新增，不能修改。'));
