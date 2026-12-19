@@ -39,7 +39,7 @@ class HomeController extends Controller
             ->with(['user.profile', 'user.verifications' => fn ($q) => $q->where('status', 'approved')])
             ->withInteractions($me)
             // 卡片上的留言（設計稿 DiaryWall）：不含封鎖對象的；畫面只放最新 3 則
-            ->with(['comments' => fn ($q) => $q->whereNotIn('user_id', $blocked)->whereHas('user', fn ($u) => $u->active())->with('user.profile')->orderBy('created_at')->orderBy('id')])
+            ->with(['comments' => fn ($q) => $q->shownTo($me)->whereNotIn('user_id', $blocked)->whereHas('user', fn ($u) => $u->active())->with('user.profile')->orderBy('created_at')->orderBy('id')])
             ->orderByDesc('published_on')->orderByDesc('id')
             ->simplePaginate(10)->withQueryString();
 
