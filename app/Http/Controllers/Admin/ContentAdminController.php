@@ -128,7 +128,12 @@ class ContentAdminController extends Controller
             }
         });
 
-        return redirect()->to(self::backUrl($request) . ($op === 'delete' ? '' : '#' . $anchor))->with('status', $msg);
+        // 刪除：回列表頂端，訊息放頁首。隱藏／恢復：跳回這一筆，訊息放在這一筆裡（放頁首會被捲走、看不到；12/19 截圖發現）
+        if ($op === 'delete') {
+            return redirect()->to(self::backUrl($request))->with('status', $msg);
+        }
+
+        return redirect()->to(self::backUrl($request) . '#' . $anchor)->with('content_done', [$anchor, $msg]);
     }
 
     // 做完回到原本的搜尋條件（表單帶 back＝原本的查詢字串）；只收這頁自己的欄位，不用 Referer（避免被導去別的網站）

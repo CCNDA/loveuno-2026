@@ -1,5 +1,7 @@
 {{-- 內容管理的一筆（日記／代禱／留言共用）。$action(op) 給表單網址；錯誤放在這一筆自己的 error bag --}}
 @php($bag = $errors->getBag($anchor))
+@php($delErr = $bag->any() && old('form') === 'delete')
+@php($done = session('content_done'))
 <li class="report-item">
     <article aria-labelledby="{{ $anchor }}">
         <h3 id="{{ $anchor }}" tabindex="-1">{{ $heading }}</h3>
@@ -20,26 +22,33 @@
         @if ($bag->any())
             <p class="field-error" role="alert">{{ $bag->first() }}</p>
         @endif
+        @if (is_array($done) && ($done[0] ?? null) === $anchor)
+            <p class="notice" role="status">{{ $done[1] }}</p>
+        @endif
         <div class="content-actions">
             <form method="POST" action="{{ $action($hidden ? 'unhide' : 'hide') }}" class="form form-inline" novalidate>
                 @csrf
                 <input type="hidden" name="back" value="{{ $back }}">
-                <label for="{{ $anchor }}-reason">原因<span class="visually-hidden">（{{ $heading }}）</span></label>
-                <input id="{{ $anchor }}-reason" name="reason" list="content-reasons" maxlength="200" required
-                       value="{{ $bag->any() ? old('reason') : '' }}" @if ($bag->has('reason')) aria-invalid="true" @endif>
+                <div class="field">
+                    <label for="{{ $anchor }}-reason">原因<span class="visually-hidden">（{{ $heading }}）</span></label>
+                    <input id="{{ $anchor }}-reason" type="text" name="reason" list="content-reasons" maxlength="200" required
+                           value="{{ $bag->any() && ! $delErr ? old('reason') : '' }}" @if ($bag->has('reason') && ! $delErr) aria-invalid="true" @endif>
+                </div>
                 <button type="submit" class="button">{{ $hidden ? '恢復顯示' : '隱藏' }}<span class="visually-hidden">（{{ $heading }}）</span></button>
             </form>
-            <details class="content-delete">
+            <details class="content-delete" @if ($delErr) open @endif>
                 <summary>刪除…</summary>
                 <form method="POST" action="{{ $action('delete') }}" class="form" novalidate>
                     @csrf
+                    <input type="hidden" name="form" value="delete">
                     <input type="hidden" name="back" value="{{ $back }}">
                     <div class="field">
                         <label for="{{ $anchor }}-del-reason">刪除原因</label>
-                        <input id="{{ $anchor }}-del-reason" name="reason" list="content-reasons" maxlength="200" required>
+                        <input id="{{ $anchor }}-del-reason" type="text" name="reason" list="content-reasons" maxlength="200" required
+                               value="{{ $delErr ? old('reason') : '' }}" @if ($delErr && $bag->has('reason')) aria-invalid="true" @endif>
                     </div>
                     <div class="field-check">
-                        <input id="{{ $anchor }}-confirm" type="checkbox" name="confirm" value="1" required>
+                        <input id="{{ $anchor }}-confirm" type="checkbox" name="confirm" value="1" required @if ($delErr && $bag->has('confirm')) aria-invalid="true" @endif>
                         <label for="{{ $anchor }}-confirm">確定要刪除（救不回來；附圖、阿們、留言會一起刪）</label>
                     </div>
                     <button type="submit" class="button button-danger">刪除<span class="visually-hidden">（{{ $heading }}）</span></button>

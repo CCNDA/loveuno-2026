@@ -74,8 +74,10 @@ class ContentAdminTest extends TestCase
         $this->assertStringContainsString('代禱一', $page);
         $this->assertStringContainsString('一則留言', $page);
 
-        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '廣告或詐騙'])->assertRedirect();
-        $this->actingAs($admin)->post(route('admin.content.diary', [$p, 'hide']), ['reason' => '不雅內容'])->assertRedirect();
+        $r = $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '廣告或詐騙'])->assertRedirect();
+        $this->assertStringEndsWith('#d' . $d->id, $r->headers->get('Location'));
+        // 訊息放在這一筆裡（頁面會跳到這一筆，頁首的訊息看不到）
+        $this->assertStringContainsString('<p class="notice" role="status">代禱事項〈代禱一〉隱藏了', $this->actingAs($admin)->followingRedirects()->post(route('admin.content.diary', [$p, 'hide']), ['reason' => '不雅內容'])->getContent());
         $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'hide']), ['reason' => '騷擾或人身攻擊'])->assertRedirect();
         $this->assertNotNull($d->fresh()->hidden_at);
         $this->assertSame($admin->id, (int) $p->fresh()->hidden_by);
@@ -119,8 +121,12 @@ class ContentAdminTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => ' '])->assertSessionHasErrors('reason', null, 'd' . $d->id);
         $this->assertNull($d->fresh()->hidden_at);
-        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'delete']), ['reason' => '廣告'])->assertSessionHasErrors('confirm', null, 'd' . $d->id);
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'delete']), ['reason' => '廣告', 'form' => 'delete'])->assertSessionHasErrors('confirm', null, 'd' . $d->id);
         $this->assertNotNull($d->fresh());
+        // 回到頁面：刪除區塊是打開的、原因留在刪除表單（不是跑到隱藏表單）
+        $html = $this->actingAs($admin)->followingRedirects()->post(route('admin.content.diary', [$d, 'delete']), ['reason' => '廣告', 'form' => 'delete'])->getContent();
+        $this->assertMatchesRegularExpression('#<details class="content-delete"\s+open#', $html);
+        $this->assertMatchesRegularExpression('#id="d' . $d->id . '-del-reason"[^>]*value="廣告"#s', $html);
 
         $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'delete']), ['reason' => '廣告', 'confirm' => '1'])->assertRedirect();
         $this->assertNull($c->fresh());

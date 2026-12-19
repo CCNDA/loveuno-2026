@@ -6,10 +6,10 @@
 <h1>內容管理</h1>
 <p class="hint">日記、代禱事項、留言的隱藏／恢復／刪除。隱藏後別人看不到，作者自己看得到「管理員已隱藏」的標示；刪除救不回來。每個動作都要寫原因，會記在作者的會員管理頁。</p>
 
-<form method="GET" action="{{ route('admin.content') }}" class="form admin-search" role="search">
+<form method="GET" action="{{ route('admin.content') }}" class="form form-wide" role="search">
     <div class="field">
         <label for="content-q">關鍵字（標題、內文、留言）</label>
-        <input id="content-q" type="search" name="q" value="{{ $q }}" maxlength="100">
+        <input id="content-q" type="text" name="q" value="{{ $q }}" maxlength="100">
     </div>
     <div class="field">
         <label for="content-member">會員編號</label>
