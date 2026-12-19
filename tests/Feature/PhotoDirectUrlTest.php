@@ -108,25 +108,40 @@ class PhotoDirectUrlTest extends TestCase
         $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner->fresh(), $viewer->fresh()));
     }
 
-    public function test_album_original_goes_straight_to_legacy_public_url_and_can_be_switched_off(): void
+    // 小布 12/19 審查：相簿不是公開內容，原圖（舊站或新版）一律走站內路由，只有縮圖直連
+    public function test_album_original_always_uses_route_only_thumb_goes_direct(): void
     {
         $owner = $this->owner();
         $viewer = $this->viewer();
         $ph = new AlbumPhoto;
         $ph->forceFill(['user_id' => $owner->id, 'path' => 'legacy:member_photo/image/2019/a b.jpg', 'status' => 'approved'])->save();
 
-        $this->assertSame(self::BASE . '/member_photo/image/2019/a%20b.jpg', PhotoUrl::album($ph, $viewer, false));
-        // 縮圖還沒推上 R2：站內路由
+        // 舊站原圖：不給舊站公開網址
+        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph, $viewer, false));
+        // 縮圖還沒推上 R2：站內路由；推上去之後直連
         $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph, $viewer, true));
-        // 沒登入／被退回：站內路由（路由會擋）
-        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph, null, false));
+        PhotoStore::pushThumbNow(PhotoStore::thumbKey($ph->path, 480, true), 'jpeg');
+        $this->assertStringContainsString('signed.example.test', PhotoUrl::album($ph, $viewer, true));
+        // 沒登入／被退回：縮圖也走站內路由（路由會擋）
+        $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph, null, true));
         $ph->forceFill(['status' => 'rejected'])->save();
-        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph->fresh(), $viewer, false));
+        $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph->fresh(), $viewer, true));
 
         // 關掉開關：全部回站內路由
         $ph->forceFill(['status' => 'approved'])->save();
         config(['loveuno.photo_direct' => false]);
-        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph->fresh(), $viewer, false));
+        $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph->fresh(), $viewer, true));
+    }
+
+    public function test_diary_original_always_uses_route(): void
+    {
+        $owner = $this->owner();
+        $d = new \App\Models\Diary;
+        $d->forceFill(['user_id' => $owner->id, 'title' => 't', 'body' => 'b', 'visibility' => 'public', 'published_on' => now()->toDateString(), 'image_path' => 'diary/x.jpg'])->save();
+        $this->assertStringStartsWith(route('diaries.image', $d), PhotoUrl::diary($d, $owner, false));
+        $this->assertStringNotContainsString('signed.example.test', PhotoUrl::diary($d, $owner, false));
+        PhotoStore::pushThumbNow(PhotoStore::thumbKey('diary/x.jpg', 960, false), 'jpeg');
+        $this->assertStringContainsString('signed.example.test', PhotoUrl::diary($d, $owner, true));
     }
 
     public function test_new_uploads_are_signed_only_when_avatar_disk_is_remote(): void
@@ -135,13 +150,15 @@ class PhotoDirectUrlTest extends TestCase
         $viewer = $this->viewer();
         $ph = new AlbumPhoto;
         $ph->forceFill(['user_id' => $owner->id, 'path' => 'album/x.jpg', 'status' => 'approved'])->save();
-        $this->assertSame('https://signed.example.test/album/x.jpg?sig=1', PhotoUrl::album($ph, $viewer, false));
+        $tk = PhotoStore::thumbKey('album/x.jpg', 480, true);
+        PhotoStore::pushThumbNow($tk, 'jpeg');
+        $this->assertSame('https://signed.example.test/' . $tk . '?sig=1', PhotoUrl::album($ph, $viewer, true));
 
         // 測試站（avatars 是本機磁碟、沒有測試替身）：簽不了，照舊給站內路由，縮圖也不推
         PhotoUrl::$signUsing = null;
         config(['filesystems.disks.avatars.driver' => 'local']);
         $this->assertFalse(PhotoUrl::signable());
-        $this->assertSame(route('album.show', $ph), PhotoUrl::album($ph, $viewer, false));
+        $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph, $viewer, true));
         PhotoStore::pushThumb('thumbs/aa/x.jpg', 'jpeg', 480, true);
         $this->assertFalse(PhotoStore::thumbOnR2('thumbs/aa/x.jpg'));
     }
@@ -238,5 +255,7 @@ class PhotoDirectUrlTest extends TestCase
         $this->assertSame(self::BASE . '/member_photo/testi_pic/s.jpg', PhotoUrl::story($story, null));
         $story->forceFill(['status' => 'pending'])->save();
         $this->assertSame(route('love-stories.photo', $story), PhotoUrl::story($story->fresh(), null));
+        // 審核中的見證：投稿人、管理者看得到，但不直連（舊站網址撤不回來）
+        $this->assertSame(route('love-stories.photo', $story), PhotoUrl::story($story->fresh(), $owner));
     }
 }
