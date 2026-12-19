@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 // 讀圖路由限流（Asana 1220767466375779；熊叔叔 12/19 14:35 TG 甲案，小雙交辦 1a28d04d）：
-// /album/{photo}、/photos/{user} 每位會員每分鐘 180 次（兩條共用一個額度），第 181 次回 429
+// /album/{photo}、/photos/{user}、/diaries/{diary}/image 每位會員每分鐘 180 次（三條共用一個額度），第 181 次回 429
+// （日記附圖 12/19 晚熊叔叔 TG #16「加」）
 class PhotoReadThrottleTest extends TestCase
 {
     use RefreshDatabase;
@@ -62,6 +63,28 @@ class PhotoReadThrottleTest extends TestCase
         // 一分鐘後恢復
         $this->travel(61)->seconds();
         $this->assertNotSame(429, $this->actingAs($viewer)->get(route('photos.show', $target))->getStatusCode());
+    }
+
+    public function test_diary_image_shares_the_photo_quota(): void
+    {
+        $viewer = $this->member('一直抓的人');
+        $target = $this->member('被看的人');
+        $ph = new AlbumPhoto;
+        $ph->forceFill(['user_id' => $target->id, 'path' => 'album/none.jpg', 'status' => 'approved'])->save();
+        $d = $target->diaries()->create(['title' => '有附圖', 'body' => '內文', 'visibility' => 'public', 'published_on' => now()->toDateString()]);
+        $d->forceFill(['image_path' => 'diary/none.jpg', 'image_updated_at' => now()])->save();
+
+        // 頭像 60＋相簿 60＋日記附圖 60＝180 次都不擋
+        for ($i = 0; $i < 60; $i++) {
+            $this->assertNotSame(429, $this->actingAs($viewer)->get(route('photos.show', $target))->getStatusCode());
+            $this->assertNotSame(429, $this->actingAs($viewer)->get(route('album.show', $ph))->getStatusCode());
+            $this->assertNotSame(429, $this->actingAs($viewer)->get(route('diaries.image', $d) . '?s=m')->getStatusCode(), '日記附圖第 ' . ($i + 1) . ' 次');
+        }
+        // 第 181 次：日記附圖、頭像都擋（同一個額度）
+        $this->actingAs($viewer)->get(route('diaries.image', $d))->assertStatus(429);
+        $this->actingAs($viewer)->get(route('photos.show', $target))->assertStatus(429);
+        // 日記本文頁不吃讀圖額度
+        $this->actingAs($viewer)->get(route('diaries.show', $d))->assertOk();
     }
 
     public function test_other_pages_do_not_eat_the_photo_quota(): void
