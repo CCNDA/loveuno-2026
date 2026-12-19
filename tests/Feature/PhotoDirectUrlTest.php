@@ -165,6 +165,25 @@ class PhotoDirectUrlTest extends TestCase
         Storage::disk('avatars')->assertExists($other);
     }
 
+    // 記號檔不見了（換機、清快取）也要把 R2 上的縮圖刪掉（小布 12/19 審查第 3 點）
+    public function test_forget_thumbs_deletes_r2_object_even_without_marker(): void
+    {
+        $path = 'album/lost-marker.jpg';
+        $keys = [];
+        foreach (PhotoStore::THUMB_VARIANTS as [$size, $crop]) {
+            $k = PhotoStore::thumbKey($path, $size, $crop);
+            Storage::disk('avatars')->put($k, 'x'); // 只有 R2 上有，本機沒有記號檔
+            $this->assertFalse(PhotoStore::thumbOnR2($k));
+            $keys[] = $k;
+        }
+
+        PhotoStore::forgetThumbs($path);
+
+        foreach ($keys as $k) {
+            Storage::disk('avatars')->assertMissing($k);
+        }
+    }
+
     // 註銷帳號：舊站和新版的照片縮圖都從 R2 清掉（小秘 photo-r2 合併審查第 2 點）
     public function test_account_delete_removes_thumbs_for_legacy_and_new_photos(): void
     {
