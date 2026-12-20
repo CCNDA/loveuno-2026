@@ -1905,7 +1905,7 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .lchart-x span { position: absolute; transform: translateX(-50%); font-size: .8rem; white-space: nowrap; top: 4px; }
 .meter-row { display: grid; grid-template-columns: minmax(9rem, 14rem) 1fr 3.5rem; gap: 8px; align-items: center; padding: 4px 0; }
 .meter-label { font-size: .9rem; text-align: right; }
-.meter-track { display: block; height: 12px; border-radius: 6px; background: #f1e8e1; overflow: hidden; }
+.meter-track { display: block; height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
 .meter-fill { display: block; height: 100%; width: calc(100% * var(--p)); border-radius: 6px; }
 .meter-val { font-size: .85rem; font-variant-numeric: tabular-nums; }
 @media (max-width: 480px) {
