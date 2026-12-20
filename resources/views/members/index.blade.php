@@ -74,7 +74,7 @@
                     @php($g = $m->profile->gender)
                     @php($level = auth()->user()->friendLevelWith($m))
                     {{-- 好友關係放在名字旁邊、不折行（熊叔叔 2026-12-20：接在地區年齡後面會被折成兩行，不鮮明） --}}
-                    <p class="member-name">{{ $m->name }}@if ($level > 0) <span class="member-level">{{ \App\Models\Friendship::LEVELS[$level] }}</span>@endif</p>
+                    <p class="member-name member-name-level">{{ $m->name }}@if ($level > 0) <span class="member-level"><span class="visually-hidden">與您關係：</span>{{ \App\Models\Friendship::LEVELS[$level] }}</span>@endif</p>
                     <p class="member-where">@include('partials.gender-icon', ['gender' => $g])
                         {{ collect([$m->profile->genderLabel(), $m->profile->live_place, $m->profile->ageLabel()])->filter()->implode(' / ') }}</p>
                     @php($line = ($m->profile->headline ?? '') !== '' ? $m->profile->headline : $m->profile->intro)

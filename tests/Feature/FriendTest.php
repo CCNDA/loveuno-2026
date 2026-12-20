@@ -30,7 +30,7 @@ class FriendTest extends TestCase
         Friendship::raise($you, $me, 1);
         $this->actingAs($me)->get("/members/{$you->id}")->assertSee('與您關係：<strong>普通好友</strong>', false)->assertSee(route('friends.confirm', $you), false);
         $me->profile->forceFill(['pref_gender' => '女'])->save(); // 沒設交友條件不列人（11/4）
-        $this->actingAs($me)->get('/members')->assertSee('<p class="member-name">你 <span class="member-level">普通好友</span></p>', false); // 12/20 熊叔叔：放在名字旁邊
+        $this->actingAs($me)->get('/members')->assertSee('<p class="member-name member-name-level">你 <span class="member-level"><span class="visually-hidden">與您關係：</span>普通好友</span></p>', false); // 12/20 熊叔叔：放在名字旁邊
     }
 
     public function test_one_row_per_pair_and_only_goes_up(): void
