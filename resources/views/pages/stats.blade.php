@@ -6,23 +6,26 @@
 
 @section('content')
 {{-- 公開統計（熊叔叔 2026-12-20「前台只顯示數據」；Asana 1221684498503589）：只放數字，不放解讀。
-     每格少於 10 人寫「少於 10」、比例的分母少於 10 不顯示；數字每天清晨更新一次（排程 stats:snapshot）。 --}}
+     每格少於 10 人寫「少於 10」、為了保護別格而遮的寫「不公開」、比例的分母少於 10 不顯示；人數取到 5 的倍數；
+     圖的長度、角度只用顯示出來的數字（Chart::cell）；數字每天清晨更新一次（排程 stats:snapshot）。 --}}
 @php($S = \App\Services\SiteStats::class)
 @php($B = \App\Support\Chart::class)
 <h1>愛諾園現況</h1>
 @if (! $s)
     <p>統計資料準備中，請明天再來看看。</p>
 @else
-    <p class="meta">資料更新：{{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；少於 10 人的格子不寫確切數字。</p>
+    <p class="meta">資料更新：{{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；人數四捨五入到 5 的倍數；少於 10 人的格子不寫數字，為了不讓別格被算出來而遮的寫「不公開」。</p>
 
     <section aria-labelledby="st-members">
         <h2 id="st-members">活躍交友會員</h2>
         @php($mf = $S::cells(['m' => $s['members']['m'], 'f' => $s['members']['f']]))
         {{ $B::tiles([['label' => '活躍交友會員', 'text' => $S::cell($s['members']['total'])], ['label' => '弟兄', 'text' => $mf['m']], ['label' => '姊妹', 'text' => $mf['f']]]) }}
-        @unless (str_starts_with($mf['m'], '少於'))
-        <figure class="chart">{{ $B::pie('弟兄和姊妹各佔多少', [['name' => '弟兄', 'color' => $B::MEN, 'v' => $s['members']['m'], 'text' => $mf['m']], ['name' => '姊妹', 'color' => $B::WOMEN, 'v' => $s['members']['f'], 'text' => $mf['f']]]) }}</figure>
+        @unless ($S::hidden($mf['m']) || $S::hidden($mf['f']))
+        <figure class="chart">{{ $B::pie('弟兄和姊妹各佔多少', [['name' => '弟兄', 'color' => $B::MEN] + $B::cell(null, $mf['m']), ['name' => '姊妹', 'color' => $B::WOMEN] + $B::cell(null, $mf['f'])]) }}</figure>
         @endunless
-        <figure class="chart"><figcaption>最近登入的交友會員</figcaption>{{ $B::columns('最近登入的交友會員人數', ['7 天內', '30 天內', '90 天內', '一年內'], array_map(fn ($k) => $B::cell($s['logins'][$k], $S::cell($s['logins'][$k])), ['d7', 'd30', 'd90', 'd365']), $B::ONE) }}</figure>
+        {{-- 最近登入分成不重疊的四段、整組走 cells()（加起來＝活躍交友會員）：累計數兩兩相減會算出小格子（小鹿 12/20） --}}
+        @php($lb = $S::cells($S::loginBands($s['logins'])))
+        <figure class="chart"><figcaption>最近一次登入在多久以前</figcaption>{{ $B::columns('活躍交友會員最近一次登入在多久以前', $S::LOGIN_BANDS, array_map(fn ($t) => $B::cell(null, $t), $lb), $B::ONE) }}</figure>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-members">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">合計</th><th scope="col">弟兄</th><th scope="col">姊妹</th></tr></thead>
@@ -32,9 +35,9 @@
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="最近登入">
         <table class="points-table stats-table">
-            <caption>最近登入的交友會員</caption>
-            <thead><tr><th scope="col">7 天內</th><th scope="col">30 天內</th><th scope="col">90 天內</th><th scope="col">一年內</th></tr></thead>
-            <tbody><tr>@foreach (['d7', 'd30', 'd90', 'd365'] as $k)<td>{{ $S::cell($s['logins'][$k]) }}</td>@endforeach</tr></tbody>
+            <caption>最近一次登入在多久以前</caption>
+            <thead><tr>@foreach ($S::LOGIN_BANDS as $band)<th scope="col">{{ $band }}</th>@endforeach</tr></thead>
+            <tbody><tr>@foreach ($lb as $t)<td>{{ $t }}</td>@endforeach</tr></tbody>
         </table>
         </div>
     </section>
@@ -77,12 +80,12 @@
         <h2 id="st-marital">婚姻狀態</h2>
         @php($mc = $S::cells(array_column($s['marital'], 'n')))
         @php($mColor = ['未婚' => $B::VIOLET, '離婚' => $B::ORANGE, '喪偶' => $B::AQUA])
-        @php($mParts = []) @php($mHidden = 0)
-        @foreach ($s['marital'] as $k => $r)
-            @if (str_starts_with($mc[$k], '少於')) @php($mHidden += $r['n']) @else @php($mParts[] = ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '沒填' ? $B::GRAY : $B::GRAY_LIGHT), 'v' => $r['n'], 'text' => $mc[$k]]) @endif
-        @endforeach
-        @if ($mHidden > 0) @php($mParts[] = ['name' => '人數少的幾項合併', 'color' => $B::GRAY_LIGHT, 'v' => $mHidden, 'text' => '']) @endif
-        <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', $mParts) }}</figure>
+        {{-- 有任何一格被遮就不畫圓餅：把被遮的合併成一份，那一份的大小（總數減掉其他）就把少數類別算回來了（小鹿 12/20） --}}
+        @if (collect($mc)->contains(fn ($t) => $S::hidden($t)))
+            <p class="meta">有人數少的類別，不畫圓餅圖，數字見下表。</p>
+        @else
+            <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', array_map(fn ($r, $t) => ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '沒填' ? $B::GRAY : $B::GRAY_LIGHT)] + $B::cell(null, $t), $s['marital'], $mc)) }}</figure>
+        @endif
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-marital">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">婚姻狀態</th><th scope="col">人數</th></tr></thead>

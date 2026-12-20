@@ -9,11 +9,21 @@ use Illuminate\Support\Facades\Storage;
 // Asana 1221684498503589）。
 // 整套查詢在正式庫約 15 秒，所以不在開頁時算：每天排程 stats:snapshot 算一次存成 JSON，前台、後台都只讀那份。
 // 只存彙總數字，不存任何會員 ID、名字。前台每格少於 10 人顯示「少於 10」（cell()），比例的分母少於 10 不顯示（pct()）。
+// 前台的人數、份數都四捨五入到 5 的倍數（shown()）：不同表格、不同天的數字相減，算不出「多了 1 個人」（小鹿 12/20 跨模型審查）。
 class SiteStats
 {
     public const FILE = 'site-stats.json';
 
     public const MIN_CELL = 10;
+
+    /** 前台數字取到幾的倍數 */
+    public const ROUND_TO = 5;
+
+    /** 次要遮蔽的格子（本身不少於 10，是為了保護別格才遮）寫這個，不寫「少於 10」以免寫錯（小鹿 12/20） */
+    public const SECONDARY = '不公開';
+
+    /** 最近登入分成不重疊的四段（累計的 7／30／90／365 天兩兩相減會算出小格子，小鹿 12/20） */
+    public const LOGIN_BANDS = ['7 天內', '8～30 天', '31～90 天', '91 天～一年'];
 
     /** 回應比例只算「已經有時間回」的：禮物送出滿 30 天、紙條話題開了滿 14 天（小布 12/20 審查 A） */
     public const GIFT_BACK_DAYS = 30;
@@ -206,15 +216,39 @@ class SiteStats
         return is_array($data) && isset($data['members']) ? $data : null;
     }
 
-    /** 前台用：少於 10 人不顯示確切數字 */
+    /** 前台用：四捨五入到 5 的倍數（已經確定不少於 10 才會用到，結果也不會少於 10） */
+    public static function shown(int $n): string
+    {
+        return number_format(self::ROUND_TO * (int) round($n / self::ROUND_TO));
+    }
+
+    /** 前台用：少於 10 人不顯示確切數字，其他取到 5 的倍數 */
     public static function cell(?int $n): string
     {
-        return ($n ?? 0) < self::MIN_CELL ? '少於 ' . self::MIN_CELL : number_format($n);
+        return ($n ?? 0) < self::MIN_CELL ? '少於 ' . self::MIN_CELL : self::shown((int) $n);
+    }
+
+    /** 這個前台字是被遮的（不是數字） */
+    public static function hidden(string $text): bool
+    {
+        return str_starts_with($text, '少於') || $text === self::SECONDARY || $text === '—';
+    }
+
+    /** 最近登入：累計數換成不重疊的四段（加起來等於一年內登入的人數＝活躍交友會員） @return list<int> */
+    public static function loginBands(array $l): array
+    {
+        $d7 = (int) ($l['d7'] ?? 0);
+        $d30 = (int) ($l['d30'] ?? 0);
+        $d90 = (int) ($l['d90'] ?? 0);
+        $d365 = (int) ($l['d365'] ?? 0);
+
+        return [$d7, max(0, $d30 - $d7), max(0, $d90 - $d30), max(0, $d365 - $d90)];
     }
 
     /**
      * 前台用：一組加起來等於公開總數的格子（地區、婚姻、弟兄／姊妹）。只遮一格的話，總數減掉其他格就算得出來，
-     * 所以只有一格少於 10 時，連最小的另一格一起遮（次要遮蔽）。回傳跟輸入同樣的 key，值是要顯示的字。
+     * 所以只有一格少於 10 時，連最小的另一格一起遮（次要遮蔽）。回傳跟輸入同樣的 key，值是要顯示的字：
+     * 本身少於 10 的寫「少於 10」，次要遮蔽的寫「不公開」（它其實不少於 10，小鹿 12/20），其他取到 5 的倍數。
      *
      * @param  array<array-key,int>  $ns
      * @return array<array-key,string>
@@ -228,7 +262,7 @@ class SiteStats
         }
         $out = [];
         foreach ($ns as $k => $n) {
-            $out[$k] = $hide[$k] ? '少於 ' . self::MIN_CELL : number_format($n);
+            $out[$k] = ! $hide[$k] ? self::shown($n) : ($n < self::MIN_CELL ? '少於 ' . self::MIN_CELL : self::SECONDARY);
         }
 
         return $out;

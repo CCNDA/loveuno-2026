@@ -107,12 +107,12 @@ class SiteStatsTest extends TestCase
 
         $html = $this->get(route('stats'))->assertOk()->getContent();   // 沒登入也看得到
         $this->assertStringContainsString('愛諾園現況', $html);
-        $this->assertMatchesRegularExpression('/<td>13<\/td>/', $html, '合計 13 人照實寫');
-        $this->assertStringContainsString('<td>12</td>', $html, '姊妹 12 人照實寫');
+        $this->assertMatchesRegularExpression('/<td>15<\/td>/', $html, '合計 13 人取到 5 的倍數寫 15');
+        $this->assertStringNotContainsString('<td>13</td>', $html);
         $this->assertStringContainsString('少於 10', $html, '弟兄只有 1 人：不寫確切數字');
         $this->assertStringNotContainsString('<td>1</td>', $html);
-        // 合計照實寫時，弟兄 1、姊妹 12 兩格都要遮（不然 13 減 12 就知道弟兄是 1）
-        $this->assertStringContainsString('<td>13</td><td>少於 10</td><td>少於 10</td>', $html);
+        // 合計公開時，弟兄 1、姊妹 12 兩格都要遮（不然總數一減就知道弟兄是 1）；姊妹 12 不少於 10，寫「不公開」不寫「少於 10」（小鹿 12/20）
+        $this->assertStringContainsString('<td>15</td><td>少於 10</td><td>不公開</td>', $html);
         // 前台不放解讀與後台才有的數字
         foreach (['經營提醒', '說明：', '前 10%', '擇偶年齡', '手機認證'] as $adminOnly) {
             $this->assertStringNotContainsString($adminOnly, $html, $adminOnly);
@@ -169,7 +169,9 @@ class SiteStatsTest extends TestCase
         $this->assertSame('少於 10', SiteStats::cell(0));
         $this->assertSame('少於 10', SiteStats::cell(9));
         $this->assertSame('10', SiteStats::cell(10));
-        $this->assertSame('1,632', SiteStats::cell(1632));
+        $this->assertSame('10', SiteStats::cell(12));
+        $this->assertSame('15', SiteStats::cell(13));
+        $this->assertSame('1,630', SiteStats::cell(1632));
         $this->assertSame('—', SiteStats::pct(70.0, 9));
         $this->assertSame('70%', SiteStats::pct(70.0, 10));
         $this->assertSame('25.3%', SiteStats::pct(25.3, 400));
@@ -178,11 +180,11 @@ class SiteStatsTest extends TestCase
     public function test_groups_that_add_up_to_a_public_total_hide_a_second_cell(): void
     {
         // 只有一格少於 10：連最小的另一格一起遮，不然總數一減就知道
-        $this->assertSame(['少於 10', '少於 10', '300'], SiteStats::cells([3, 120, 300]));
-        $this->assertSame(['m' => '少於 10', 'f' => '少於 10'], SiteStats::cells(['m' => 1, 'f' => 12]));
+        $this->assertSame(['少於 10', SiteStats::SECONDARY, '300'], SiteStats::cells([3, 120, 300]));
+        $this->assertSame(['m' => '少於 10', 'f' => '不公開'], SiteStats::cells(['m' => 1, 'f' => 12]));
         // 已經有兩格以上被遮、或都不用遮：照原樣
         $this->assertSame(['少於 10', '少於 10', '50'], SiteStats::cells([3, 4, 50]));
-        $this->assertSame(['20', '1,632'], SiteStats::cells([20, 1632]));
+        $this->assertSame(['20', '1,630'], SiteStats::cells([20, 1632]));
         $this->assertSame(['少於 10'], SiteStats::cells([5]));
     }
 
@@ -393,11 +395,82 @@ class SiteStatsTest extends TestCase
         $html = $this->get(route('stats'))->assertOk()->getContent();
         $table = substr($html, strpos($html, '<th scope="row">29 歲以下</th>'));
         $table = substr($table, 0, strpos($table, '</tbody>'));
-        // 弟兄欄 1／12／15／11／13：只有 29 歲以下一格少於 10 → 其餘最小的 50～59 歲（11）也要遮
-        $this->assertStringNotContainsString('<td>11</td>', $table, '50～59 歲的 11 要被次要遮蔽');
-        foreach (['12', '15', '13'] as $n) {
-            $this->assertStringContainsString("<td>{$n}</td>", $table);
+        // 弟兄欄 1／12／15／11／13：只有 29 歲以下一格少於 10 → 其餘最小的 50～59 歲（11）也要遮，寫「不公開」不寫「少於 10」（小鹿 12/20）
+        $this->assertStringContainsString('<tr><th scope="row">50～59 歲</th><td>不公開</td>', $table);
+        $this->assertStringStartsWith('<th scope="row">29 歲以下</th><td>少於 10</td>', $table);
+        // 其他取到 5 的倍數：12→10、15→15、13→15
+        $this->assertStringContainsString('<tr><th scope="row">30～39 歲</th><td>10</td>', $table);
+        $this->assertStringContainsString('<tr><th scope="row">40～49 歲</th><td>15</td>', $table);
+        $this->assertStringContainsString('<tr><th scope="row">60 歲以上</th><td>15</td>', $table);
+    }
+
+    // 小鹿 12/20 反例一：婚姻只有兩類 1 人、20 人。兩格都要遮，而且不能畫圓餅（合併那一份＝總數，等於把少數類別算回來）
+    public function test_marital_with_a_hidden_category_draws_no_pie_and_secondary_is_not_called_small(): void
+    {
+        foreach (range(1, 20) as $i) {
+            $this->member('女', 32, [], ['marital' => '未婚']);
         }
+        $this->member('女', 32, [], ['marital' => '離婚']);
+        SiteStats::snapshot();
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();
+        $sec = substr($html, strpos($html, 'id="st-marital"'));
+        $sec = substr($sec, 0, strpos($sec, '</section>'));
+        $this->assertStringNotContainsString('pie-disc', $sec, '有被遮的類別：不畫圓餅');
+        $this->assertStringNotContainsString('%', $sec, '不出比例');
+        $this->assertStringContainsString('<th scope="row">未婚</th><td>不公開</td>', $sec, '20 人不能寫成「少於 10」');
+        $this->assertStringContainsString('<th scope="row">離婚</th><td>少於 10</td>', $sec);
+        $this->assertStringNotContainsString('20', strip_tags($sec));
+        $this->assertStringNotContainsString('21', strip_tags($sec));
+    }
+
+    // 小鹿 12/20 反例二：最近登入原本是累計（7 天 10 人、30 天 11 人 → 相減知道第 8～30 天只有 1 人）。改成不重疊的四段、整組遮
+    public function test_login_bands_do_not_allow_differencing(): void
+    {
+        foreach (range(1, 10) as $i) {
+            $this->member('女', 32, ['last_login_at' => now()->subDays(2)]);
+        }
+        $this->member('女', 32, ['last_login_at' => now()->subDays(20)]);
+        foreach (range(1, 12) as $i) {
+            $this->member('男', 40, ['last_login_at' => now()->subDays(200)]);
+        }
+        SiteStats::snapshot();
+        $this->assertSame([10, 1, 0, 12], SiteStats::loginBands(SiteStats::latest()['logins']));
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();
+        $t = substr($html, strpos($html, '<caption>最近一次登入在多久以前</caption>'));
+        $t = substr($t, 0, strpos($t, '</table>'));
+        // 10／1／0／12：兩格少於 10 已經不用次要遮蔽；10 取整寫 10、12 寫 10
+        $this->assertStringContainsString('<tbody><tr><td>10</td><td>少於 10</td><td>少於 10</td><td>10</td></tr></tbody>', $t);
+        foreach (['30 天內', '90 天內', '一年內'] as $cumulative) {
+            $this->assertStringNotContainsString($cumulative, $t, '不再出累計數：' . $cumulative);
+        }
+    }
+
+    // 小鹿 12/20：圖的長度、角度只能從顯示出來的字算，不能用原始數字（不然條長洩漏被取整、被遮的數）
+    public function test_chart_geometry_uses_shown_text_not_raw_numbers(): void
+    {
+        $this->assertSame(['v' => 15.0, 'text' => '15'], Chart::cell(13, '15'));
+        $this->assertSame(['v' => null, 'text' => '不公開'], Chart::cell(20, '不公開'));
+        $this->assertSame(['v' => 1630.0, 'text' => '1,630'], Chart::cell(1632, '1,630'));
+        $this->assertSame(['v' => 25.3, 'text' => '25.3%'], Chart::cell(25.3, '25.3%'));
+        $pie = (string) Chart::pie('男女', [['name' => '弟兄', 'color' => Chart::MEN] + Chart::cell(13, '15'), ['name' => '姊妹', 'color' => Chart::WOMEN] + Chart::cell(47, '45')]);
+        $this->assertStringContainsString('弟兄 <b>15</b>（25%）', $pie, '15／60，不是 13／60');
+    }
+
+    // 小鹿 12/20：今天、明天各多一人，公開數字不跟著跳 1（取到 5 的倍數）
+    public function test_one_more_member_between_snapshots_does_not_show_as_plus_one(): void
+    {
+        foreach (range(1, 21) as $i) {
+            $this->member('女', 32);
+        }
+        SiteStats::snapshot();
+        $a = $this->get(route('stats'))->assertOk()->getContent();
+        $this->member('女', 32);
+        SiteStats::snapshot();
+        $b = $this->get(route('stats'))->assertOk()->getContent();
+        $grab = fn ($h) => substr($h, strpos($h, '<thead><tr><th scope="col">合計</th>'), 200);
+        $this->assertSame($grab($a), $grab($b), '21 → 22 人，公開的合計都是 20');
     }
 
     public function test_phone_reminder_skips_a_gender_with_no_members(): void

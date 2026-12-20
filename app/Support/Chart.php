@@ -29,10 +29,19 @@ class Chart
 
     public const GRAY_LIGHT = '#cfc5be';   // 其他沒預期到的類別：淺灰，跟「沒填」分得出來
 
-    /** 前台顯示字（可能是「少於 10」或「—」）轉成圖要的格子：被遮的不給長度 */
+    /**
+     * 前台顯示字轉成圖要的格子：被遮的（少於 10／不公開／—）不給長度；
+     * 其他的長度、角度都照「顯示出來的字」算（取過整數的那個），不用原始數字——
+     * 不然條長、圓餅角度會洩漏沒寫出來的確切數（小鹿 12/20 跨模型審查）。$v 只當備用（字不是數字時）。
+     */
     public static function cell(int|float|null $v, string $text): array
     {
-        return ['v' => str_starts_with($text, '少於') || $text === '—' ? null : $v, 'text' => $text];
+        if (\App\Services\SiteStats::hidden($text)) {
+            return ['v' => null, 'text' => $text];
+        }
+        $num = str_replace([',', '%'], '', $text);
+
+        return ['v' => is_numeric($num) ? (float) $num : $v, 'text' => $text];
     }
 
     private static function open(string $class, string $title): string
