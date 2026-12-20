@@ -70,7 +70,10 @@ main() {
   }
   busy_check() { # 共用排程正在跑就停
     local running
-    running="$(pgrep -af 'tools/(beta-sync|backup-db)\.sh([[:space:]]|$)' | grep -v pgrep || true)"
+    # 排除自己和所有祖先程序：從 ssh 下指令時，bash -c 的命令列可能含這兩個字串（12/19 實跑時比對到自己就停了）
+    local chain=" " p=$$
+    while :; do case "$p" in ""|*[!0-9]*) break;; esac; [ "$p" -gt 1 ] || break; chain="$chain$p "; p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"; done
+    running="$(pgrep -af 'tools/(beta-sync|backup-db)\.sh([[:space:]]|$)' | grep -v pgrep | awk -v c="$chain" 'index(c, " " $1 " ") == 0' || true)"
     if [ -n "$running" ]; then
       echo "!! beta-sync／backup-db 正在跑，停止部署（等它跑完再來）："; echo "$running"; exit 1
     fi

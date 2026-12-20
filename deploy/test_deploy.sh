@@ -138,6 +138,18 @@ kill "$F1" 2>/dev/null; wait "$F1" 2>/dev/null
 [ "$(run)" = 0 ] && ok "9b tail log 不誤擋" || { bad "9b"; cat "$T/out"; }
 kill "$F2" 2>/dev/null; wait "$F2" 2>/dev/null
 
+# 15 從 ssh 下指令時，自己的祖先命令列含 tools/backup-db.sh：不能把自己當成排程而停（12/19 實跑踩到）
+reset_calls
+r15=$(T="$T" PORT="$PORT" DEPLOY="$DEPLOY" bash -c "$(declare -f run); run; : tools/backup-db.sh x")
+[ "$r15" = 0 ] && ! grep -q "正在跑，停止部署" "$T/out" && ok "15 祖先命令列含 backup-db.sh 不會誤擋" || { bad "15"; cat "$T/out"; }
+
+# 16 另一個無關程序真的在跑 tools/backup-db.sh：要停（陰性對照，確定沒把檢查整個拿掉）
+bash -c 'sleep 30; : tools/backup-db.sh x' & BPID=$!
+sleep 0.3
+r16=$(run)
+pkill -P "$BPID" 2>/dev/null; kill "$BPID" 2>/dev/null; wait "$BPID" 2>/dev/null
+[ "$r16" != 0 ] && grep -q "正在跑，停止部署" "$T/out" && ok "16 別的程序在跑 backup-db.sh 會停" || { bad "16"; cat "$T/out"; }
+
 # 10 設定快取沒生效（首頁版號是舊的）：要報錯
 touch "$T/stale"
 [ "$(run)" = 1 ] && grep -q "首頁 css 沒有 ?v=" "$T/out" && ok "10 版號沒生效會報錯" || { bad "10"; cat "$T/out"; }
