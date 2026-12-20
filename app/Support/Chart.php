@@ -6,7 +6,7 @@ use Illuminate\Support\HtmlString;
 
 // 現況統計的圖表（熊叔叔 2026-12-20 TG「搭配圖表呈現」「多一些圖表種類吧」；Asana 1221684498503589）。
 // 伺服器端用 HTML／CSS 畫（折線的線用一小段 SVG），不載入圖表套件；字都是 HTML，手機上不會跟著縮小。
-// 照 dataviz 準則挑形式：大數字（單一重點）、分段長條（一個整體分幾份）、直條（少數幾個量）、
+// 照 dataviz 準則挑形式：大數字（單一重點）、圓餅（一個整體分幾份）、直條（少數幾個量）、
 // 人口金字塔（男女年齡）、橫條（類別多、名稱長）、折線（隨時間變化）、量表列（好幾個比例）。
 // 共同規則：數值直接標在圖上（文字用文字色，不用系列色）、兩個系列以上才有圖例、每個記號有滑鼠提示（title）、
 // 圖是 role="img"＋標題，確切數字看下面的表格。前台被遮的格子（少於 10）傳 v = null：不畫長度、只寫字。
@@ -136,17 +136,31 @@ class Chart
         return new HtmlString($out . '</div>');
     }
 
-    /** 分段長條：一個整體分幾份（婚姻、男女比例）@param list<array{name:string,color:string,v:int|float|null,text:string}> $parts */
-    public static function split(string $title, array $parts): HtmlString
+    /**
+     * 圓餅圖：一個整體分幾份（男女比例、婚姻；熊叔叔 12/20「有些應該要用圓餅圖 例如男女比」）。
+     * 用 CSS conic-gradient 畫，每份之間留 1 度白縫；份數、人數、百分比寫在旁邊的圖例，不靠顏色辨認。
+     *
+     * @param  list<array{name:string,color:string,v:int|float|null,text:string}>  $parts
+     */
+    public static function pie(string $title, array $parts): HtmlString
     {
         $total = array_sum(array_map(fn ($p) => (float) ($p['v'] ?? 0), $parts));
-        $out = self::open('split', $title) . '<div class="split-bar">';
-        foreach ($parts as $p) {
-            if (($p['v'] ?? 0) > 0 && $total > 0) {
-                $out .= '<span class="split-seg" style="flex-grow:' . round((float) $p['v'] / $total, 4) . ';background:' . e($p['color']) . '" title="' . e($p['name'] . '：' . $p['text']) . '"></span>';
+        $drawn = array_values(array_filter($parts, fn ($p) => ($p['v'] ?? 0) > 0));
+        $stops = [];
+        $at = 0.0;
+        foreach ($drawn as $p) {
+            $end = $at + 360 * (float) $p['v'] / max(1.0, $total);
+            $gap = count($drawn) > 1 ? min(1.0, ($end - $at) / 2) : 0.0;
+            if ($gap > 0) {
+                $stops[] = 'var(--surface) ' . round($at, 2) . 'deg ' . round($at + $gap, 2) . 'deg';
             }
+            $stops[] = $p['color'] . ' ' . round($at + $gap, 2) . 'deg ' . round($end, 2) . 'deg';
+            $at = $end;
         }
-        $out .= '</div><ul class="chart-legend split-legend">';
+        $tip = implode('、', array_map(fn ($p) => $p['name'] . ' ' . $p['text'], $parts));
+        $out = self::open('pie', $title);
+        $out .= '<div class="pie-disc" title="' . e($tip) . '" style="background:conic-gradient(' . e(implode(', ', $stops ?: ['var(--line) 0deg 360deg'])) . ')"></div>';
+        $out .= '<ul class="chart-legend pie-legend">';
         foreach ($parts as $p) {
             $pct = ($p['v'] ?? null) !== null && $total > 0 ? '（' . round(100 * (float) $p['v'] / $total) . '%）' : '';
             $out .= '<li><span class="chart-swatch" style="background:' . e($p['color']) . '"></span>' . e($p['name']) . ' <b>' . e($p['text']) . '</b>' . e($pct) . '</li>';

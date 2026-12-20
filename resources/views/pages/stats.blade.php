@@ -19,7 +19,7 @@
         @php($mf = $S::cells(['m' => $s['members']['m'], 'f' => $s['members']['f']]))
         {{ $B::tiles([['label' => '活躍交友會員', 'text' => $S::cell($s['members']['total'])], ['label' => '弟兄', 'text' => $mf['m']], ['label' => '姊妹', 'text' => $mf['f']]]) }}
         @unless (str_starts_with($mf['m'], '少於'))
-        <figure class="chart">{{ $B::split('弟兄和姊妹各佔多少', [['name' => '弟兄', 'color' => $B::MEN, 'v' => $s['members']['m'], 'text' => $mf['m']], ['name' => '姊妹', 'color' => $B::WOMEN, 'v' => $s['members']['f'], 'text' => $mf['f']]]) }}</figure>
+        <figure class="chart">{{ $B::pie('弟兄和姊妹各佔多少', [['name' => '弟兄', 'color' => $B::MEN, 'v' => $s['members']['m'], 'text' => $mf['m']], ['name' => '姊妹', 'color' => $B::WOMEN, 'v' => $s['members']['f'], 'text' => $mf['f']]]) }}</figure>
         @endunless
         <figure class="chart"><figcaption>最近登入的交友會員</figcaption>{{ $B::columns('最近登入的交友會員人數', ['7 天內', '30 天內', '90 天內', '一年內'], array_map(fn ($k) => $B::cell($s['logins'][$k], $S::cell($s['logins'][$k])), ['d7', 'd30', 'd90', 'd365']), $B::ONE) }}</figure>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-members">
@@ -79,7 +79,7 @@
             @if (str_starts_with($mc[$k], '少於')) @php($mHidden += $r['n']) @else @php($mParts[] = ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '沒填' ? $B::GRAY : $B::GRAY_LIGHT), 'v' => $r['n'], 'text' => $mc[$k]]) @endif
         @endforeach
         @if ($mHidden > 0) @php($mParts[] = ['name' => '人數少的幾項合併', 'color' => $B::GRAY_LIGHT, 'v' => $mHidden, 'text' => '']) @endif
-        <figure class="chart">{{ $B::split('婚姻狀態各佔多少', $mParts) }}</figure>
+        <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', $mParts) }}</figure>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-marital">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">婚姻狀態</th><th scope="col">人數</th></tr></thead>

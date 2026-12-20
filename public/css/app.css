@@ -1869,7 +1869,7 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 @media (max-width: 480px) { .hbar-group { grid-template-columns: 5.5rem 1fr; } }
 @media (forced-colors: active) { .hbar-bar { forced-color-adjust: none; background: CanvasText !important; } .chart-swatch { forced-color-adjust: none; } }
 
-/* 現況統計：更多圖表種類（熊叔叔 12/20「多一些圖表種類吧」）——大數字、直條、人口金字塔、分段長條、折線、量表列 */
+/* 現況統計：更多圖表種類（熊叔叔 12/20「多一些圖表種類吧」）——大數字、直條、人口金字塔、圓餅、折線、量表列 */
 .chart-wide { max-width: 48rem; }
 .stat-tiles { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; list-style: none; margin: 8px auto 16px; padding: 0; max-width: 48rem; }
 .stat-tile { flex: 1 1 5.5rem; max-width: 14rem; padding: 12px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: center; }
@@ -1891,10 +1891,10 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .pyr-r .pyr-bar { border-radius: 0 4px 4px 0; }
 .pyr-val { font-size: .85rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pyr-cat { text-align: center; font-size: .85rem; }
-.split-bar { display: flex; gap: 2px; height: 28px; border-radius: 6px; overflow: hidden; margin: 4px 0 6px; }
-.split-seg { display: block; flex-basis: 0; min-width: 2px; }
-.split-legend { flex-wrap: wrap; gap: 4px 16px; }
-.split-legend b { font-variant-numeric: tabular-nums; }
+.pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 28px; }
+.pie-disc { width: 9.5rem; height: 9.5rem; border-radius: 50%; flex: none; }
+.pie-legend { flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; }
+.pie-legend b { font-variant-numeric: tabular-nums; }
 .lchart-plot { position: relative; height: 12rem; margin: 8px 3.5rem 0 0; }
 .lchart-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .lchart-svg polyline { stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; }
@@ -1916,4 +1916,4 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .stat-tiles { gap: 8px; }
     .stat-num { font-size: 1.5rem; }
 }
-@media (forced-colors: active) { .vbar-bar, .pyr-bar, .split-seg, .meter-fill, .lchart-dot { forced-color-adjust: none; background: CanvasText !important; } .meter-track { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .vbar-bar, .pyr-bar, .meter-fill, .lchart-dot { forced-color-adjust: none; background: CanvasText !important; } .meter-track { border: 1px solid CanvasText; } .pie-disc, .chart-swatch { forced-color-adjust: none; } }

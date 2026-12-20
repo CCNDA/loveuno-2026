@@ -221,10 +221,15 @@ class SiteStatsTest extends TestCase
         $pyr = (string) Chart::pyramid('金字塔', ['30～39 歲'], ['name' => '弟兄', 'color' => Chart::MEN, 'values' => [Chart::cell(3, '少於 10')]], ['name' => '姊妹', 'color' => Chart::WOMEN, 'values' => [Chart::cell(40, '40')]]);
         $this->assertSame(1, substr_count($pyr, 'class="pyr-bar"'));
 
-        // 分段長條：比例照人數，圖例寫百分比
-        $split = (string) Chart::split('男女', [['name' => '弟兄', 'color' => Chart::MEN, 'v' => 300, 'text' => '300'], ['name' => '姊妹', 'color' => Chart::WOMEN, 'v' => 100, 'text' => '100']]);
-        $this->assertStringContainsString('flex-grow:0.75', $split);
-        $this->assertStringContainsString('（25%）', $split);
+        // 圓餅：角度照人數（300：100 → 弟兄 0～270 度），每份之間 1 度白縫，圖例寫人數和百分比
+        $pie = (string) Chart::pie('男女', [['name' => '弟兄', 'color' => Chart::MEN, 'v' => 300, 'text' => '300'], ['name' => '姊妹', 'color' => Chart::WOMEN, 'v' => 100, 'text' => '100']]);
+        $this->assertStringContainsString('#257de0 1deg 270deg', $pie);
+        $this->assertStringContainsString('#b5452f 271deg 360deg', $pie);
+        $this->assertStringContainsString('姊妹 <b>100</b>（25%）', $pie);
+        // 被遮、沒有數字的那份不畫扇形，只在圖例寫字
+        $hidden = (string) Chart::pie('婚姻', [['name' => '未婚', 'color' => Chart::VIOLET, 'v' => 50, 'text' => '50'], ['name' => '人數少的幾項合併', 'color' => Chart::GRAY_LIGHT, 'v' => null, 'text' => '']]);
+        $this->assertStringContainsString('#6a4ce2 0deg 360deg', $hidden);
+        $this->assertStringNotContainsString('#cfc5be 0', $hidden);
 
         // 量表：以 100% 為滿格；沒有數字的不畫
         $m = (string) Chart::meters('比例', [['label' => '甲', 'color' => Chart::MEN] + Chart::cell(70.0, '70%'), ['label' => '乙', 'color' => Chart::WOMEN] + Chart::cell(null, '—')]);
@@ -245,7 +250,7 @@ class SiteStatsTest extends TestCase
         $this->artisan('stats:snapshot')->assertSuccessful();
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
-        $this->assertSame(6, substr_count($html, 'role="img"'), '登入直條、年齡金字塔、地區橫條、婚姻分段、每年折線、回應量表（弟兄少於 10：男女分段長條不畫）');
+        $this->assertSame(6, substr_count($html, 'role="img"'), '登入直條、年齡金字塔、地區橫條、婚姻圓餅、每年折線、回應量表（弟兄少於 10：男女圓餅不畫）');
         $this->assertStringContainsString('class="stat-tiles"', $html);
         $this->assertLessThan(strpos($html, '<table', strpos($html, 'id="st-age"')), strpos($html, 'class="pyr"', strpos($html, 'id="st-age"')), '圖在表格上面');
         // 弟兄只有 1 人：年齡圖上 60 歲以上弟兄不畫條
@@ -253,7 +258,7 @@ class SiteStatsTest extends TestCase
 
         $admin = $this->member('男');
         $admin->forceFill(['is_admin' => true])->save();
-        $this->assertSame(9, substr_count($this->actingAs($admin)->get(route('admin.stats'))->assertOk()->getContent(), 'role="img"'), '後台 9 張圖');
+        $this->assertSame(10, substr_count($this->actingAs($admin)->get(route('admin.stats'))->assertOk()->getContent(), 'role="img"'), '後台 10 張圖');
     }
 
     public function test_snapshot_is_scheduled_daily_after_sync(): void
