@@ -37,7 +37,7 @@
                                     @if ($t->unread > 0)<span class="letter-dot" aria-hidden="true"></span><span class="visually-hidden">（有 {{ $t->unread }} 張未讀）</span>@endif
                                 </span>
                                 <span class="letter-title">{{ $t->root->displayTitle() }}@if ($t->count > 1)<span class="letter-replies">回覆 {{ $t->count - 1 }}</span>@endif</span>
-                                <span class="letter-excerpt">{{ \Illuminate\Support\Str::limit($t->last->body, 60) }}</span>
+                                <span class="letter-excerpt">{{ \Illuminate\Support\Str::limit(\App\Support\LuEmoji::plain($t->last->body), 60) }}</span>
                             </a>
                         </li>
                     @endforeach
@@ -87,7 +87,7 @@
                                 @endif
                                 <p class="note-time">@include('partials.paper-when', ['at' => $n->created_at])@if($mine && $n->read_at)<span class="note-read">・已讀</span>@endif</p>
                             </div>
-                            <div class="note-body">{!! nl2br(e($n->body)) !!}</div>
+                            <div class="note-body">{{ \App\Support\LuEmoji::html($n->body) }}</div>
                         </li>
                     @endforeach
                 </ol>
@@ -131,6 +131,7 @@
                               aria-describedby="{{ trim('body-hint body-count' . ($errors->has('body') ? ' body-error' : '')) }}"
                               @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
                     <p id="body-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('body', '')) }}</span>/1000</p>
+                    @include('partials.emoji-picker', ['for' => 'body'])
                     @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
                 </div>
                 <button type="submit" class="button note-send">回覆紙條</button>
@@ -156,6 +157,7 @@
                               aria-describedby="{{ trim('body-hint body-count' . ($errors->has('body') ? ' body-error' : '')) }}"
                               @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
                     <p id="body-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('body', '')) }}</span>/1000</p>
+                    @include('partials.emoji-picker', ['for' => 'body'])
                     @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
                 </div>
                 <button type="submit" class="button note-send">送出紙條</button>
@@ -165,5 +167,6 @@
     </section>
 </div>
 <script src="{{ asset('js/char-count.js') }}?v={{ $appVersion }}" defer></script>
+<script src="{{ asset('js/emoji-picker.js') }}?v={{ $appVersion }}" defer></script>
 <script src="{{ asset('js/letters-delete.js') }}?v={{ $appVersion }}" defer></script>
 @endsection
