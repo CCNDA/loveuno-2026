@@ -266,7 +266,9 @@ class PhotoThumbTest extends TestCase
         if (str_contains($html, $url)) {
             $this->assertStringContainsString('<img src="' . $url . '?s=t"', $html);
             // 大圖在同一頁放大（zoom.js），不開新視窗（公測回饋 2026-12-04）
+            // 乙案（小布 12/19 審查）：相簿不是公開內容，原圖走站內路由（每次檢查權限）；放大群組沿用 main 的 data-zoom-group
             $this->assertStringContainsString('<a href="' . $url . '" data-zoom-href data-zoom-group="album">', $html);
+            $this->assertStringNotContainsString(self::BASE . '/member_photo/image/2019/album.jpg', $html);
             $this->assertStringNotContainsString('target="_blank"', substr($html, strpos($html, 'album-grid'), 2000));
         }
         $mine = $this->actingAs($owner)->get(route('album.edit'))->assertOk()->getContent();
@@ -343,7 +345,9 @@ class PhotoThumbTest extends TestCase
             $this->assertMatchesRegularExpression('#<img class="diary-image" src="' . preg_quote(route('diaries.image', $d), '#') . '\\?v=\\d+&amp;s=m"#', $wall);
         }
         $show = $this->actingAs($viewer)->get(route('diaries.show', $d))->assertOk()->getContent();
+        // 乙案（小布 12/19 審查）：日記要登入才看得到，原圖走站內路由
         $this->assertMatchesRegularExpression('#<a class="diary-image-link" href="' . preg_quote(route('diaries.image', $d), '#') . '\\?v=\\d+" data-zoom-href>#', $show);
+        $this->assertStringNotContainsString(self::BASE . '/member_photo/image/2019/diary.jpg', $show);
         $this->assertMatchesRegularExpression('#<img class="diary-image" src="' . preg_quote(route('diaries.image', $d), '#') . '\\?v=\\d+&amp;s=m"#', $show);
 
         // 只給自己看的日記：別人連縮小版也拿不到（就算快取裡已經有）

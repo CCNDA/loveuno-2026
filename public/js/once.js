@@ -2,6 +2,9 @@
 // POST 表單送出後，這張表單在 8 秒內再送都不理，送出鈕變灰、顯示「送出中…」。
 // 伺服器端另有 OnceSubmit 中介層擋同內容重送；這裡是讓人一看就知道已經按到了。
 // 不想要的表單加 data-allow-resubmit。按「上一頁」回來（bfcache）會解開。
+// 🔴 用 fetch 送出的表單（preventDefault 後自己送，例如阿們 data-pray-inline）一律加 data-allow-resubmit，自己防連按：
+//    這裡比那些程式先註冊 submit，輪到這裡時 defaultPrevented 還是 false，會照鎖、把按鈕內容換成「送出中…」
+//    （12/15 阿們圖示和人數被蓋掉、8 秒按不了；小布 12/15 審查建議寫在這裡）。
 (function () {
   var LOCK_MS = 8000;
 
