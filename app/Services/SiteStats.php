@@ -194,6 +194,28 @@ class SiteStats
         return ($n ?? 0) < self::MIN_CELL ? '少於 ' . self::MIN_CELL : number_format($n);
     }
 
+    /**
+     * 前台用：一組加起來等於公開總數的格子（地區、婚姻、弟兄／姊妹）。只遮一格的話，總數減掉其他格就算得出來，
+     * 所以只有一格少於 10 時，連最小的另一格一起遮（次要遮蔽）。回傳跟輸入同樣的 key，值是要顯示的字。
+     *
+     * @param  array<array-key,int>  $ns
+     * @return array<array-key,string>
+     */
+    public static function cells(array $ns): array
+    {
+        $hide = array_map(fn ($n) => $n < self::MIN_CELL, $ns);
+        if (count($ns) > 1 && count(array_filter($hide)) === 1) {
+            $rest = array_filter($ns, fn ($n, $k) => ! $hide[$k], ARRAY_FILTER_USE_BOTH);
+            $hide[array_search(min($rest), $rest, true)] = true;
+        }
+        $out = [];
+        foreach ($ns as $k => $n) {
+            $out[$k] = $hide[$k] ? '少於 ' . self::MIN_CELL : number_format($n);
+        }
+
+        return $out;
+    }
+
     /** 前台用：比例的分母少於 10 不顯示 */
     public static function pct(?float $pct, ?int $base): string
     {

@@ -104,6 +104,8 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString('<td>12</td>', $html, '姊妹 12 人照實寫');
         $this->assertStringContainsString('少於 10', $html, '弟兄只有 1 人：不寫確切數字');
         $this->assertStringNotContainsString('<td>1</td>', $html);
+        // 合計照實寫時，弟兄 1、姊妹 12 兩格都要遮（不然 13 減 12 就知道弟兄是 1）
+        $this->assertStringContainsString('<td>13</td><td>少於 10</td><td>少於 10</td>', $html);
         // 前台不放解讀與後台才有的數字
         foreach (['經營提醒', '說明：', '前 10%', '擇偶年齡', '手機認證'] as $adminOnly) {
             $this->assertStringNotContainsString($adminOnly, $html, $adminOnly);
@@ -164,6 +166,17 @@ class SiteStatsTest extends TestCase
         $this->assertSame('—', SiteStats::pct(70.0, 9));
         $this->assertSame('70%', SiteStats::pct(70.0, 10));
         $this->assertSame('25.3%', SiteStats::pct(25.3, 400));
+    }
+
+    public function test_groups_that_add_up_to_a_public_total_hide_a_second_cell(): void
+    {
+        // 只有一格少於 10：連最小的另一格一起遮，不然總數一減就知道
+        $this->assertSame(['少於 10', '少於 10', '300'], SiteStats::cells([3, 120, 300]));
+        $this->assertSame(['m' => '少於 10', 'f' => '少於 10'], SiteStats::cells(['m' => 1, 'f' => 12]));
+        // 已經有兩格以上被遮、或都不用遮：照原樣
+        $this->assertSame(['少於 10', '少於 10', '50'], SiteStats::cells([3, 4, 50]));
+        $this->assertSame(['20', '1,632'], SiteStats::cells([20, 1632]));
+        $this->assertSame(['少於 10'], SiteStats::cells([5]));
     }
 
     public function test_snapshot_is_scheduled_daily_after_sync(): void

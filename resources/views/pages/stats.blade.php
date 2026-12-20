@@ -18,7 +18,8 @@
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-members">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">合計</th><th scope="col">弟兄</th><th scope="col">姊妹</th></tr></thead>
-            <tbody><tr><td>{{ $S::cell($s['members']['total']) }}</td><td>{{ $S::cell($s['members']['m']) }}</td><td>{{ $S::cell($s['members']['f']) }}</td></tr></tbody>
+            @php($mf = $S::cells(['m' => $s['members']['m'], 'f' => $s['members']['f']]))
+            <tbody><tr><td>{{ $S::cell($s['members']['total']) }}</td><td>{{ $mf['m'] }}</td><td>{{ $mf['f'] }}</td></tr></tbody>
         </table>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="最近登入">
@@ -50,8 +51,9 @@
         <table class="points-table stats-table">
             <thead><tr><th scope="col">地區</th><th scope="col">人數</th></tr></thead>
             <tbody>
-                @foreach ($s['region'] as $r)
-                    <tr><th scope="row">{{ $r['name'] }}</th><td>{{ $S::cell($r['n']) }}</td></tr>
+                @php($rc = $S::cells(array_column($s['region'], 'n')))
+                @foreach ($s['region'] as $i => $r)
+                    <tr><th scope="row">{{ $r['name'] }}</th><td>{{ $rc[$i] }}</td></tr>
                 @endforeach
             </tbody>
         </table>
@@ -64,8 +66,9 @@
         <table class="points-table stats-table">
             <thead><tr><th scope="col">婚姻狀態</th><th scope="col">人數</th></tr></thead>
             <tbody>
-                @foreach ($s['marital'] as $r)
-                    <tr><th scope="row">{{ $r['name'] }}</th><td>{{ $S::cell($r['n']) }}</td></tr>
+                @php($mc = $S::cells(array_column($s['marital'], 'n')))
+                @foreach ($s['marital'] as $i => $r)
+                    <tr><th scope="row">{{ $r['name'] }}</th><td>{{ $mc[$i] }}</td></tr>
                 @endforeach
             </tbody>
         </table>
