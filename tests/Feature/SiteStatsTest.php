@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\Profile;
 use App\Models\User;
 use App\Services\SiteStats;
-use App\Support\BarChart;
+use App\Support\Chart;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -182,9 +182,9 @@ class SiteStatsTest extends TestCase
 
     public function test_bar_chart_scales_bars_and_draws_nothing_for_hidden_cells(): void
     {
-        $html = (string) BarChart::html('測試圖', ['甲', '乙', '丙'], [
-            ['name' => '人數', 'color' => BarChart::ONE, 'values' => [
-                BarChart::cell(200, '200'), BarChart::cell(50, '50'), BarChart::cell(3, '少於 10'),
+        $html = (string) Chart::bars('測試圖', ['甲', '乙', '丙'], [
+            ['name' => '人數', 'color' => Chart::ONE, 'values' => [
+                Chart::cell(200, '200'), Chart::cell(50, '50'), Chart::cell(3, '少於 10'),
             ]],
         ]);
         $this->assertStringContainsString('role="img" aria-label="測試圖（確切數字見下方表格）"', $html);
@@ -194,15 +194,46 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString('title="丙：少於 10"', $html);
         $this->assertStringNotContainsString('chart-legend', $html, '一個系列不用圖例');
 
-        $two = (string) BarChart::html('兩系列', ['甲'], [
-            ['name' => '弟兄', 'color' => BarChart::MEN, 'values' => [BarChart::cell(40.0, '40%')]],
-            ['name' => '姊妹', 'color' => BarChart::WOMEN, 'values' => [BarChart::cell(null, '—')]],
+        $two = (string) Chart::bars('兩系列', ['甲'], [
+            ['name' => '弟兄', 'color' => Chart::MEN, 'values' => [Chart::cell(40.0, '40%')]],
+            ['name' => '姊妹', 'color' => Chart::WOMEN, 'values' => [Chart::cell(null, '—')]],
         ], 100);
         $this->assertStringContainsString('chart-legend', $two, '兩個系列要有圖例');
         $this->assertStringContainsString('--p:0.4;', $two, '比例圖固定以 100 為滿格');
         $this->assertStringContainsString('title="甲 姊妹：—"', $two);
         // 名稱會跳脫
-        $this->assertStringContainsString('&lt;b&gt;', (string) BarChart::html('x', ['<b>'], [['name' => 'n', 'color' => BarChart::ONE, 'values' => [BarChart::cell(1, '1')]]]));
+        $this->assertStringContainsString('&lt;b&gt;', (string) Chart::bars('x', ['<b>'], [['name' => 'n', 'color' => Chart::ONE, 'values' => [Chart::cell(1, '1')]]]));
+    }
+
+    public function test_other_chart_kinds_hide_small_cells_too(): void
+    {
+        // 折線：被遮的年份不畫點、線斷開；只標最後一點
+        $line = (string) Chart::line('折線', ['2024', '2025', '2026'], [['name' => '禮物', 'color' => Chart::VIOLET, 'values' => [
+            Chart::cell(100, '100'), Chart::cell(5, '少於 10'), Chart::cell(50, '50'),
+        ]]]);
+        $this->assertSame(2, substr_count($line, 'class="lchart-dot"'));
+        $this->assertStringNotContainsString('title="2025', $line);
+        $this->assertSame(1, substr_count($line, 'class="lchart-lab"'));
+        $this->assertStringContainsString('>50</span>', $line);
+        $this->assertSame(0, substr_count($line, '<polyline'), '中間被遮，前後各只有一點：不畫線');
+
+        // 人口金字塔：被遮的那邊不畫條
+        $pyr = (string) Chart::pyramid('金字塔', ['30～39 歲'], ['name' => '弟兄', 'color' => Chart::MEN, 'values' => [Chart::cell(3, '少於 10')]], ['name' => '姊妹', 'color' => Chart::WOMEN, 'values' => [Chart::cell(40, '40')]]);
+        $this->assertSame(1, substr_count($pyr, 'class="pyr-bar"'));
+
+        // 分段長條：比例照人數，圖例寫百分比
+        $split = (string) Chart::split('男女', [['name' => '弟兄', 'color' => Chart::MEN, 'v' => 300, 'text' => '300'], ['name' => '姊妹', 'color' => Chart::WOMEN, 'v' => 100, 'text' => '100']]);
+        $this->assertStringContainsString('flex-grow:0.75', $split);
+        $this->assertStringContainsString('（25%）', $split);
+
+        // 量表：以 100% 為滿格；沒有數字的不畫
+        $m = (string) Chart::meters('比例', [['label' => '甲', 'color' => Chart::MEN] + Chart::cell(70.0, '70%'), ['label' => '乙', 'color' => Chart::WOMEN] + Chart::cell(null, '—')]);
+        $this->assertStringContainsString('--p:0.7;', $m);
+        $this->assertStringContainsString('--p:0;', $m);
+
+        // 直條
+        $c = (string) Chart::columns('登入', ['7 天內', '一年內'], [Chart::cell(5, '少於 10'), Chart::cell(80, '80')], Chart::ONE);
+        $this->assertSame(1, substr_count($c, 'style="--p:'));
     }
 
     public function test_pages_show_charts_above_tables(): void
@@ -214,14 +245,15 @@ class SiteStatsTest extends TestCase
         $this->artisan('stats:snapshot')->assertSuccessful();
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
-        $this->assertSame(5, substr_count($html, 'class="hbar"'), '年齡、地區、禮物、紙條、回應');
-        $this->assertLessThan(strpos($html, '<table', strpos($html, 'id="st-age"')), strpos($html, 'class="hbar"', strpos($html, 'id="st-age"')), '圖在表格上面');
+        $this->assertSame(6, substr_count($html, 'role="img"'), '登入直條、年齡金字塔、地區橫條、婚姻分段、每年折線、回應量表（弟兄少於 10：男女分段長條不畫）');
+        $this->assertStringContainsString('class="stat-tiles"', $html);
+        $this->assertLessThan(strpos($html, '<table', strpos($html, 'id="st-age"')), strpos($html, 'class="pyr"', strpos($html, 'id="st-age"')), '圖在表格上面');
         // 弟兄只有 1 人：年齡圖上 60 歲以上弟兄不畫條
-        $this->assertStringContainsString('title="60 歲以上 弟兄：少於 10"><span class="hbar-val">', $html);
+        $this->assertStringContainsString('title="60 歲以上 弟兄：少於 10"><span class="pyr-val">少於 10</span></div>', $html);
 
         $admin = $this->member('男');
         $admin->forceFill(['is_admin' => true])->save();
-        $this->assertSame(6, substr_count($this->actingAs($admin)->get(route('admin.stats'))->assertOk()->getContent(), 'class="hbar"'));
+        $this->assertSame(9, substr_count($this->actingAs($admin)->get(route('admin.stats'))->assertOk()->getContent(), 'role="img"'), '後台 9 張圖');
     }
 
     public function test_snapshot_is_scheduled_daily_after_sync(): void

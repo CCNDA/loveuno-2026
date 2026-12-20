@@ -12,7 +12,7 @@
     @php($at = \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone')))
     @php($rate = fn ($a, $b) => $b > 0 ? round(100 * $a / $b) . '%' : '—')
     @php($fmt = fn ($v) => $v === null ? '—' : $v)
-    @php($B = \App\Support\BarChart::class)
+    @php($B = \App\Support\Chart::class)
     @php($num = fn ($v) => ['v' => $v, 'text' => number_format($v)])
     @php($pc = fn ($v) => ['v' => $v, 'text' => $v === null ? '—' : $v . '%'])
     <p class="meta">資料時間：{{ $at->format('Y/n/j H:i') }}（每天 05:20 更新）。公開頁 <a href="{{ route('stats') }}">愛諾園現況</a> 只放一部分數字、不放說明，少於 10 人的格子不寫確切數字。</p>
@@ -29,6 +29,9 @@
 
     <section aria-labelledby="ad-members">
         <h2 id="ad-members">活躍交友會員</h2>
+        {{ $B::tiles([['label' => '活躍交友會員', 'text' => number_format($s['members']['total'])], ['label' => '弟兄', 'text' => number_format($s['members']['m'])], ['label' => '姊妹', 'text' => number_format($s['members']['f'])]]) }}
+        <figure class="chart"><figcaption>弟兄、姊妹各有多少比例</figcaption>{{ $B::meters('弟兄和姊妹的大頭照、手機認證、所屬教會比例', [['label' => '大頭照（弟兄）', 'color' => $B::MEN] + $pc($s['members']['m'] ? round(100 * $s['members']['photo']['m'] / $s['members']['m'], 1) : null), ['label' => '大頭照（姊妹）', 'color' => $B::WOMEN] + $pc($s['members']['f'] ? round(100 * $s['members']['photo']['f'] / $s['members']['f'], 1) : null), ['label' => '手機認證有效（弟兄）', 'color' => $B::MEN] + $pc($s['members']['m'] ? round(100 * $s['members']['phone']['m'] / $s['members']['m'], 1) : null), ['label' => '手機認證有效（姊妹）', 'color' => $B::WOMEN] + $pc($s['members']['f'] ? round(100 * $s['members']['phone']['f'] / $s['members']['f'], 1) : null), ['label' => '有填所屬教會（弟兄）', 'color' => $B::MEN] + $pc($s['members']['m'] ? round(100 * $s['members']['church']['m'] / $s['members']['m'], 1) : null), ['label' => '有填所屬教會（姊妹）', 'color' => $B::WOMEN] + $pc($s['members']['f'] ? round(100 * $s['members']['church']['f'] / $s['members']['f'], 1) : null)]) }}</figure>
+        <figure class="chart"><figcaption>最近登入的交友會員</figcaption>{{ $B::columns('最近登入的交友會員人數', ['7 天內', '30 天內', '90 天內', '一年內'], array_map(fn ($k) => $num($s['logins'][$k]), ['d7', 'd30', 'd90', 'd365']), $B::ONE) }}</figure>
         <p class="meta">說明：一年內登入過、沒刪除、沒停權的交友會員（舊站搬來的只算交友會員，不含社群會員；新版註冊的都算）。手機認證「有效」是 12 個月內認證過；新版要有效認證才能用送禮、紙條等會員功能。</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="ad-members">
         <table class="points-table stats-table">
@@ -47,8 +50,10 @@
 
     <section aria-labelledby="ad-age">
         <h2 id="ad-age">年齡、地區、婚姻</h2>
-        <figure class="chart">{{ $B::html('活躍交友會員的年齡分布，弟兄和姊妹', array_column($s['age'], 'band'), [['name' => '弟兄', 'color' => $B::MEN, 'values' => array_map(fn ($a) => $num($a['m']), $s['age'])], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => array_map(fn ($a) => $num($a['f']), $s['age'])]]) }}</figure>
-        <figure class="chart">{{ $B::html('活躍交友會員住在哪裡', array_column($s['region'], 'name'), [['name' => '人數', 'color' => $B::ONE, 'values' => array_map(fn ($r) => $num($r['n']), $s['region'])]]) }}</figure>
+        <figure class="chart">{{ $B::pyramid('活躍交友會員的年齡分布，左邊弟兄、右邊姊妹', array_column($s['age'], 'band'), ['name' => '弟兄', 'color' => $B::MEN, 'values' => array_map(fn ($a) => $num($a['m']), $s['age'])], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => array_map(fn ($a) => $num($a['f']), $s['age'])]) }}</figure>
+        <figure class="chart">{{ $B::bars('活躍交友會員住在哪裡', array_column($s['region'], 'name'), [['name' => '人數', 'color' => $B::ONE, 'values' => array_map(fn ($r) => $num($r['n']), $s['region'])]]) }}</figure>
+        @php($mColor = ['未婚' => $B::VIOLET, '離婚' => $B::ORANGE, '喪偶' => $B::AQUA])
+        <figure class="chart">{{ $B::split('婚姻狀態各佔多少', array_map(fn ($r) => ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '沒填' ? $B::GRAY : $B::GRAY_LIGHT), 'v' => $r['n'], 'text' => number_format($r['n'])], $s['marital'])) }}</figure>
         <p class="meta">說明：年齡用出生年推算；地區照會員填的居住地分區，港澳、中國大陸、其他海外是海外華人。離婚、喪偶後再尋找的會員也不少，公告、活動用語要讓他們覺得被接納。</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="年齡">
         <table class="points-table stats-table">
@@ -72,10 +77,8 @@
 
     <section aria-labelledby="ad-yearly">
         <h2 id="ad-yearly">每年的互動與註冊</h2>
-        <div class="chart-pair">
-        <figure class="chart"><figcaption>禮物（份）</figcaption>{{ $B::html('每年送出的禮物份數', array_column($s['yearly'], 'year'), [['name' => '禮物', 'color' => $B::ONE, 'values' => array_map(fn ($y) => $num($y['gifts']), $s['yearly'])]]) }}</figure>
-        <figure class="chart"><figcaption>紙條（張）</figcaption>{{ $B::html('每年寫的紙條張數', array_column($s['yearly'], 'year'), [['name' => '紙條', 'color' => $B::ONE, 'values' => array_map(fn ($y) => $num($y['notes']), $s['yearly'])]]) }}</figure>
-        </div>
+        <figure class="chart chart-wide">{{ $B::line('每年的禮物份數和紙條張數', array_column($s['yearly'], 'year'), [['name' => '禮物（份）', 'color' => $B::VIOLET, 'values' => array_map(fn ($y) => $num($y['gifts']), $s['yearly'])], ['name' => '紙條（張）', 'color' => $B::ORANGE, 'values' => array_map(fn ($y) => $num($y['notes']), $s['yearly'])]]) }}</figure>
+        <figure class="chart"><figcaption>各年註冊的帳號數</figcaption>{{ $B::columns('各年註冊的帳號數', array_map(fn ($y) => (string) $y['year'], array_slice($s['signups'], -8)), array_map(fn ($y) => $num($y['n']), array_slice($s['signups'], -8)), $B::ONE) }}</figure>
         <p class="meta">說明：今年那一列只算到資料時間，跟去年比要照天數換算。「送過禮物的人」是那一年送過至少一份禮物的會員數，比禮物份數更能看出有多少人在用。</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="每年的互動">
         <table class="points-table stats-table">
@@ -94,8 +97,8 @@
 
     <section aria-labelledby="ad-mf">
         <h2 id="ad-mf">交友裡的男女差異（近 24 個月，異性之間）</h2>
-        <figure class="chart">{{ $B::html('回應比例，弟兄和姊妹', ['送禮後收到回禮', '紙條話題有回覆'], [['name' => '弟兄', 'color' => $B::MEN, 'values' => [$pc($s['gift_back']['m']['pct']), $pc($s['note_reply']['m']['pct'])]], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => [$pc($s['gift_back']['f']['pct']), $pc($s['note_reply']['f']['pct'])]]], 100) }}</figure>
-        <figure class="chart"><figcaption>一年內收過禮物的比例（被看見的機會）</figcaption>{{ $B::html('一年內收過禮物的比例，依年齡，弟兄和姊妹', \App\Services\SiteStats::AGE_BANDS, [['name' => '弟兄', 'color' => $B::MEN, 'values' => array_map(fn ($b) => $pc($s['got_gift']['m'][$b]['pct'] ?? null), \App\Services\SiteStats::AGE_BANDS)], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => array_map(fn ($b) => $pc($s['got_gift']['f'][$b]['pct'] ?? null), \App\Services\SiteStats::AGE_BANDS)]], 100) }}</figure>
+        <figure class="chart">{{ $B::meters('回應比例', [['label' => '送禮後收到回禮（弟兄送的）', 'color' => $B::MEN] + $pc($s['gift_back']['m']['pct']), ['label' => '送禮後收到回禮（姊妹送的）', 'color' => $B::WOMEN] + $pc($s['gift_back']['f']['pct']), ['label' => '紙條話題有回覆（弟兄開的）', 'color' => $B::MEN] + $pc($s['note_reply']['m']['pct']), ['label' => '紙條話題有回覆（姊妹開的）', 'color' => $B::WOMEN] + $pc($s['note_reply']['f']['pct']), ['label' => '前 10% 收禮者拿走的禮物（弟兄）', 'color' => $B::MEN] + $pc($s['top10']['m']['pct']), ['label' => '前 10% 收禮者拿走的禮物（姊妹）', 'color' => $B::WOMEN] + $pc($s['top10']['f']['pct'])]) }}</figure>
+        <figure class="chart"><figcaption>一年內收過禮物的比例（被看見的機會）</figcaption>{{ $B::bars('一年內收過禮物的比例，依年齡，弟兄和姊妹', \App\Services\SiteStats::AGE_BANDS, [['name' => '弟兄', 'color' => $B::MEN, 'values' => array_map(fn ($b) => $pc($s['got_gift']['m'][$b]['pct'] ?? null), \App\Services\SiteStats::AGE_BANDS)], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => array_map(fn ($b) => $pc($s['got_gift']['f'][$b]['pct'] ?? null), \App\Services\SiteStats::AGE_BANDS)]], 100) }}</figure>
         <p class="meta">說明：這一段容易被解讀成壓力，只放後台、不公開。回禮是對方 30 天內回送禮物；紙條回覆是開了話題後對方有回。</p>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="ad-mf">
         <table class="points-table stats-table">
@@ -126,6 +129,7 @@
 
     <section aria-labelledby="ad-love">
         <h2 id="ad-love">愛的見證</h2>
+        {{ $B::tiles([['label' => '篇愛的見證已刊出', 'text' => number_format($s['love_stories'])]]) }}
         <p>已刊出 {{ number_format($s['love_stories']) }} 篇。見證是最有說服力的公開資訊，可以邀請成對的會員投稿。</p>
     </section>
 @endif
