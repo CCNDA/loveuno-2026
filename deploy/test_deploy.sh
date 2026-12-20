@@ -147,7 +147,7 @@ r15=$(T="$T" PORT="$PORT" DEPLOY="$DEPLOY" bash -c "$(declare -f run); run; : to
 bash -c 'sleep 30; : tools/backup-db.sh x' & BPID=$!
 sleep 0.3
 r16=$(run)
-kill "$BPID" 2>/dev/null; wait "$BPID" 2>/dev/null
+pkill -P "$BPID" 2>/dev/null; kill "$BPID" 2>/dev/null; wait "$BPID" 2>/dev/null
 [ "$r16" != 0 ] && grep -q "正在跑，停止部署" "$T/out" && ok "16 別的程序在跑 backup-db.sh 會停" || { bad "16"; cat "$T/out"; }
 
 # 10 設定快取沒生效（首頁版號是舊的）：要報錯
