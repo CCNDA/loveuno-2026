@@ -7,14 +7,15 @@
 @section('content')
 {{-- 公開統計（熊叔叔 2026-12-20「前台只顯示數據」；Asana 1221684498503589）：只放數字，不放解讀。
      每格少於 10 人寫「少於 10」、為了保護別格而遮的寫「不公開」、比例的分母少於 10 不顯示；人數取到 5 的倍數；
-     圖的長度、角度只用顯示出來的數字（Chart::cell）；數字每天清晨更新一次（排程 stats:snapshot）。 --}}
+     圖的長度、角度只用顯示出來的數字（Chart::cell）。
+     讀的是每月一份的公開檔（SiteStats::latestPublic），只有人口組成和每年總數；回應比例、最近登入這種個人行為的數字只在後台（小鹿 12/20 第二輪）。 --}}
 @php($S = \App\Services\SiteStats::class)
 @php($B = \App\Support\Chart::class)
 <h1>愛諾園現況</h1>
 @if (! $s)
     <p>統計資料準備中，請明天再來看看。</p>
 @else
-    <p class="meta">資料更新：{{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；人數四捨五入到 5 的倍數；少於 10 人的格子不寫數字，為了不讓別格被算出來而遮的寫「不公開」。</p>
+    <p class="meta">每月更新一次，這次是 {{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；人數四捨五入到 5 的倍數；少於 10 人的格子不寫數字，為了不讓別格被算出來而遮的寫「不公開」。</p>
 
     <section aria-labelledby="st-members">
         <h2 id="st-members">活躍交友會員</h2>
@@ -23,21 +24,11 @@
         @unless ($S::hidden($mf['m']) || $S::hidden($mf['f']))
         <figure class="chart">{{ $B::pie('弟兄和姊妹各佔多少', [['name' => '弟兄', 'color' => $B::MEN] + $B::cell(null, $mf['m']), ['name' => '姊妹', 'color' => $B::WOMEN] + $B::cell(null, $mf['f'])]) }}</figure>
         @endunless
-        {{-- 最近登入分成不重疊的四段、整組走 cells()（加起來＝活躍交友會員）：累計數兩兩相減會算出小格子（小鹿 12/20） --}}
-        @php($lb = $S::cells($S::loginBands($s['logins'])))
-        <figure class="chart"><figcaption>最近一次登入在多久以前</figcaption>{{ $B::columns('活躍交友會員最近一次登入在多久以前', $S::LOGIN_BANDS, array_map(fn ($t) => $B::cell(null, $t), $lb), $B::ONE) }}</figure>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-members">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">合計</th><th scope="col">弟兄</th><th scope="col">姊妹</th></tr></thead>
             @php($mf = $S::cells(['m' => $s['members']['m'], 'f' => $s['members']['f']]))
             <tbody><tr><td>{{ $S::cell($s['members']['total']) }}</td><td>{{ $mf['m'] }}</td><td>{{ $mf['f'] }}</td></tr></tbody>
-        </table>
-        </div>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="最近登入">
-        <table class="points-table stats-table">
-            <caption>最近一次登入在多久以前</caption>
-            <thead><tr>@foreach ($S::LOGIN_BANDS as $band)<th scope="col">{{ $band }}</th>@endforeach</tr></thead>
-            <tbody><tr>@foreach ($lb as $t)<td>{{ $t }}</td>@endforeach</tr></tbody>
         </table>
         </div>
     </section>
@@ -109,21 +100,6 @@
                 @foreach ($s['yearly'] as $y)
                     <tr><th scope="row">{{ $y['year'] }}@if ($loop->last)（到 {{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('n/j') }}）@endif</th><td>{{ $S::cell($y['gifts']) }}</td><td>{{ $S::cell($y['notes']) }}</td><td>{{ $S::cell($y['senders']) }}</td></tr>
                 @endforeach
-            </tbody>
-        </table>
-        </div>
-    </section>
-
-    <section aria-labelledby="st-reply">
-        <h2 id="st-reply">回應（近 24 個月）</h2>
-        @php($rr = fn ($k, $g) => $B::cell($s[$k][$g]['pct'], $S::pct($s[$k][$g]['pct'], (int) ($s[$k][$g]['people'] ?? 0))))
-        <figure class="chart">{{ $B::meters('有收到回應的比例', [['label' => '紙條話題有回覆（弟兄先開始）', 'color' => $B::MEN] + $rr('note_reply', 'm'), ['label' => '紙條話題有回覆（姊妹先開始）', 'color' => $B::WOMEN] + $rr('note_reply', 'f'), ['label' => '送禮後收到回禮（弟兄送的）', 'color' => $B::MEN] + $rr('gift_back', 'm'), ['label' => '送禮後收到回禮（姊妹送的）', 'color' => $B::WOMEN] + $rr('gift_back', 'f')]) }}</figure>
-        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-reply">
-        <table class="points-table stats-table">
-            <thead><tr><th scope="col"><span class="visually-hidden">項目</span></th><th scope="col">弟兄先開始</th><th scope="col">姊妹先開始</th></tr></thead>
-            <tbody>
-                <tr><th scope="row">紙條話題有收到回覆</th><td>{{ $S::pct($s['note_reply']['m']['pct'], (int) ($s['note_reply']['m']['people'] ?? 0)) }}</td><td>{{ $S::pct($s['note_reply']['f']['pct'], (int) ($s['note_reply']['f']['people'] ?? 0)) }}</td></tr>
-                <tr><th scope="row">送禮物後 30 天內收到回禮</th><td>{{ $S::pct($s['gift_back']['m']['pct'], (int) ($s['gift_back']['m']['people'] ?? 0)) }}</td><td>{{ $S::pct($s['gift_back']['f']['pct'], (int) ($s['gift_back']['f']['people'] ?? 0)) }}</td></tr>
             </tbody>
         </table>
         </div>

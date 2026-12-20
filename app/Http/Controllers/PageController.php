@@ -15,7 +15,7 @@ class PageController extends Controller
     // 愛諾園現況：只讀排程算好的那份（App\Services\SiteStats），開頁不查大表
     public function stats(): View
     {
-        return view('pages.stats', ['s' => \App\Services\SiteStats::latest()]);
+        return view('pages.stats', ['s' => \App\Services\SiteStats::latestPublic()]);
     }
 
     public function contact(): View

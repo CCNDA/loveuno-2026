@@ -258,7 +258,7 @@ class SiteStatsTest extends TestCase
         $this->artisan('stats:snapshot')->assertSuccessful();
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
-        $this->assertSame(6, substr_count($html, 'role="img"'), '登入直條、年齡金字塔、地區橫條、婚姻圓餅、每年折線、回應量表（弟兄少於 10：男女圓餅不畫）');
+        $this->assertSame(4, substr_count($html, 'role="img"'), '年齡金字塔、地區橫條、婚姻圓餅、每年折線（弟兄少於 10：男女圓餅不畫；登入、回應只在後台）');
         $this->assertStringContainsString('class="stat-tiles"', $html);
         $this->assertLessThan(strpos($html, '<table', strpos($html, 'id="st-age"')), strpos($html, 'class="pyr"', strpos($html, 'id="st-age"')), '圖在表格上面');
         // 弟兄只有 1 人：年齡圖上 60 歲以上弟兄不畫條
@@ -352,26 +352,46 @@ class SiteStatsTest extends TestCase
         $this->assertSame(1.0, $s['note_reply']['m']['n']);
     }
 
-    public function test_public_rates_need_ten_people_not_ten_items(): void
+    // 小鹿 12/20 第二輪反例：某性別剛好 10 位各開一個話題、9 個有回 → 90%；下一份唯一沒回的那個回了 → 100%，
+    // 知道其他 9 個的人就推得回那一位。比例（回覆、回禮）和最近登入都是個人行為，前台整個不放、公開檔也不存，只留後台。
+    public function test_reply_rates_and_logins_are_not_public(): void
     {
-        // 小布 12/20 審查 B：一兩位姊妹送了 12 份，前台不能顯示比例（等於公開她們的遭遇）
-        $m = $this->member('男');
+        $men = [];
+        foreach (range(1, 10) as $i) {
+            $men[] = $this->member('男');
+        }
         $f = $this->member('女');
-        $f2 = $this->member('女');
-        foreach (range(1, 6) as $i) {
-            $this->gift($f, $m, now()->subDays(40 + $i));
-            $this->gift($f2, $m, now()->subDays(40 + $i));
+        $threads = [];
+        foreach ($men as $i => $m) {
+            $threads[$i] = $this->note($m, $f);
+            if ($i < 9) {
+                $this->note($f, $m, $threads[$i], 29);
+            }
         }
         SiteStats::snapshot();
-        $s = SiteStats::latest();
-        $this->assertEquals(12, $s['gift_back']['f']['n']);
-        $this->assertEquals(2, $s['gift_back']['f']['people']);
+        $this->assertEquals(90.0, SiteStats::latest()['note_reply']['m']['pct'], '後台照算');
+        $a = $this->get(route('stats'))->assertOk()->getContent();
 
-        $html = $this->get(route('stats'))->assertOk()->getContent();
-        $row = substr($html, strpos($html, '送禮物後 30 天內收到回禮'));
-        $row = substr($row, 0, strpos($row, '</tr>'));
-        $this->assertStringNotContainsString('%', $row, '人數少於 10 不顯示比例：' . $row);
-        $this->assertStringContainsString('—', $row);
+        $this->note($f, $men[9], $threads[9], 1);   // 唯一沒回的那個回了
+        SiteStats::snapshot();
+        $this->assertEquals(100.0, SiteStats::latest()['note_reply']['m']['pct']);
+        $b = $this->get(route('stats'))->assertOk()->getContent();
+
+        foreach ([$a, $b] as $html) {
+            foreach (['meter-row', '紙條話題', '收到回覆', '回禮', '最近一次登入', '7 天內', '>90%<', '>100%<'] as $no) {   // 圓餅圖例的「（100%）」是婚姻只有一類，不是比例
+                $this->assertStringNotContainsString($no, $html, '前台不放：' . $no);
+            }
+        }
+        $this->assertSame($a, $b, '同一個月公開頁一個字都不變');
+        $pub = SiteStats::latestPublic();
+        $this->assertSame(SiteStats::PUBLIC_KEYS, array_keys($pub), '公開檔只存公開欄位');
+        foreach (['note_reply', 'gift_back', 'logins', 'top10', 'got_gift'] as $k) {
+            $this->assertArrayNotHasKey($k, $pub);
+        }
+
+        $admin = $this->member('男');
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($admin)->get(route('admin.stats'))->assertOk()->assertSee('100%');
     }
 
     public function test_age_columns_per_gender_also_hide_a_second_cell(): void
@@ -424,29 +444,6 @@ class SiteStatsTest extends TestCase
         $this->assertStringNotContainsString('21', strip_tags($sec));
     }
 
-    // 小鹿 12/20 反例二：最近登入原本是累計（7 天 10 人、30 天 11 人 → 相減知道第 8～30 天只有 1 人）。改成不重疊的四段、整組遮
-    public function test_login_bands_do_not_allow_differencing(): void
-    {
-        foreach (range(1, 10) as $i) {
-            $this->member('女', 32, ['last_login_at' => now()->subDays(2)]);
-        }
-        $this->member('女', 32, ['last_login_at' => now()->subDays(20)]);
-        foreach (range(1, 12) as $i) {
-            $this->member('男', 40, ['last_login_at' => now()->subDays(200)]);
-        }
-        SiteStats::snapshot();
-        $this->assertSame([10, 1, 0, 12], SiteStats::loginBands(SiteStats::latest()['logins']));
-
-        $html = $this->get(route('stats'))->assertOk()->getContent();
-        $t = substr($html, strpos($html, '<caption>最近一次登入在多久以前</caption>'));
-        $t = substr($t, 0, strpos($t, '</table>'));
-        // 10／1／0／12：兩格少於 10 已經不用次要遮蔽；10 取整寫 10、12 寫 10
-        $this->assertStringContainsString('<tbody><tr><td>10</td><td>少於 10</td><td>少於 10</td><td>10</td></tr></tbody>', $t);
-        foreach (['30 天內', '90 天內', '一年內'] as $cumulative) {
-            $this->assertStringNotContainsString($cumulative, $t, '不再出累計數：' . $cumulative);
-        }
-    }
-
     // 小鹿 12/20：圖的長度、角度只能從顯示出來的字算，不能用原始數字（不然條長洩漏被取整、被遮的數）
     public function test_chart_geometry_uses_shown_text_not_raw_numbers(): void
     {
@@ -458,19 +455,29 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString('弟兄 <b>15</b>（25%）', $pie, '15／60，不是 13／60');
     }
 
-    // 小鹿 12/20：今天、明天各多一人，公開數字不跟著跳 1（取到 5 的倍數）
-    public function test_one_more_member_between_snapshots_does_not_show_as_plus_one(): void
+    // 小鹿 12/20 第二輪：每天的快照相鄰兩份只差一人時，跨過取整邊界就看得出那一人。前台改成每月一份：
+    // 同一個月裡每天排程照算（後台用），公開那份不動；下個月第一次排程才換
+    public function test_public_numbers_change_only_once_a_month(): void
     {
-        foreach (range(1, 21) as $i) {
+        $this->travelTo(now()->setDate(2026, 12, 3)->setTime(5, 20));
+        foreach (range(1, 22) as $i) {
             $this->member('女', 32);
         }
         SiteStats::snapshot();
         $a = $this->get(route('stats'))->assertOk()->getContent();
-        $this->member('女', 32);
+        $this->assertStringContainsString('<td>20</td>', $a);
+
+        $this->travelTo(now()->addDay());
+        $this->member('女', 32);    // 23 人：取整會跳到 25，但公開那份這個月不換
         SiteStats::snapshot();
-        $b = $this->get(route('stats'))->assertOk()->getContent();
-        $grab = fn ($h) => substr($h, strpos($h, '<thead><tr><th scope="col">合計</th>'), 200);
-        $this->assertSame($grab($a), $grab($b), '21 → 22 人，公開的合計都是 20');
+        $this->assertSame(23, SiteStats::latest()['members']['total'], '後台每天照算');
+        $this->assertSame($a, $this->get(route('stats'))->assertOk()->getContent(), '同一個月公開頁不變');
+
+        $this->travelTo(now()->setDate(2027, 1, 1)->setTime(5, 20));
+        SiteStats::snapshot();
+        $c = $this->get(route('stats'))->assertOk()->getContent();
+        $this->assertStringContainsString('<td>25</td>', $c, '下個月第一次排程才換成新的');
+        $this->assertStringContainsString('每月更新一次，這次是 2027/1/1', $c);
     }
 
     public function test_phone_reminder_skips_a_gender_with_no_members(): void

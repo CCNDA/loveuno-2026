@@ -14,6 +14,15 @@ class SiteStats
 {
     public const FILE = 'site-stats.json';
 
+    /**
+     * 前台那份：每月第一次排程時從當天的整份挑出公開欄位另存，整個月不變（小鹿 12/20 第二輪：每天更新的話，
+     * 知道「這兩天只有一個人變動」的人能從數字跳動推回那個人；改成一個月一份，並且只放人口組成這類不隨單一互動跳動的數字）。
+     * 回應比例、最近登入這種「個人行為」的數字不公開，只在後台。
+     */
+    public const PUBLIC_FILE = 'site-stats-public.json';
+
+    public const PUBLIC_KEYS = ['computed_at', 'members', 'age', 'region', 'marital', 'yearly', 'love_stories'];
+
     public const MIN_CELL = 10;
 
     /** 前台數字取到幾的倍數 */
@@ -22,8 +31,6 @@ class SiteStats
     /** 次要遮蔽的格子（本身不少於 10，是為了保護別格才遮）寫這個，不寫「少於 10」以免寫錯（小鹿 12/20） */
     public const SECONDARY = '不公開';
 
-    /** 最近登入分成不重疊的四段（累計的 7／30／90／365 天兩兩相減會算出小格子，小鹿 12/20） */
-    public const LOGIN_BANDS = ['7 天內', '8～30 天', '31～90 天', '91 天～一年'];
 
     /** 回應比例只算「已經有時間回」的：禮物送出滿 30 天、紙條話題開了滿 14 天（小布 12/20 審查 A） */
     public const GIFT_BACK_DAYS = 30;
@@ -199,9 +206,28 @@ class SiteStats
     public static function snapshot(): array
     {
         $data = self::compute();
-        Storage::disk('local')->put(self::FILE, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        $disk = Storage::disk('local');
+        $disk->put(self::FILE, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+
+        // 前台那份一個月換一次：還沒有、或上一份不是這個月算的才換
+        $pub = self::latestPublic();
+        if ($pub === null || substr((string) $pub['computed_at'], 0, 7) !== substr((string) $data['computed_at'], 0, 7)) {
+            $disk->put(self::PUBLIC_FILE, json_encode(array_intersect_key($data, array_flip(self::PUBLIC_KEYS)), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        }
 
         return $data;
+    }
+
+    /** 前台用：這個月的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
+    public static function latestPublic(): ?array
+    {
+        $disk = Storage::disk('local');
+        if (! $disk->exists(self::PUBLIC_FILE)) {
+            return null;
+        }
+        $data = json_decode((string) $disk->get(self::PUBLIC_FILE), true);
+
+        return is_array($data) && isset($data['members']) ? $data : null;
     }
 
     /** 最近一次排程算好的數字；還沒算過回 null */
@@ -232,17 +258,6 @@ class SiteStats
     public static function hidden(string $text): bool
     {
         return str_starts_with($text, '少於') || $text === self::SECONDARY || $text === '—';
-    }
-
-    /** 最近登入：累計數換成不重疊的四段（加起來等於一年內登入的人數＝活躍交友會員） @return list<int> */
-    public static function loginBands(array $l): array
-    {
-        $d7 = (int) ($l['d7'] ?? 0);
-        $d30 = (int) ($l['d30'] ?? 0);
-        $d90 = (int) ($l['d90'] ?? 0);
-        $d365 = (int) ($l['d365'] ?? 0);
-
-        return [$d7, max(0, $d30 - $d7), max(0, $d90 - $d30), max(0, $d365 - $d90)];
     }
 
     /**
