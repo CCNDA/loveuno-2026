@@ -1,0 +1,175 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Profile;
+use App\Models\User;
+use App\Services\SiteStats;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+// 愛諾園現況統計：前台只放數字、後台加說明與經營提醒（熊叔叔 2026-12-20；Asana 1221684498503589）
+class SiteStatsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('local');
+    }
+
+    private function member(string $gender, int $age = 35, array $user = [], array $profile = []): User
+    {
+        $u = User::factory()->create();
+        $u->forceFill(array_merge(['last_login_at' => now()->subDays(3)], $user))->save();
+        Profile::create(array_merge(['user_id' => $u->id, 'gender' => $gender, 'birth_year' => (int) date('Y') - $age], $profile));
+
+        return $u;
+    }
+
+    private function gift(User $from, User $to, $on): void
+    {
+        DB::table('gifts')->insert(['sender_id' => $from->id, 'recipient_id' => $to->id, 'item' => 1, 'sent_on' => $on->toDateString(), 'created_at' => $on, 'updated_at' => $on]);
+    }
+
+    private function note(User $from, User $to, ?int $thread = null): int
+    {
+        $id = DB::table('notes')->insertGetId(['sender_id' => $from->id, 'recipient_id' => $to->id, 'body' => '你好', 'created_at' => now()->subDays(5), 'updated_at' => now()->subDays(5)]);
+        DB::table('notes')->where('id', $id)->update(['thread_id' => $thread ?? $id]);
+
+        return $id;
+    }
+
+    public function test_active_dating_members_exclude_deleted_suspended_dormant_and_community(): void
+    {
+        $this->member('男');
+        $this->member('女', 40, ['legacy_status' => 2]);
+        $this->member('女', 40, ['legacy_status' => null]);                  // 新版註冊：沒有舊站狀態也算
+        $this->member('男', 35, ['legacy_status' => 4]);                     // 舊站社群會員不算
+        $this->member('男', 35, ['last_login_at' => now()->subDays(400)]);  // 超過一年沒登入
+        $this->member('女', 35, ['suspended_at' => now()]);                  // 停權
+        $this->member('女', 35, ['deleted_at' => now()]);                    // 刪除
+
+        $s = SiteStats::compute();
+        $this->assertSame(['m' => 1, 'f' => 2, 'total' => 3], array_intersect_key($s['members'], ['m' => 0, 'f' => 0, 'total' => 0]));
+        // 最近登入不限一年（交友會員、沒刪、沒停權）：3 天前的 3 人、400 天前的 1 人
+        $this->assertSame(3, $s['logins']['d7']);
+        $this->assertSame(3, $s['logins']['d365']);
+    }
+
+    public function test_reply_rates_by_who_started(): void
+    {
+        $m = $this->member('男');
+        $f = $this->member('女');
+        $f2 = $this->member('女');
+        // 弟兄送禮，姊妹 3 天後回送；姊妹 2 送禮給弟兄，沒回
+        $this->gift($m, $f, now()->subDays(20));
+        $this->gift($f, $m, now()->subDays(17));
+        $this->gift($f2, $m, now()->subDays(10));
+        // 弟兄開話題、姊妹回覆；姊妹 2 開話題、沒人回
+        $t = $this->note($m, $f);
+        $this->note($f, $m, $t);
+        $this->note($f2, $m);
+
+        $s = SiteStats::compute();
+        $this->assertSame(100.0, $s['gift_back']['m']['pct']);
+        $this->assertSame(1.0, $s['gift_back']['m']['n']);
+        $this->assertSame(0.0, $s['gift_back']['f']['pct'], '姊妹回送的那份之後弟兄沒再送；姊妹 2 也沒收到回禮');
+        $this->assertSame(100.0, $s['note_reply']['m']['pct']);
+        $this->assertSame(1.0, $s['note_reply']['f']['n'], '姊妹開的話題只有 1 個（她的回覆不是新話題）');
+        $this->assertSame(0.0, $s['note_reply']['f']['pct'], '只算話題的第一張，姊妹的回覆不算她開的話題');
+        $this->assertSame(['mf' => 1, 'fm' => 2], $s['gift_direction']);
+        $this->assertSame(3, array_sum(array_column($s['yearly'], 'gifts')));
+        $this->assertCount(5, $s['yearly'], '近 5 年（含今年）');
+    }
+
+    public function test_public_page_shows_numbers_only_and_hides_small_cells(): void
+    {
+        // 還沒算過：準備中，不是錯誤頁
+        $this->get(route('stats'))->assertOk()->assertSee('統計資料準備中');
+
+        foreach (range(1, 12) as $i) {
+            $this->member('女', 32);
+        }
+        $this->member('男', 70);
+        $this->artisan('stats:snapshot')->assertSuccessful();
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();   // 沒登入也看得到
+        $this->assertStringContainsString('愛諾園現況', $html);
+        $this->assertMatchesRegularExpression('/<td>13<\/td>/', $html, '合計 13 人照實寫');
+        $this->assertStringContainsString('<td>12</td>', $html, '姊妹 12 人照實寫');
+        $this->assertStringContainsString('少於 10', $html, '弟兄只有 1 人：不寫確切數字');
+        $this->assertStringNotContainsString('<td>1</td>', $html);
+        // 前台不放解讀與後台才有的數字
+        foreach (['經營提醒', '說明：', '前 10%', '擇偶年齡', '手機認證'] as $adminOnly) {
+            $this->assertStringNotContainsString($adminOnly, $html, $adminOnly);
+        }
+        // 頁尾有入口
+        $this->assertStringContainsString('href="' . route('stats') . '"', $this->get(route('about'))->getContent());
+    }
+
+    public function test_admin_page_has_explanations_and_reminders_and_is_admin_only(): void
+    {
+        foreach (range(1, 10) as $i) {
+            $this->member($i % 2 ? '男' : '女', 40, ['phone_verified_at' => null]);   // 手機認證都沒有效
+        }
+        $this->artisan('stats:snapshot')->assertSuccessful();
+
+        $this->actingAs($this->member('女'))->get(route('admin.stats'))->assertForbidden();
+
+        $admin = $this->member('男');
+        $admin->forceFill(['is_admin' => true])->save();
+        $html = $this->actingAs($admin)->get(route('admin.stats'))->assertOk()->getContent();
+        $this->assertStringContainsString('經營提醒', $html);
+        $this->assertStringContainsString('說明：', $html);
+        $this->assertStringContainsString('請用公告或簡訊提醒會員重新認證', $html, '手機認證低於 6 成要提醒');
+        // 後台總覽有入口
+        $this->assertStringContainsString('href="' . route('admin.stats') . '"', $this->actingAs($admin)->get(route('admin.home'))->getContent());
+    }
+
+    public function test_reminders_follow_thresholds(): void
+    {
+        $base = [
+            'members' => ['m' => 100, 'f' => 100, 'total' => 200, 'phone' => ['m' => 80, 'f' => 70], 'photo' => ['m' => 0, 'f' => 0], 'church' => ['m' => 0, 'f' => 0]],
+            'age' => array_map(fn ($b) => ['band' => $b, 'm' => 20, 'f' => 20], SiteStats::AGE_BANDS),
+            'gift_back' => ['m' => ['n' => 100, 'pct' => 20.0], 'f' => ['n' => 100, 'pct' => 22.0]],
+            'top10' => ['m' => ['people' => 50, 'pct' => 30.0], 'f' => ['people' => 50, 'pct' => 30.0]],
+            'got_gift' => ['m' => ['29 歲以下' => ['n' => 20, 'pct' => 60.0]]],
+            'yearly' => [['year' => 2025, 'gifts' => 0, 'notes' => 0, 'senders' => 0], ['year' => 2026, 'gifts' => 0, 'notes' => 0, 'senders' => 0]],
+        ];
+        $this->assertSame([], SiteStats::reminders($base), '都在門檻內：沒有提醒');
+
+        $bad = $base;
+        $bad['members']['phone'] = ['m' => 45, 'f' => 36];
+        $bad['age'][0] = ['band' => '29 歲以下', 'm' => 2, 'f' => 1];
+        $bad['gift_back']['f']['pct'] = 30.0;
+        $bad['top10']['f']['pct'] = 41.5;
+        $bad['got_gift']['m']['29 歲以下'] = ['n' => 20, 'pct' => 26.0];
+        $r = implode("\n", SiteStats::reminders($bad));
+        foreach (['男生 45%、女生 36%', '29 歲以下的活躍交友會員只有 3 人', '女生主動送禮', '41.5%', '29 歲以下的男生'] as $want) {
+            $this->assertStringContainsString($want, $r);
+        }
+    }
+
+    public function test_cell_and_pct_hide_small_numbers(): void
+    {
+        $this->assertSame('少於 10', SiteStats::cell(0));
+        $this->assertSame('少於 10', SiteStats::cell(9));
+        $this->assertSame('10', SiteStats::cell(10));
+        $this->assertSame('1,632', SiteStats::cell(1632));
+        $this->assertSame('—', SiteStats::pct(70.0, 9));
+        $this->assertSame('70%', SiteStats::pct(70.0, 10));
+        $this->assertSame('25.3%', SiteStats::pct(25.3, 400));
+    }
+
+    public function test_snapshot_is_scheduled_daily_after_sync(): void
+    {
+        $events = collect(app(Schedule::class)->events())->filter(fn ($e) => str_contains($e->command ?? '', 'stats:snapshot'));
+        $this->assertCount(1, $events);
+        $this->assertSame('20 5 * * *', $events->first()->expression);
+    }
+}

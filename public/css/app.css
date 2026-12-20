@@ -1846,3 +1846,7 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .sent-motion svg, .sent-motion .sm-lid, .sent-motion .sm-spark, .note-paper .note-just-sent, .note-paper .note-just-sent .sent-motion-note { animation: none !important; }
 }
 @media (forced-colors: active) { .sent-motion { display: none; } }
+/* 現況統計（/stats、/admin/stats）：沿用點數表外觀，但第二欄不是點數、不要上紅色；表格置中不要撐滿（熊叔叔 12/20；Asana 1221684498503589） */
+.points-table.stats-table { max-width: 48rem; margin: 8px auto 24px; }
+.points-table.stats-table td:nth-child(2) { color: inherit; }
+.points-table.stats-table caption { padding: 4px 0; color: var(--muted); font-size: .9rem; }

@@ -12,6 +12,12 @@ use Illuminate\View\View;
 // 公開頁（設計稿 PageAbout、PageFaq、PageWebsitePolicy、PageContactUs）：不用登入也看得到
 class PageController extends Controller
 {
+    // 愛諾園現況：只讀排程算好的那份（App\Services\SiteStats），開頁不查大表
+    public function stats(): View
+    {
+        return view('pages.stats', ['s' => \App\Services\SiteStats::latest()]);
+    }
+
     public function contact(): View
     {
         return view('pages.contact');
