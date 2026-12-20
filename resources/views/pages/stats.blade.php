@@ -2,6 +2,7 @@
 
 @section('title', '愛諾園現況')
 @section('main_class', 'wrap wrap-wide center-main page-card stats-page')
+@push('head')<script src="{{ asset('js/chart-motion.js') }}?v={{ $appVersion }}" defer></script>@endpush
 
 @section('content')
 {{-- 公開統計（熊叔叔 2026-12-20「前台只顯示數據」；Asana 1221684498503589）：只放數字，不放解讀。

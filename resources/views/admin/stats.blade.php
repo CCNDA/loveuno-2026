@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', '現況統計')
+@push('head')<script src="{{ asset('js/chart-motion.js') }}?v={{ $appVersion }}" defer></script>@endpush
 
 @section('content')
 {{-- 後台統計（熊叔叔 2026-12-20「後台要顯示說明和經營提醒」；Asana 1221684498503589）：全部數字＋每段說明＋照數字自動產生的經營提醒。

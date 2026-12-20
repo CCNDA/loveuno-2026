@@ -1917,3 +1917,28 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .stat-num { font-size: 1.5rem; }
 }
 @media (forced-colors: active) { .vbar-bar, .pyr-bar, .meter-fill, .lchart-dot { forced-color-adjust: none; background: CanvasText !important; } .meter-track { border: 1px solid CanvasText; } .pie-disc, .chart-swatch { forced-color-adjust: none; } }
+
+/* 現況統計圖表進場動畫（熊叔叔 12/20 選「甲 CSS 進場動畫」）：js/chart-motion.js 在圖表捲進畫面時加 .chart-go，只跑一次。
+   長條從基線長出來、圓餅轉一圈展開、折線從左畫到右、數值與圖例隨後淡入。只用 transform／opacity／clip-path，不改版面、不吃滑鼠。
+   沒加 .chart-go 前就是完整靜態圖；減少動態效果時完全不動；每段「時長＋延遲」都在 1.3 秒內。 */
+@media (prefers-reduced-motion: no-preference) {
+    .chart-go .hbar-bar, .chart-go .pyr-r .pyr-bar, .chart-go .meter-fill { transform-origin: left center; animation: chart-grow-x .7s cubic-bezier(.2, .8, .3, 1) calc(var(--i, 0) * 45ms) both; }
+    .chart-go .pyr-l .pyr-bar { transform-origin: right center; animation: chart-grow-x .7s cubic-bezier(.2, .8, .3, 1) calc(var(--i, 0) * 45ms) both; }
+    .chart-go .vbar-bar { transform-origin: center bottom; animation: chart-grow-y .7s cubic-bezier(.2, .8, .3, 1) calc(var(--i, 0) * 45ms) both; }
+    .chart-go .hbar-val, .chart-go .vbar-val, .chart-go .pyr-val, .chart-go .meter-val { animation: chart-fade .4s ease-out .55s both; }
+    .chart-go .pie-disc { animation: chart-pie .8s cubic-bezier(.2, .8, .3, 1) both; }
+    .chart-go .pie-legend li { animation: chart-fade .4s ease-out calc(.3s + var(--i, 0) * 50ms) both; }
+    .chart-go .lchart-svg { animation: chart-wipe 1s ease-in-out both; }
+    .chart-go .lchart-dot { animation: chart-pop .3s ease-out calc(var(--t, 1) * 1s) both; }
+    .chart-go .lchart-lab { animation: chart-fade .3s ease-out 1s both; }
+    .chart-go .stat-tile { animation: chart-rise .5s ease-out calc(var(--i, 0) * 60ms) both; }
+}
+@keyframes chart-grow-x { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes chart-grow-y { from { transform: scaleY(0); } to { transform: none; } }
+@keyframes chart-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes chart-pie { from { transform: rotate(-200deg) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes chart-wipe { from { clip-path: inset(-8px 100% -8px -8px); } to { clip-path: inset(-8px -8px -8px -8px); } }
+@keyframes chart-pop { from { transform: scale(0); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes chart-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .chart-go, .chart-go * { animation: none !important; } }
+@media print { .chart-go, .chart-go * { animation: none !important; } }

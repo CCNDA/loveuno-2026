@@ -267,4 +267,60 @@ class SiteStatsTest extends TestCase
         $this->assertCount(1, $events);
         $this->assertSame('20 5 * * *', $events->first()->expression);
     }
+
+    public function test_chart_entrance_motion_is_gated_and_only_on_stats_pages(): void
+    {
+        // 熊叔叔 12/20 選「甲 CSS 進場動畫」：只在兩個統計頁載入
+        $admin = $this->member('男');
+        $admin->forceFill(['is_admin' => true])->save();
+        SiteStats::snapshot();
+        $this->get(route('stats'))->assertOk()->assertSee('js/chart-motion.js', false);
+        $this->actingAs($admin)->get(route('admin.stats'))->assertOk()->assertSee('js/chart-motion.js', false);
+        $this->get(route('home'))->assertDontSee('js/chart-motion.js', false);
+
+        $css = file_get_contents(public_path('css/app.css'));
+        $start = strpos($css, '/* 現況統計圖表進場動畫');
+        $this->assertNotFalse($start);
+        $block = substr($css, $start);
+        // 每一條 animation 都包在 no-preference 裡、而且只掛在 .chart-go 底下（沒加 class 前是完整靜態圖）
+        $open = '@media (prefers-reduced-motion: no-preference) {';
+        $this->assertStringContainsString($open, $block);
+        $inner = substr($block, strpos($block, $open) + strlen($open));
+        $inner = substr($inner, 0, strpos($inner, "\n}\n"));
+        $animLines = array_filter(explode("\n", $block), fn ($l) => str_contains($l, 'animation: chart-'));
+        $this->assertGreaterThanOrEqual(10, count($animLines));
+        foreach ($animLines as $l) {
+            $this->assertStringContainsString($l, $inner, '動畫要在 no-preference 裡：' . $l);
+            $this->assertMatchesRegularExpression('/^\s*\.chart-go /', $l);
+        }
+        $this->assertMatchesRegularExpression('/@media \(prefers-reduced-motion: reduce\) \{ \.chart-go, \.chart-go \* \{ animation: none !important; \} \}/', $block);
+        // 時長＋最大延遲（錯開最多 12 個）≤ 1.3 秒
+        preg_match_all('/animation: chart-[a-z-]+ ([.\d]+)s [^;]*?(?: ([.\d]+)s| calc\(([^;]+?)\))? both;/', $block, $m, PREG_SET_ORDER);
+        $this->assertCount(count($animLines), $m);
+        foreach ($m as $hit) {
+            $delay = (float) ($hit[2] ?? 0);
+            if (! empty($hit[3])) {
+                preg_match('/(?:([.\d]+)s \+ )?var\(--([it]), [01]\) \* ([.\d]+)(ms|s)/', $hit[3], $c);
+                $this->assertNotEmpty($c, $hit[0]);
+                $max = $c[2] === 'i' ? 12 : 1;
+                $delay = (float) ($c[1] ?: 0) + $max * (float) $c[3] / ($c[4] === 'ms' ? 1000 : 1);
+            }
+            $this->assertLessThanOrEqual(1.3, (float) $hit[1] + $delay, $hit[0]);
+        }
+        // 只動 transform／opacity／clip-path，顏色不寫死
+        preg_match_all('/@keyframes chart-[a-z-]+ \{([^\n]+)\}/', $block, $k);
+        $this->assertGreaterThanOrEqual(6, count($k[1]));
+        foreach ($k[1] as $frames) {
+            preg_match_all('/([a-z-]+):/', $frames, $props);
+            $this->assertEmpty(array_diff($props[1], ['transform', 'opacity', 'clip-path']), $frames);
+        }
+        $this->assertDoesNotMatchRegularExpression('/#[0-9a-fA-F]{3,6}\b|rgba?\(/', $block);
+
+        // JS：減少動態效果或沒有 IntersectionObserver 就什麼都不做；數字數完寫回原字
+        $js = file_get_contents(public_path('js/chart-motion.js'));
+        $this->assertMatchesRegularExpression("/if \\(reduce \\|\\| !\\('IntersectionObserver' in window\\)\\) \\{ return; \\}/", $js);
+        $this->assertStringContainsString("chart.classList.add('chart-go')", $js);
+        $this->assertStringContainsString('el.textContent = orig', $js);
+        $this->assertStringNotContainsString('innerHTML', $js);
+    }
 }
