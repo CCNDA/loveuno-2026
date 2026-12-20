@@ -87,3 +87,6 @@ Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部}', fu
 
     return $failed > 0 ? 1 : 0;
 })->purpose('本機縮圖補推上 R2');
+
+// 久未登入三段（App\Console\Commands\InactiveStages）：設定沒開（LOVEUNO_INACTIVE_STAGES_ENABLED）就什麼都不做。時間照舊站 check_login_status 04:30
+Schedule::command('members:inactive-stages')->dailyAt('04:30');
