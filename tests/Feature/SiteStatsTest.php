@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Profile;
 use App\Models\User;
 use App\Services\SiteStats;
+use App\Support\BarChart;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -177,6 +178,50 @@ class SiteStatsTest extends TestCase
         $this->assertSame(['少於 10', '少於 10', '50'], SiteStats::cells([3, 4, 50]));
         $this->assertSame(['20', '1,632'], SiteStats::cells([20, 1632]));
         $this->assertSame(['少於 10'], SiteStats::cells([5]));
+    }
+
+    public function test_bar_chart_scales_bars_and_draws_nothing_for_hidden_cells(): void
+    {
+        $html = (string) BarChart::html('測試圖', ['甲', '乙', '丙'], [
+            ['name' => '人數', 'color' => BarChart::ONE, 'values' => [
+                BarChart::cell(200, '200'), BarChart::cell(50, '50'), BarChart::cell(3, '少於 10'),
+            ]],
+        ]);
+        $this->assertStringContainsString('role="img" aria-label="測試圖（確切數字見下方表格）"', $html);
+        $this->assertStringContainsString('--p:1;', $html, '最大的那條滿格');
+        $this->assertStringContainsString('--p:0.25;', $html, '50／200');
+        $this->assertSame(2, substr_count($html, 'class="hbar-bar"'), '被遮的格子不畫條（不然條長就洩漏數字）');
+        $this->assertStringContainsString('title="丙：少於 10"', $html);
+        $this->assertStringNotContainsString('chart-legend', $html, '一個系列不用圖例');
+
+        $two = (string) BarChart::html('兩系列', ['甲'], [
+            ['name' => '弟兄', 'color' => BarChart::MEN, 'values' => [BarChart::cell(40.0, '40%')]],
+            ['name' => '姊妹', 'color' => BarChart::WOMEN, 'values' => [BarChart::cell(null, '—')]],
+        ], 100);
+        $this->assertStringContainsString('chart-legend', $two, '兩個系列要有圖例');
+        $this->assertStringContainsString('--p:0.4;', $two, '比例圖固定以 100 為滿格');
+        $this->assertStringContainsString('title="甲 姊妹：—"', $two);
+        // 名稱會跳脫
+        $this->assertStringContainsString('&lt;b&gt;', (string) BarChart::html('x', ['<b>'], [['name' => 'n', 'color' => BarChart::ONE, 'values' => [BarChart::cell(1, '1')]]]));
+    }
+
+    public function test_pages_show_charts_above_tables(): void
+    {
+        foreach (range(1, 12) as $i) {
+            $this->member('女', 32, [], ['live_place' => '台北市']);
+        }
+        $this->member('男', 70, [], ['live_place' => '台北市']);
+        $this->artisan('stats:snapshot')->assertSuccessful();
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();
+        $this->assertSame(5, substr_count($html, 'class="hbar"'), '年齡、地區、禮物、紙條、回應');
+        $this->assertLessThan(strpos($html, '<table', strpos($html, 'id="st-age"')), strpos($html, 'class="hbar"', strpos($html, 'id="st-age"')), '圖在表格上面');
+        // 弟兄只有 1 人：年齡圖上 60 歲以上弟兄不畫條
+        $this->assertStringContainsString('title="60 歲以上 弟兄：少於 10"><span class="hbar-val">', $html);
+
+        $admin = $this->member('男');
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->assertSame(6, substr_count($this->actingAs($admin)->get(route('admin.stats'))->assertOk()->getContent(), 'class="hbar"'));
     }
 
     public function test_snapshot_is_scheduled_daily_after_sync(): void
