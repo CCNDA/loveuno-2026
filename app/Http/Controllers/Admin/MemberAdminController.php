@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AdminAction;
+use App\Models\AdminMemberNote;
 use App\Models\Diary;
 use App\Models\User;
 use App\Support\AccountDeleter;
@@ -81,6 +82,7 @@ class MemberAdminController extends Controller
             ],
             'points' => DB::table('point_transactions')->where('user_id', $user->id)->orderByDesc('id')->limit(10)->get(),
             'actions' => AdminAction::with('admin')->where('user_id', $user->id)->orderByDesc('id')->get(),
+            'notes' => AdminMemberNote::with('admin')->where('user_id', $user->id)->orderByDesc('id')->get(), // 內部備註（新的在上面）
             // 註銷紀錄：什麼時候、誰做的（本人或管理員）
             'deletion' => DB::table('account_deletions as d')->leftJoin('users as a', 'a.id', '=', 'd.deleted_by')
                 ->where('d.user_id', $user->id)->orderByDesc('d.id')->first(['d.created_at', 'd.deleted_by', 'a.name as by_name']),
@@ -337,6 +339,18 @@ class MemberAdminController extends Controller
     private function guardSuper(Request $request, User $user): void
     {
         abort_if($user->is_super_admin && ! $request->user()->is_super_admin, 403, '最高管理員的資料只有最高管理員能改。');
+    }
+
+    // 內部備註（熊叔叔 12/19 TG；選甲＝一則一則累加、記誰何時寫、舊的不能改）：任何管理員都可以寫，會員看不到
+    public function note(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validateWithBag('note', [
+            'body' => ['required', 'string', 'max:' . AdminMemberNote::MAX],
+        ], ['body.required' => '請寫備註內容。'], ['body' => '備註']);
+        // 前後空白、只有空白的情況由全站的 TrimStrings／ConvertEmptyStringsToNull 處理（只有空白 → null → required 擋下）
+        AdminMemberNote::create(['user_id' => $user->id, 'admin_id' => $request->user()->id, 'body' => $data['body']]);
+
+        return redirect(route('admin.members.show', $user) . '#notes-title')->with('status', '備註加上去了。');
     }
 
     private function back(User $user, string $status): RedirectResponse

@@ -26,6 +26,33 @@
     </dl>
 </section>
 
+<section aria-labelledby="notes-title">
+    <h2 id="notes-title">內部備註</h2>
+    <p class="hint">只有管理員看得到，會員看不到。一則一則累加，寫了就不能改；要更正請再加一則。</p>
+    @if ($notes->isEmpty())
+        <p>還沒有備註。</p>
+    @else
+        <ol class="plain-list admin-notes" reversed>
+            @foreach ($notes as $n)
+                <li id="admin-note-{{ $n->id }}"><p class="admin-note-meta">{{ $n->created_at->shown()->format('Y/n/j H:i') }}　{{ $n->admin?->name ?? '（帳號已不存在）' }}</p>
+                    <p class="admin-note-body">{!! nl2br(e($n->body)) !!}</p></li>
+            @endforeach
+        </ol>
+    @endif
+    @php($bag = $errors->getBag('note'))
+    <form method="POST" action="{{ route('admin.members.notes', $member) }}" class="form" novalidate>
+        @csrf
+        <div class="field">
+            <label for="note-body">加一則備註</label>
+            <textarea id="note-body" name="body" rows="3" maxlength="{{ \App\Models\AdminMemberNote::MAX }}" required data-count
+                      aria-describedby="note-body-count{{ $bag->has('body') ? ' note-body-error' : '' }}" @if ($bag->has('body')) aria-invalid="true" @endif>{{ $bag->any() ? old('body') : '' }}</textarea>
+            <p id="note-body-count" class="char-count" aria-live="off"><span>{{ $bag->any() ? mb_strlen(old('body', '')) : 0 }}</span>/{{ \App\Models\AdminMemberNote::MAX }}</p>
+            @if ($bag->has('body'))<p id="note-body-error" class="field-error" role="alert">{{ $bag->first('body') }}</p>@endif
+        </div>
+        <button type="submit" class="button">加上備註</button>
+    </form>
+</section>
+
 @if ($member->profile)
 <section aria-labelledby="profile-title">
     <h2 id="profile-title">個人資料</h2>
@@ -301,4 +328,5 @@
         </ul>
     @endif
 </section>
+<script src="{{ asset('js/char-count.js') }}?v={{ $appVersion }}" defer></script>
 @endsection
