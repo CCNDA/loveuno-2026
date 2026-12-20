@@ -12,6 +12,7 @@
 
     function countUp(el) {
         var orig = el.textContent;
+        if (/^少於/.test(orig.trim())) { return; } // 「少於 10」不是確切數字，不數（小布 12/20）
         var m = orig.trim().match(NUM);
         if (!m) { return; }
         var dec = m[3] ? m[3].length - 1 : 0;

@@ -66,7 +66,8 @@ class Chart
     {
         $out = '<ul class="stat-tiles">';
         foreach ($tiles as $t) {
-            $out .= '<li class="stat-tile"><span class="stat-num">' . e($t['text']) . '</span><span class="stat-label">' . e($t['label']) . '</span></li>';
+            // 數字會從 0 數上來（js/chart-motion.js），讀屏讀旁邊不動的那一份（小布 12/20）
+            $out .= '<li class="stat-tile"><span class="stat-num" aria-hidden="true">' . e($t['text']) . '</span><span class="visually-hidden">' . e($t['text']) . '</span><span class="stat-label">' . e($t['label']) . '</span></li>';
         }
 
         return new HtmlString($out . '</ul>');
@@ -183,12 +184,13 @@ class Chart
         $out = self::open('lchart', $title) . (count($series) > 1 ? self::legend($series) : '') . '<div class="lchart-plot">';
         $out .= '<svg class="lchart-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">';
         $out .= '<line x1="0" x2="100" y1="100" y2="100" class="lchart-base" vector-effect="non-scaling-stroke"/>';
-        foreach ($series as $s) {
+        foreach ($series as $si => $s) {
+            $dash = $si > 0 ? ' stroke-dasharray="6 4"' : '';   // 第二條起虛線：高對比模式下線都同色也分得出來（小布 12/20）
             $pts = [];
             foreach ($s['values'] as $i => $c) {
                 if ($c['v'] === null) {   // 被遮的年份：線斷開
                     if (count($pts) > 1) {
-                        $out .= '<polyline fill="none" stroke="' . e($s['color']) . '" points="' . implode(' ', $pts) . '" vector-effect="non-scaling-stroke"/>';
+                        $out .= '<polyline fill="none" stroke="' . e($s['color']) . '"' . $dash . ' points="' . implode(' ', $pts) . '" vector-effect="non-scaling-stroke"/>';
                     }
                     $pts = [];
 
@@ -197,7 +199,7 @@ class Chart
                 $pts[] = $x($i) . ',' . $y($c['v']);
             }
             if (count($pts) > 1) {
-                $out .= '<polyline fill="none" stroke="' . e($s['color']) . '" points="' . implode(' ', $pts) . '" vector-effect="non-scaling-stroke"/>';
+                $out .= '<polyline fill="none" stroke="' . e($s['color']) . '"' . $dash . ' points="' . implode(' ', $pts) . '" vector-effect="non-scaling-stroke"/>';
             }
         }
         $out .= '</svg>';

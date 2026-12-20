@@ -37,9 +37,10 @@ class SiteStatsTest extends TestCase
         DB::table('gifts')->insert(['sender_id' => $from->id, 'recipient_id' => $to->id, 'item' => 1, 'sent_on' => $on->toDateString(), 'created_at' => $on, 'updated_at' => $on]);
     }
 
-    private function note(User $from, User $to, ?int $thread = null): int
+    private function note(User $from, User $to, ?int $thread = null, int $daysAgo = 30): int
     {
-        $id = DB::table('notes')->insertGetId(['sender_id' => $from->id, 'recipient_id' => $to->id, 'body' => '你好', 'created_at' => now()->subDays(5), 'updated_at' => now()->subDays(5)]);
+        $at = now()->subDays($daysAgo);
+        $id = DB::table('notes')->insertGetId(['sender_id' => $from->id, 'recipient_id' => $to->id, 'body' => '你好', 'created_at' => $at, 'updated_at' => $at]);
         DB::table('notes')->where('id', $id)->update(['thread_id' => $thread ?? $id]);
 
         return $id;
@@ -54,6 +55,9 @@ class SiteStatsTest extends TestCase
         $this->member('男', 35, ['last_login_at' => now()->subDays(400)]);  // 超過一年沒登入
         $this->member('女', 35, ['suspended_at' => now()]);                  // 停權
         $this->member('女', 35, ['deleted_at' => now()]);                    // 刪除
+        $this->member('男', 35, ['is_admin' => true]);                       // 管理員（小布 12/20 第 2 點）
+        $this->member('女', 35, ['is_demo' => true]);                        // 示範帳號
+        $this->member('女', 35, ['legacy_id' => 1020171]);                  // 小芯測試帳號（網站測試員）
 
         $s = SiteStats::compute();
         $this->assertSame(['m' => 1, 'f' => 2, 'total' => 3], array_intersect_key($s['members'], ['m' => 0, 'f' => 0, 'total' => 0]));
@@ -68,9 +72,9 @@ class SiteStatsTest extends TestCase
         $f = $this->member('女');
         $f2 = $this->member('女');
         // 弟兄送禮，姊妹 3 天後回送；姊妹 2 送禮給弟兄，沒回
-        $this->gift($m, $f, now()->subDays(20));
-        $this->gift($f, $m, now()->subDays(17));
-        $this->gift($f2, $m, now()->subDays(10));
+        $this->gift($m, $f, now()->subDays(60));
+        $this->gift($f, $m, now()->subDays(57));
+        $this->gift($f2, $m, now()->subDays(50));
         // 弟兄開話題、姊妹回覆；姊妹 2 開話題、沒人回
         $t = $this->note($m, $f);
         $this->note($f, $m, $t);
@@ -79,6 +83,8 @@ class SiteStatsTest extends TestCase
         $s = SiteStats::compute();
         $this->assertSame(100.0, $s['gift_back']['m']['pct']);
         $this->assertSame(1.0, $s['gift_back']['m']['n']);
+        $this->assertSame(2.0, $s['gift_back']['f']['people'], '姊妹送禮的有 2 人（各 1 份）');
+        $this->assertSame(1.0, $s['note_reply']['f']['people']);
         $this->assertSame(0.0, $s['gift_back']['f']['pct'], '姊妹回送的那份之後弟兄沒再送；姊妹 2 也沒收到回禮');
         $this->assertSame(100.0, $s['note_reply']['m']['pct']);
         $this->assertSame(1.0, $s['note_reply']['f']['n'], '姊妹開的話題只有 1 個（她的回覆不是新話題）');
@@ -324,5 +330,104 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString("querySelectorAll('main [role=\"img\"], main .stat-tiles')", $js);
         $this->assertStringContainsString('el.textContent = orig', $js);
         $this->assertStringNotContainsString('innerHTML', $js);
+    }
+
+    public function test_reply_rates_skip_samples_still_inside_the_waiting_period(): void
+    {
+        // 小布 12/20 審查 A：還沒滿 30 天的禮物、還沒滿 14 天的話題，對方還來得及回，不能算「沒回」
+        $m = $this->member('男');
+        $f = $this->member('女');
+        $this->gift($m, $f, now()->subDays(40));     // 滿 30 天、沒回 → 算
+        $this->gift($m, $f, now()->subDays(29));     // 還在 30 天內 → 不算
+        $this->gift($m, $f, now()->subDays(3));      // 不算
+        $this->note($m, $f, null, 20);               // 滿 14 天、沒回 → 算
+        $this->note($m, $f, null, 13);               // 不算
+        $this->note($m, $f, null, 1);                // 不算
+
+        $s = SiteStats::compute();
+        $this->assertSame(1.0, $s['gift_back']['m']['n']);
+        $this->assertSame(0.0, $s['gift_back']['m']['pct']);
+        $this->assertSame(1.0, $s['note_reply']['m']['n']);
+    }
+
+    public function test_public_rates_need_ten_people_not_ten_items(): void
+    {
+        // 小布 12/20 審查 B：一兩位姊妹送了 12 份，前台不能顯示比例（等於公開她們的遭遇）
+        $m = $this->member('男');
+        $f = $this->member('女');
+        $f2 = $this->member('女');
+        foreach (range(1, 6) as $i) {
+            $this->gift($f, $m, now()->subDays(40 + $i));
+            $this->gift($f2, $m, now()->subDays(40 + $i));
+        }
+        SiteStats::snapshot();
+        $s = SiteStats::latest();
+        $this->assertEquals(12, $s['gift_back']['f']['n']);
+        $this->assertEquals(2, $s['gift_back']['f']['people']);
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();
+        $row = substr($html, strpos($html, '送禮物後 30 天內收到回禮'));
+        $row = substr($row, 0, strpos($row, '</tr>'));
+        $this->assertStringNotContainsString('%', $row, '人數少於 10 不顯示比例：' . $row);
+        $this->assertStringContainsString('—', $row);
+    }
+
+    public function test_age_columns_per_gender_also_hide_a_second_cell(): void
+    {
+        // 小布 12/20 第 1 點：每個性別那一欄也走 cells()（只有一格少於 10 時連最小的另一格一起遮）
+        foreach (range(1, 12) as $i) {
+            $this->member('男', 35);
+        }
+        foreach (range(1, 15) as $i) {
+            $this->member('男', 45);
+        }
+        foreach (range(1, 11) as $i) {
+            $this->member('男', 55);
+        }
+        foreach (range(1, 13) as $i) {
+            $this->member('男', 65);
+        }
+        $this->member('男', 25);                    // 29 歲以下只有 1 人
+        SiteStats::snapshot();
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();
+        $table = substr($html, strpos($html, '<th scope="row">29 歲以下</th>'));
+        $table = substr($table, 0, strpos($table, '</tbody>'));
+        // 弟兄欄 1／12／15／11／13：只有 29 歲以下一格少於 10 → 其餘最小的 50～59 歲（11）也要遮
+        $this->assertStringNotContainsString('<td>11</td>', $table, '50～59 歲的 11 要被次要遮蔽');
+        foreach (['12', '15', '13'] as $n) {
+            $this->assertStringContainsString("<td>{$n}</td>", $table);
+        }
+    }
+
+    public function test_phone_reminder_skips_a_gender_with_no_members(): void
+    {
+        // 小布 12/20 C2：某一性別 0 人時不要印成「男生 %」
+        $base = [
+            'members' => ['m' => 0, 'f' => 100, 'phone' => ['m' => 0, 'f' => 30]],
+            'age' => [['band' => '29 歲以下', 'm' => 0, 'f' => 50]],
+            'gift_back' => [], 'top10' => [], 'got_gift' => [], 'yearly' => [],
+        ];
+        $text = implode("\n", SiteStats::reminders($base));
+        $this->assertStringContainsString('手機認證還有效的只有女生 30%', $text);
+        $this->assertStringNotContainsString('男生 %', $text);
+    }
+
+    public function test_tiles_give_screen_readers_the_final_number_and_second_line_is_dashed(): void
+    {
+        // 小布 12/20 C3：數字跳動時讀屏不要唸到中間值；第 6 點：第二條折線虛線
+        $html = (string) Chart::tiles([['label' => '活躍交友會員', 'text' => '1,632']]);
+        $this->assertStringContainsString('<span class="stat-num" aria-hidden="true">1,632</span><span class="visually-hidden">1,632</span>', $html);
+
+        $line = (string) Chart::line('每年', ['2025', '2026'], [
+            ['name' => '禮物', 'color' => Chart::VIOLET, 'values' => [['v' => 10, 'text' => '10'], ['v' => 20, 'text' => '20']]],
+            ['name' => '紙條', 'color' => Chart::ORANGE, 'values' => [['v' => 5, 'text' => '5'], ['v' => 8, 'text' => '8']]],
+        ]);
+        $this->assertSame(1, substr_count($line, 'stroke-dasharray'), '只有第二條是虛線');
+        $this->assertMatchesRegularExpression('/stroke="' . Chart::ORANGE . '" stroke-dasharray="6 4"/', $line);
+
+        // C1：「少於 10」不數
+        $js = file_get_contents(public_path('js/chart-motion.js'));
+        $this->assertStringContainsString("if (/^少於/.test(orig.trim())) { return; }", $js);
     }
 }

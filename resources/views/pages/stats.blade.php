@@ -41,14 +41,16 @@
 
     <section aria-labelledby="st-age">
         <h2 id="st-age">年齡</h2>
-        @php($ageCells = fn ($g) => array_map(fn ($a) => $B::cell($a[$g], $S::cell($a[$g])), $s['age']))
+        {{-- 每個性別那一欄也走 cells()：哪天出生年變必填，各欄加總就等於公開人數，只遮一格就算得回來（小布 12/20 第 1 點） --}}
+        @php($ageText = ['m' => $S::cells(array_column($s['age'], 'm')), 'f' => $S::cells(array_column($s['age'], 'f'))])
+        @php($ageCells = fn ($g) => array_map(fn ($a, $t) => $B::cell($a[$g], $t), $s['age'], $ageText[$g]))
         <figure class="chart">{{ $B::pyramid('活躍交友會員的年齡分布，左邊弟兄、右邊姊妹', array_column($s['age'], 'band'), ['name' => '弟兄', 'color' => $B::MEN, 'values' => $ageCells('m')], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => $ageCells('f')]) }}</figure>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-age">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">年齡</th><th scope="col">弟兄</th><th scope="col">姊妹</th></tr></thead>
             <tbody>
-                @foreach ($s['age'] as $a)
-                    <tr><th scope="row">{{ $a['band'] }}</th><td>{{ $S::cell($a['m']) }}</td><td>{{ $S::cell($a['f']) }}</td></tr>
+                @foreach ($s['age'] as $i => $a)
+                    <tr><th scope="row">{{ $a['band'] }}</th><td>{{ $ageText['m'][$i] }}</td><td>{{ $ageText['f'][$i] }}</td></tr>
                 @endforeach
             </tbody>
         </table>
@@ -111,14 +113,14 @@
 
     <section aria-labelledby="st-reply">
         <h2 id="st-reply">回應（近 24 個月）</h2>
-        @php($rr = fn ($k, $g) => $B::cell($s[$k][$g]['pct'], $S::pct($s[$k][$g]['pct'], (int) $s[$k][$g]['n'])))
+        @php($rr = fn ($k, $g) => $B::cell($s[$k][$g]['pct'], $S::pct($s[$k][$g]['pct'], (int) ($s[$k][$g]['people'] ?? 0))))
         <figure class="chart">{{ $B::meters('有收到回應的比例', [['label' => '紙條話題有回覆（弟兄先開始）', 'color' => $B::MEN] + $rr('note_reply', 'm'), ['label' => '紙條話題有回覆（姊妹先開始）', 'color' => $B::WOMEN] + $rr('note_reply', 'f'), ['label' => '送禮後收到回禮（弟兄送的）', 'color' => $B::MEN] + $rr('gift_back', 'm'), ['label' => '送禮後收到回禮（姊妹送的）', 'color' => $B::WOMEN] + $rr('gift_back', 'f')]) }}</figure>
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-reply">
         <table class="points-table stats-table">
             <thead><tr><th scope="col"><span class="visually-hidden">項目</span></th><th scope="col">弟兄先開始</th><th scope="col">姊妹先開始</th></tr></thead>
             <tbody>
-                <tr><th scope="row">紙條話題有收到回覆</th><td>{{ $S::pct($s['note_reply']['m']['pct'], (int) $s['note_reply']['m']['n']) }}</td><td>{{ $S::pct($s['note_reply']['f']['pct'], (int) $s['note_reply']['f']['n']) }}</td></tr>
-                <tr><th scope="row">送禮物後 30 天內收到回禮</th><td>{{ $S::pct($s['gift_back']['m']['pct'], (int) $s['gift_back']['m']['n']) }}</td><td>{{ $S::pct($s['gift_back']['f']['pct'], (int) $s['gift_back']['f']['n']) }}</td></tr>
+                <tr><th scope="row">紙條話題有收到回覆</th><td>{{ $S::pct($s['note_reply']['m']['pct'], (int) ($s['note_reply']['m']['people'] ?? 0)) }}</td><td>{{ $S::pct($s['note_reply']['f']['pct'], (int) ($s['note_reply']['f']['people'] ?? 0)) }}</td></tr>
+                <tr><th scope="row">送禮物後 30 天內收到回禮</th><td>{{ $S::pct($s['gift_back']['m']['pct'], (int) ($s['gift_back']['m']['people'] ?? 0)) }}</td><td>{{ $S::pct($s['gift_back']['f']['pct'], (int) ($s['gift_back']['f']['people'] ?? 0)) }}</td></tr>
             </tbody>
         </table>
         </div>

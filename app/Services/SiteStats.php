@@ -15,8 +15,25 @@ class SiteStats
 
     public const MIN_CELL = 10;
 
+    /** 回應比例只算「已經有時間回」的：禮物送出滿 30 天、紙條話題開了滿 14 天（小布 12/20 審查 A） */
+    public const GIFT_BACK_DAYS = 30;
+
+    public const NOTE_WAIT_DAYS = 14;
+
+    /** 經營提醒的門檻（小布 12/20 建議集中一處；熊叔叔要調整只改這裡） */
+    public const REMIND = [
+        'phone_pct' => 60,       // 手機認證還有效的比例低於這個 %
+        'young_share' => 0.1,    // 29 歲以下佔比低於這個
+        'gift_back_ratio' => 1.5, // 女生回禮率是男生的幾倍以上
+        'top10_pct' => 40,       // 前 10% 女生拿走的禮物 % 以上
+        'young_got_pct' => 40,   // 29 歲以下男生一年內收過禮物的 % 低於這個
+        'yearly_drop' => 0.8,    // 今年照天數換算不到去年的幾成
+    ];
+
     // 「活躍交友會員」：沒刪除、沒停權、一年內有登入；舊站搬來的只算交友會員（舊站 status 2），新版註冊的沒有舊站狀態也算
-    private const DATING = "u.deleted_at is null and u.suspended_at is null and (u.legacy_status is null or u.legacy_status = 2)";
+    // 管理員、示範帳號、小芯的兩個測試帳號（網站測試員一、二；舊站編號 1020171、1020290）不算會員（小布 12/20 審查第 2 點）
+    private const DATING = "u.deleted_at is null and u.suspended_at is null and (u.legacy_status is null or u.legacy_status = 2)"
+        . " and u.is_demo = 0 and u.is_admin = 0 and (u.legacy_id is null or u.legacy_id not in (1020171, 1020290))";
 
     private const ACTIVE = self::DATING . ' and u.last_login_at >= now() - interval 365 day';
 
@@ -90,18 +107,19 @@ class SiteStats
             $yearly[] = ['year' => $y, 'gifts' => (int) ($gy[$y]['gifts'] ?? 0), 'notes' => (int) ($ny[$y]['notes'] ?? 0), 'senders' => (int) ($gy[$y]['senders'] ?? 0)];
         }
 
-        // 紙條：近 24 個月開的話題（主題那一張 id = thread_id），對方有沒有回
-        $noteReply = $byGender($all("select ps.gender g, count(*) n, round(100 * avg(t.replied), 1) pct from (
+        // 紙條：近 24 個月、而且開了滿 14 天的話題（主題那一張 id = thread_id），對方有沒有回；people＝開話題的人數（前台門檻看人數）
+        $noteReply = $byGender($all("select ps.gender g, count(*) n, count(distinct t.sender_id) people, round(100 * avg(t.replied), 1) pct from (
                 select r.sender_id, exists(select 1 from notes x where x.thread_id = r.id and x.sender_id <> r.sender_id) replied
-                from notes r where r.id = r.thread_id and r.created_at >= now() - interval 24 month) t
-            join profiles ps on ps.user_id = t.sender_id group by ps.gender"));
+                from notes r where r.id = r.thread_id and r.created_at >= now() - interval 24 month
+                    and r.created_at < now() - interval " . self::NOTE_WAIT_DAYS . ' day) t
+            join profiles ps on ps.user_id = t.sender_id group by ps.gender'));
 
-        // 禮物：近 24 個月異性之間，對方 30 天內有沒有回送
-        $giftBack = $byGender($all("select g, count(*) n, round(100 * avg(back), 1) pct from (
-                select ps.gender g, exists(select 1 from gifts g2 where g2.sender_id = g.recipient_id and g2.recipient_id = g.sender_id
+        // 禮物：近 24 個月、而且送出滿 30 天（對方回送的期限已過）的異性之間，對方 30 天內有沒有回送；people＝送禮人數
+        $giftBack = $byGender($all("select g, count(*) n, count(distinct sender_id) people, round(100 * avg(back), 1) pct from (
+                select ps.gender g, g.sender_id, exists(select 1 from gifts g2 where g2.sender_id = g.recipient_id and g2.recipient_id = g.sender_id
                     and g2.sent_on between g.sent_on and g.sent_on + interval 30 day) back
                 from gifts g join profiles ps on ps.user_id = g.sender_id join profiles pr on pr.user_id = g.recipient_id
-                where g.sent_on >= curdate() - interval 24 month and " . self::OPPOSITE . ') t group by g'));
+                where g.sent_on >= curdate() - interval 24 month and g.sent_on <= curdate() - interval " . self::GIFT_BACK_DAYS . ' day and ' . self::OPPOSITE . ') t group by g'));
 
         $gapRows = $byGender($all("select ps.gender g, count(*) n,
                 round(avg(cast(pr.birth_year as signed) - cast(ps.birth_year as signed)), 1) younger,
@@ -155,8 +173,8 @@ class SiteStats
             'region' => array_map(fn ($r) => ['name' => $r, 'n' => (int) ($regionMap[$r]['n'] ?? 0)], self::REGIONS),
             'marital' => array_map(fn ($r) => ['name' => (string) $r['k'], 'n' => (int) $r['n']], $maritalRows),
             'yearly' => $yearly,
-            'note_reply' => $pair($noteReply, ['n', 'pct']),
-            'gift_back' => $pair($giftBack, ['n', 'pct']),
+            'note_reply' => $pair($noteReply, ['n', 'people', 'pct']),
+            'gift_back' => $pair($giftBack, ['n', 'people', 'pct']),
             'gift_direction' => ['mf' => (int) ($mf['mf'] ?? 0), 'fm' => (int) ($mf['fm'] ?? 0)],
             'age_gap' => $pair($gapRows, ['n', 'younger', 'older_pct']),
             'got_gift' => $got,
@@ -222,7 +240,7 @@ class SiteStats
         return $pct === null || ($base ?? 0) < self::MIN_CELL ? '—' : rtrim(rtrim(number_format($pct, 1), '0'), '.') . '%';
     }
 
-    /** 後台的經營提醒：照數字自動產生，門檻寫在每一條裡 */
+    /** 後台的經營提醒：照數字自動產生，門檻在上面的 REMIND */
     public static function reminders(array $s): array
     {
         $out = [];
@@ -230,31 +248,33 @@ class SiteStats
         $rate = fn (int $a, int $b) => $b > 0 ? round(100 * $a / $b) : null;
         $pm = $rate($mem['phone']['m'], $mem['m']);
         $pf = $rate($mem['phone']['f'], $mem['f']);
-        if (($pm !== null && $pm < 60) || ($pf !== null && $pf < 60)) {
-            $out[] = "手機認證還有效的只有男生 {$pm}%、女生 {$pf}%（低於 6 成）。新版要手機認證才能用會員功能，請用公告或簡訊提醒會員重新認證，不然正式上線後活躍會員會掉一大截。";
+        $lim = self::REMIND['phone_pct'];
+        if (($pm !== null && $pm < $lim) || ($pf !== null && $pf < $lim)) {
+            $who = implode('、', array_filter([$pm !== null ? "男生 {$pm}%" : null, $pf !== null ? "女生 {$pf}%" : null]));
+            $out[] = "手機認證還有效的只有{$who}（低於 " . ($lim / 10) . ' 成）。新版要手機認證才能用會員功能，請用公告或簡訊提醒會員重新認證，不然正式上線後活躍會員會掉一大截。';
         }
         $young = $s['age'][0]['m'] + $s['age'][0]['f'];
         $ageTotal = array_sum(array_map(fn ($a) => $a['m'] + $a['f'], $s['age']));
-        if ($ageTotal > 0 && $young / $ageTotal < 0.1) {
+        if ($ageTotal > 0 && $young / $ageTotal < self::REMIND['young_share']) {
             $out[] = '29 歲以下的活躍交友會員只有 ' . $young . ' 人（佔 ' . round(100 * $young / $ageTotal) . '%，低於 1 成），年輕族群要另外經營（教會青年團契、校園）。';
         }
         $gm = $s['gift_back']['m']['pct'] ?? null;
         $gf = $s['gift_back']['f']['pct'] ?? null;
-        if ($gm !== null && $gf !== null && $gf >= 1.5 * $gm) {
+        if ($gm !== null && $gf !== null && $gf >= self::REMIND['gift_back_ratio'] * $gm) {
             $out[] = "女生主動送禮，30 天內收到回禮的有 {$gf}%，是男生（{$gm}%）的 1.5 倍以上。可以在新版放「主動打個招呼」的提示，鼓勵姊妹先開口。";
         }
         $tf = $s['top10']['f']['pct'] ?? null;
-        if ($tf !== null && $tf >= 40) {
+        if ($tf !== null && $tf >= self::REMIND['top10_pct']) {
             $out[] = "收禮最多的前 10% 女生拿走了 {$tf}% 的禮物（4 成以上），曝光很集中。推薦名單可以輪替、讓新會員和較少被看見的人也排得到前面。";
         }
         $ym = $s['got_gift']['m']['29 歲以下'] ?? null;
-        if ($ym !== null && $ym['n'] >= self::MIN_CELL && $ym['pct'] < 40) {
+        if ($ym !== null && $ym['n'] >= self::MIN_CELL && $ym['pct'] < self::REMIND['young_got_pct']) {
             $out[] = "29 歲以下的男生，一年內收過禮物的只有 {$ym['pct']}%（不到 4 成），很容易覺得沒人理而離開。可以考慮給新會員的見面禮、或推薦給年齡相近的姊妹。";
         }
         $y = $s['yearly'];
         if (count($y) >= 2) {
             [$prev, $cur] = [$y[count($y) - 2], $y[count($y) - 1]];
-            if ($prev['gifts'] > 0 && $cur['gifts'] < 0.8 * $prev['gifts'] * (int) date('z') / 365) {
+            if ($prev['gifts'] > 0 && $cur['gifts'] < self::REMIND['yearly_drop'] * $prev['gifts'] * (int) date('z') / 365) {
                 $out[] = "今年到目前的禮物 {$cur['gifts']} 份，照天數換算比去年（{$prev['gifts']} 份）少 2 成以上，互動在下滑，可以安排活動或公告帶動。";
             }
         }
