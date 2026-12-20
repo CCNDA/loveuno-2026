@@ -1804,6 +1804,12 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .emoji-grid button:hover { background: var(--banner); }
 .emoji-grid img { width: 40px; height: 40px; }
 
+/* 後台內部備註（Asana 1221672018784145）：一則一則累加，新的在上面 */
+.admin-notes { list-style: none; padding-left: 0; }
+.admin-notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.admin-note-meta { margin: 0; font-size: .85rem; color: var(--muted); }
+.admin-note-body { margin: 2px 0 0; overflow-wrap: anywhere; }
+
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；
    傳紙條 → 回到紙條串，剛送出的那張紙條輕輕落下貼上，右上角蓋一個愛心封蠟（約 0.75 秒）。
