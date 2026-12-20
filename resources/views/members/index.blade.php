@@ -71,12 +71,12 @@
             <li class="member-card">
                 @include('partials.avatar', ['user' => $m, 'size' => 'xl'])
                 <div class="member-card-main">
-                    <p class="member-name">{{ $m->name }}</p>
                     @php($g = $m->profile->gender)
                     @php($level = auth()->user()->friendLevelWith($m))
+                    {{-- 好友關係放在名字旁邊、不折行（熊叔叔 2026-12-20：接在地區年齡後面會被折成兩行，不鮮明） --}}
+                    <p class="member-name">{{ $m->name }}@if ($level > 0) <span class="member-level">{{ \App\Models\Friendship::LEVELS[$level] }}</span>@endif</p>
                     <p class="member-where">@include('partials.gender-icon', ['gender' => $g])
-                        {{ collect([$m->profile->genderLabel(), $m->profile->live_place, $m->profile->ageLabel()])->filter()->implode(' / ') }}
-                        @if ($level > 0)<span class="member-level">{{ \App\Models\Friendship::LEVELS[$level] }}</span>@endif</p>
+                        {{ collect([$m->profile->genderLabel(), $m->profile->live_place, $m->profile->ageLabel()])->filter()->implode(' / ') }}</p>
                     @php($line = ($m->profile->headline ?? '') !== '' ? $m->profile->headline : $m->profile->intro)
                     @if ($line)<p class="excerpt">{{ \Illuminate\Support\Str::limit($line, 40) }}</p>@endif
                     <a class="pill-link" href="{{ route('members.show', $m) }}"><span aria-hidden="true">👤</span> 看完整資料<span class="visually-hidden">：{{ $m->name }}</span></a>

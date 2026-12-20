@@ -823,7 +823,7 @@ html.fs-large { font-size: 118.75%; }
 .wall-author .gender-icon { margin: 0 0 0 2px; }
 .gender-m { color: #1a7f9c; }
 .gender-f { color: #b5452f; }
-.member-level { margin-left: 6px; color: #b5452f; } /* 設計稿珊瑚色字太淡，加深到 5.34:1 */
+.member-level { display: inline-block; margin-left: 6px; padding: 0 8px; border: 1px solid #f3c6b9; border-radius: 999px; background: #fdeee9; color: #b5452f; font-size: .8rem; font-weight: 600; line-height: 1.6; white-space: nowrap; vertical-align: .12em; } /* 名字旁的關係小標章（熊叔叔 12/20）；字 #b5452f 對底 #fdeee9 4.82:1 */
 .member-card-main .pill-link { margin-top: 6px; }
 @media (max-width: 30rem) { .friends-panel { padding: 12px; } .friends-panel .member-grid { grid-template-columns: 1fr; } }
 
