@@ -86,6 +86,18 @@ class InactiveStages extends Command
 
     public static function candidates(int $stage, Carbon $now): Builder
     {
+        $q = self::eligible($stage, $now);
+
+        // 一年那段舊站是最近的先（login_date DESC），其他舊的先
+        $q->orderBy('last_login_at', $stage === self::YEAR ? 'desc' : 'asc')->orderBy('id');
+
+        return $q->limit(max(0, (int) config("loveuno.inactive_stages.limits.{$stage}", 0)));
+    }
+
+    // 這一段的資格條件（不含排序、每天上限）。candidates() 拿它挑人，apply() 領取時也用同一組條件再核一次：
+    // 查完名單到真的寄之間，會員可能剛好登入、被停權、被刪（小鹿 12/20 跨模型審查第二輪）
+    public static function eligible(int $stage, Carbon $now): Builder
+    {
         [$from, $to] = self::window($stage, $now);
         $q = User::query()
             ->whereNull('deleted_at')
@@ -105,10 +117,7 @@ class InactiveStages extends Command
             $q->where('legacy_dormant_hidden', false)->where('legacy_profile_hidden', false);
         }
 
-        // 一年那段舊站是最近的先（login_date DESC），其他舊的先
-        $q->orderBy('last_login_at', $stage === self::YEAR ? 'desc' : 'asc')->orderBy('id');
-
-        return $q->limit(max(0, (int) config("loveuno.inactive_stages.limits.{$stage}", 0)));
+        return $q;
     }
 
     // 先改資料再寄信：信寄失敗不會明天又寄一次。
@@ -121,7 +130,9 @@ class InactiveStages extends Command
         if ($stage >= self::YEAR) {
             $fill['legacy_dormant_hidden'] = true;
         }
-        $claimed = User::query()->whereKey($u->getKey())->where('inactive_stage', '<', $stage)->update($fill);
+        // 一句 UPDATE 同時核對資格（最後登入時間還在這段的時間窗、沒停權沒刪、段數還比這段小）：
+        // 會員在查名單之後登入了，這裡就影響 0 列，不寄、也不藏
+        $claimed = self::eligible($stage, $now)->whereKey($u->getKey())->update($fill);
         if ($claimed !== 1) {
             return false;
         }
