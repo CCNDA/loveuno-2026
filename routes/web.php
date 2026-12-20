@@ -157,7 +157,8 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::post('/me/cover-preset', [AlbumController::class, 'coverPreset'])->name('cover.preset'); // 個人化封面 10 選 1
     Route::patch('/me/cover-preset/fields', [AlbumController::class, 'patchCoverPreset'])->middleware('throttle:120,1,autosave')->name('cover.preset.patch');
     Route::delete('/me/album/{photo}', [AlbumController::class, 'destroy'])->whereNumber('photo')->name('album.destroy');
-    Route::get('/album/{photo}', [AlbumController::class, 'show'])->whereNumber('photo')->name('album.show');
+    // 讀圖限流（Asana 1220767466375779，熊叔叔 12/19 甲案）：每位會員每分鐘 180 次，跟 photos.show 共用額度（photo-read）
+    Route::get('/album/{photo}', [AlbumController::class, 'show'])->whereNumber('photo')->middleware('throttle:180,1,photo-read')->name('album.show');
     // 即時存檔（REST，PATCH 只送改的欄位；熊叔叔 11/5）
     Route::patch('/me/profile/fields', [ProfileController::class, 'patchProfile'])->middleware('throttle:120,1,autosave')->name('profile.patch');
     Route::get('/bible/verse', [ProfileController::class, 'bibleVerse'])->middleware('throttle:120,1,bible')->name('bible.verse'); // 最愛經文自動帶出
@@ -216,7 +217,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::get('/me/photo', [PhotoController::class, 'edit'])->defaults('kind', 'photo')->name('photo.edit');
     Route::post('/me/photo', [PhotoController::class, 'update'])->defaults('kind', 'photo')->middleware('throttle:10,60,photo-upload')->name('photo.update');
     Route::delete('/me/photo', [PhotoController::class, 'destroy'])->defaults('kind', 'photo')->name('photo.destroy');
-    Route::get('/photos/{user}', [PhotoController::class, 'show'])->defaults('kind', 'photo')->name('photos.show');
+    Route::get('/photos/{user}', [PhotoController::class, 'show'])->defaults('kind', 'photo')->middleware('throttle:180,1,photo-read')->name('photos.show');
     // 個人化封面改成「個人相簿」裡 10 選 1（cover.preset）；自己上傳封面 11/5 熊叔叔「自己上傳拿掉」
     Route::redirect('/me/cover', '/me/album#cover-title');
 
@@ -250,6 +251,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
         Route::post('/members/{user}/rename', [\App\Http\Controllers\Admin\MemberAdminController::class, 'rename'])->whereNumber('user')->name('admin.members.rename');
         Route::post('/members/{user}/phone-verify', [\App\Http\Controllers\Admin\MemberAdminController::class, 'phoneVerify'])->whereNumber('user')->name('admin.members.phone-verify');
         Route::post('/members/{user}/role', [\App\Http\Controllers\Admin\MemberAdminController::class, 'role'])->whereNumber('user')->name('admin.members.role');
+        Route::post('/members/{user}/notes', [\App\Http\Controllers\Admin\MemberAdminController::class, 'note'])->whereNumber('user')->name('admin.members.notes'); // 內部備註：只有新增
         Route::post('/members/{user}/delete', [\App\Http\Controllers\Admin\MemberAdminController::class, 'destroy'])->whereNumber('user')->name('admin.members.delete');
         Route::get('/feedback', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'index'])->name('admin.feedback');
         Route::get('/feedback/export', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'export'])->name('admin.feedback.export');

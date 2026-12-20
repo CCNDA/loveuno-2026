@@ -68,7 +68,7 @@ class PushTest extends TestCase
         });
         $this->assertSame(1, PushSubscription::count()); // 410 的訂閱刪掉了
 
-        $this->actingAs($b)->getJson('/push/summary')->assertOk()->assertJson(['body' => '您有 1 封新紙條。']);
+        $this->actingAs($b)->getJson('/push/summary')->assertOk()->assertJson(['title' => $a->name . ' 傳了一張紙條給您', 'body' => '']);
     }
 
     public function test_vapid_signature_verifies_with_public_key(): void

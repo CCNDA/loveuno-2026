@@ -105,7 +105,12 @@ class NoteController extends Controller
         $note->thread_id = $root?->id; // 新主題：存好以後由 Note 自己把 thread_id 補成自己的 id
         $note->save();
         Friendship::raiseByNotes($me, $user); // 互傳紙條夠多：普通好友 → 聊天好友
-        defer(fn () => WebPush::notify($user)); // 有開推播的裝置
+        defer(fn () => WebPush::notify($user, [ // 有開推播的裝置；不放紙條內容
+            'title' => $me->name . ($root ? ' 回覆了您的紙條' : ' 傳了一張紙條給您'),
+            'body' => '',
+            'url' => route('notes.thread', $note->thread_id ?? $note->id) . '#note-' . $note->id,
+            'counted' => true,
+        ]));
         if ($user->notify_email) { // 帳號設定「Email 通知」；回應送出後才寄，不拖慢送出
             defer(fn () => $user->notify(new NewActivity('一張新紙條', route('notes.index'))));
         }

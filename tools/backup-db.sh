@@ -22,3 +22,4 @@ fi
 mv "$tmp" "$f"
 n=$(find "$DIR" -name "$DB-*.sql.gz" -mtime +"$KEEP_DAYS" -print -delete | wc -l)
 echo "$(date '+%F %T') ✅ $(basename "$f") $(du -h "$f" | cut -f1)；刪掉超過 $KEEP_DAYS 天的 $n 份；目前 $(find "$DIR" -name "$DB-*.sql.gz" | wc -l) 份"
+echo "BACKUP_FILE=$f"   # deploy/deploy.sh 只認這一行（固定格式、絕對路徑）

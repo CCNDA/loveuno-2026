@@ -88,7 +88,7 @@ class Note extends Model
         $t = trim((string) $this->title);
 
         // 不用 Str::limit：它算顯示寬度，中文一字算 2，只會剩 10 字
-        $b = trim(preg_replace('/\s+/u', ' ', (string) $this->body));
+        $b = trim(preg_replace('/\s+/u', ' ', \App\Support\LuEmoji::plain($this->body)));
 
         return $t !== '' ? $t : (mb_strlen($b) > 20 ? mb_substr($b, 0, 20) . '…' : $b);
     }
