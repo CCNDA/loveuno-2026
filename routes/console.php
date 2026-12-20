@@ -89,4 +89,5 @@ Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部}', fu
 })->purpose('本機縮圖補推上 R2');
 
 // 久未登入三段（App\Console\Commands\InactiveStages）：設定沒開（LOVEUNO_INACTIVE_STAGES_ENABLED）就什麼都不做。時間照舊站 check_login_status 04:30
-Schedule::command('members:inactive-stages')->dailyAt('04:30');
+// withoutOverlapping：前一天那次還沒跑完（例如寄信很慢）就不再開第二支（小鹿 12/20 跨模型審查）；真的同時跑，apply() 的條件 UPDATE 也只讓一支寄
+Schedule::command('members:inactive-stages')->dailyAt('04:30')->withoutOverlapping(120);
