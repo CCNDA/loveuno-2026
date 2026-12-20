@@ -320,6 +320,8 @@ class SiteStatsTest extends TestCase
         $js = file_get_contents(public_path('js/chart-motion.js'));
         $this->assertMatchesRegularExpression("/if \\(reduce \\|\\| !\\('IntersectionObserver' in window\\)\\) \\{ return; \\}/", $js);
         $this->assertStringContainsString("chart.classList.add('chart-go')", $js);
+        // 大數字列是真的文字、沒有 role=img，也要被看到才會數上來（12/20 錄影時發現漏掉）
+        $this->assertStringContainsString("querySelectorAll('main [role=\"img\"], main .stat-tiles')", $js);
         $this->assertStringContainsString('el.textContent = orig', $js);
         $this->assertStringNotContainsString('innerHTML', $js);
     }

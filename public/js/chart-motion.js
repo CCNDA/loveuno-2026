@@ -57,7 +57,8 @@
         });
     }, { threshold: 0.2 });
 
-    Array.prototype.forEach.call(document.querySelectorAll('main [role="img"]'), function (chart) {
+    // 圖表（role="img"）和大數字列（.stat-tiles 是真的文字，不是 role="img"）
+    Array.prototype.forEach.call(document.querySelectorAll('main [role="img"], main .stat-tiles'), function (chart) {
         prepare(chart);
         io.observe(chart);
     });
