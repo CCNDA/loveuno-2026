@@ -67,7 +67,9 @@ return Application::configure(basePath: dirname(__DIR__))
                         abort(403, '請先填好個人資料。');
                     }
 
-                    return redirect()->route('profile.edit')->with('status', '最後一步：請填好個人資料（標「必填」的都要選），都選好帳號就開通了（會自動存檔）。');
+                    return \App\Support\Onboarding::nextRoute($u) === 'profile.edit'
+                        ? redirect()->route('profile.edit')->with('status', '還差一步：請填好個人資料和自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。')
+                        : redirect()->route('profile.intro')->with('status', \App\Support\Onboarding::TO_INTRO_STATUS);
                 }
 
                 return $next($request);

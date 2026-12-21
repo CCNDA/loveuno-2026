@@ -50,7 +50,7 @@ class OnboardingFlowTest extends TestCase
             $this->actingAs($u)->get($path)->assertRedirect(route('profile.edit'));
         }
         // 個人資料頁本身、帳號設定、登出要能進
-        $this->actingAs($u)->get(route('profile.edit'))->assertOk()->assertSee('填好個人資料就開通了')->assertSee('aria-current="step"', false);
+        $this->actingAs($u)->get(route('profile.edit'))->assertOk()->assertSee('填好個人資料和自我介紹就開通了')->assertSee('aria-current="step"', false);
         $this->actingAs($u)->get(route('center.account'))->assertOk();
     }
 
@@ -72,7 +72,16 @@ class OnboardingFlowTest extends TestCase
         $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + array_diff_key($this->validOptions(), ['drinking' => 1]))->assertSessionHasErrors('drinking');
         $this->assertNull($u->fresh()->profile_completed_at);
 
+        // 個人資料填完還不算開通（熊叔叔 12/21：自我介紹也要）→ 帶去自我介紹頁；其他會員頁也導去自我介紹
         $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())
+            ->assertRedirect(route('profile.intro'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->get('/notes')->assertRedirect(route('profile.intro'));
+        $this->actingAs($u->fresh())->get(route('profile.intro'))->assertOk()->assertSee('寫好自我介紹就開通了');
+        // 自我介紹太短不能開通
+        $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm(['intro' => '太短']))->assertSessionHasErrors('intro');
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm())
             ->assertRedirect(route('home'))->assertSessionHas('status');
         $this->assertNotNull($u->fresh()->profile_completed_at);
         $this->actingAs($u->fresh())->get('/me')->assertStatus(302)->assertRedirectContains('/members/');
@@ -100,16 +109,37 @@ class OnboardingFlowTest extends TestCase
                 $this->assertNull($u->fresh()->profile_completed_at, "填到 $k 還不能開通");
             }
         }
+        // 個人資料最後一欄 → 轉自我介紹（還沒開通）
+        $res->assertJsonPath('redirect', route('profile.intro'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $intro = $this->introForm();
+        $ik = array_key_last($intro);
+        foreach ($intro as $k => $v) {
+            $res = $this->actingAs($u->fresh())->patchJson(route('profile.intro.patch'), [$k => $v])->assertOk();
+            if ($k !== $ik) {
+                $res->assertJsonMissingPath('redirect');
+            }
+        }
         $res->assertJsonPath('redirect', route('home'));
         $this->assertNotNull($u->fresh()->profile_completed_at);
         $this->actingAs($u->fresh())->get('/notes')->assertOk();
+    }
+
+    public function test_intro_first_then_profile_opens_on_profile_save(): void
+    {
+        $u = $this->newMember();
+        $this->actingAs($u)->put(route('profile.intro.update'), $this->introForm())->assertRedirect(route('profile.edit'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('home'));
+        $this->assertNotNull($u->fresh()->profile_completed_at);
     }
 
     public function test_no_welcome_note_when_sender_not_configured(): void
     {
         config(['loveuno.welcome_sender_id' => 0]);
         $u = $this->newMember();
-        $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('home'));
+        $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('profile.intro'));
+        $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm())->assertRedirect(route('home'));
         $this->assertNotNull($u->fresh()->profile_completed_at);
         $this->assertSame(0, Note::where('recipient_id', $u->id)->count());
     }
