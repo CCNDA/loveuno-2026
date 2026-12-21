@@ -22,7 +22,7 @@ class FeedbackController extends Controller
     public function create(Request $request): View
     {
         return view('feedback.create', [
-            'from' => self::safePage((string) $request->query('from', '')),
+            'from' => self::fromQuery($request),
             'maxMb' => self::maxUploadMb(),
         ]);
     }
@@ -82,6 +82,14 @@ class FeedbackController extends Controller
     }
 
     // 只收本站的路徑（/ 開頭、不是 //），不收外部網址：不然「送出後回到原頁」會被拿來轉到別的網站
+    // 網址上的 from：只收字串（?from[]=a 這種陣列當空的，不要強轉字串觸發 500；小雙 12/22 審），再過 safePage
+    public static function fromQuery(Request $request): string
+    {
+        $from = $request->query('from');
+
+        return is_string($from) ? self::safePage($from) : '';
+    }
+
     public static function safePage(string $page, int $depth = 0): string
     {
         $page = trim($page);
@@ -90,7 +98,7 @@ class FeedbackController extends Controller
         }
         // 從回饋頁本身按「回報問題」會變成 /feedback?from=/feedback?from=…：拆開取最裡面真正的頁（小秘 12/21 SEO 檢查：無限網址）
         $parts = parse_url($page);
-        if (is_array($parts) && rtrim($parts['path'] ?? '', '/') === '/feedback') {
+        if (is_array($parts) && strtolower(rtrim($parts['path'] ?? '', '/')) === '/feedback') {
             parse_str($parts['query'] ?? '', $q);
 
             return $depth < 5 && is_string($q['from'] ?? null) ? self::safePage($q['from'], $depth + 1) : '';

@@ -20,6 +20,9 @@ class Seo
         'love-stories.index', 'love-stories.show', 'news.index', 'news.show',
     ];
 
+    // 真的有分頁的列表頁：canonical 只在這幾頁保留第 2 頁以後的 page（其他頁加 ?page=999 不能變成另一個網址；小雙 12/22 審）
+    public const PAGINATED_ROUTES = ['love-stories.index', 'news.index'];
+
     public static function base(): string
     {
         return rtrim((string) config('app.url'), '/');
@@ -32,7 +35,7 @@ class Seo
         return $name !== null && in_array($name, self::NOINDEX_ROUTES, true);
     }
 
-    // 這一頁的 canonical：APP_URL＋路徑（不帶查詢字串，只保留第 2 頁以後的 page）；不是公開頁回 null（不輸出）
+    // 這一頁的 canonical：APP_URL＋路徑（不帶查詢字串；列表頁只保留第 2 頁以後的 page）；不是公開頁回 null（不輸出）
     public static function canonical(Request $request): ?string
     {
         $name = $request->route()?->getName();
@@ -42,7 +45,7 @@ class Seo
         $path = trim($request->path(), '/');
         $url = self::base().($path === '' ? '/' : '/'.$path);
         $page = $request->query('page');
-        if (is_string($page) && ctype_digit($page) && (int) $page > 1) {
+        if (in_array($name, self::PAGINATED_ROUTES, true) && is_string($page) && ctype_digit($page) && (int) $page > 1) {
             $url .= '?page='.(int) $page;
         }
 

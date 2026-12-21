@@ -39,6 +39,12 @@ class SeoPagesTest extends TestCase
         $this->get('/news?page=1')->assertSee('<link rel="canonical" href="https://beta.example.test/news">', false);
         $this->get('/login')->assertDontSee('rel="canonical"', false);
         $this->get('/feedback')->assertDontSee('rel="canonical"', false);
+        // 只有列表頁保留 page；其他公開頁的 ?page= 要去掉（小雙 12/22 審反例 3）
+        $this->get('/about?page=999')->assertSee('<link rel="canonical" href="https://beta.example.test/about">', false);
+        $this->get('/love-stories?page=3')->assertSee('<link rel="canonical" href="https://beta.example.test/love-stories?page=3">', false);
+        // 公開路由但內容不存在 → 404 錯誤頁不能有 canonical（小雙 12/22 審反例 2）
+        $this->get('/news/999999')->assertNotFound()->assertDontSee('rel="canonical"', false);
+        $this->get('/love-stories/999999')->assertNotFound()->assertDontSee('rel="canonical"', false);
     }
 
     public function test_sitemap_lists_only_public_published_pages(): void
@@ -48,6 +54,7 @@ class SeoPagesTest extends TestCase
         $pending = LoveStory::forceCreate(['submitter_id' => $author->id, 'title' => '見證乙', 'body' => str_repeat('感謝主', 20), 'status' => 'pending']);
         $pub = Announcement::forceCreate(['title' => '公告甲', 'body' => '內容', 'published_at' => now()->subDay()]);
         $draft = Announcement::forceCreate(['title' => '公告乙', 'body' => '內容', 'published_at' => null]);
+        $future = Announcement::forceCreate(['title' => '公告丙', 'body' => '內容', 'published_at' => now()->addDay()]);
 
         $res = $this->get('/sitemap.xml')->assertOk();
         $this->assertStringStartsWith('application/xml', $res->headers->get('Content-Type'));
@@ -56,7 +63,7 @@ class SeoPagesTest extends TestCase
         foreach (['/', '/about', '/faq', '/love-stories', '/news', '/love-stories/'.$ok->id, '/news/'.$pub->id] as $p) {
             $this->assertStringContainsString('<loc>https://beta.example.test'.$p.'</loc>', $xml, $p);
         }
-        foreach (['/love-stories/'.$pending->id.'<', '/news/'.$draft->id.'<', '/login', '/feedback', '/register'] as $p) {
+        foreach (['/love-stories/'.$pending->id.'<', '/news/'.$draft->id.'<', '/news/'.$future->id.'<', '/login', '/feedback', '/register'] as $p) {
             $this->assertStringNotContainsString($p, $xml, $p);
         }
     }
@@ -76,6 +83,9 @@ class SeoPagesTest extends TestCase
         $this->assertSame('/about', FeedbackController::safePage('/feedback?from=%2Fabout'));
         $this->assertSame('/about', FeedbackController::safePage('/feedback?from='.urlencode('/feedback?from='.urlencode('/about'))));
         $this->assertSame('', FeedbackController::safePage('/feedback'));
+        // 大小寫不同也要拆（小雙 12/22 審反例 1a）
+        $this->assertSame('/about', FeedbackController::safePage('/Feedback?from=%2Fabout'));
+        $this->assertSame('/about', FeedbackController::safePage('/FEEDBACK/?from=%2Fabout'));
         $this->assertSame('', FeedbackController::safePage('/feedback?from=https%3A%2F%2Fevil.test'));
         // 套太多層就放棄，不會遞迴到底
         $deep = '/about';
@@ -83,6 +93,13 @@ class SeoPagesTest extends TestCase
             $deep = '/feedback?from='.urlencode($deep);
         }
         $this->assertSame('', FeedbackController::safePage($deep));
+    }
+
+    // ?from[]=a 陣列：回饋頁照常 200，不能 500（小雙 12/22 審反例 1b）
+    public function test_feedback_page_with_array_from_is_ok(): void
+    {
+        $this->get('/feedback?from[]=a')->assertOk();
+        $this->get('/feedback?from[x]=%2Fabout')->assertOk();
     }
 
     public function test_beta_banner_feedback_link_on_feedback_page_keeps_original_from(): void
