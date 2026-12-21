@@ -223,7 +223,7 @@ class OnboardingFlowTest extends TestCase
     // 小雙 12/21 必修 2：新會員點得開歡迎紙條、不用互送禮物就能回；協會帳號沒手機、沒檔案、暫停也一樣
     public function test_new_member_can_open_and_reply_to_welcome_note(): void
     {
-        $sender = User::factory()->phoneUnverified()->create(['name' => '愛諾園小幫手', 'is_active' => false]);
+        $sender = User::factory()->create(['name' => '愛諾園小幫手', 'is_active' => false]); // 協會帳號：暫停（不進名單）、沒有個人檔案；要登入回信所以手機認證過
         config(['loveuno.welcome_sender_id' => $sender->id]);
         $u = $this->newMember($this->validOptions() + $this->introFilledValues());
         $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()))
@@ -234,6 +234,11 @@ class OnboardingFlowTest extends TestCase
         $page->assertDontSee('要先互送禮物')->assertDontSee('要檢舉的話');
         $this->actingAs($u)->post(route('notes.store', $sender), ['thread' => $note->id, 'body' => '謝謝！'])->assertRedirect();
         $this->assertSame(2, Note::where('thread_id', $note->id)->count());
+
+        // 協會帳號（暫停中、不在名單）登入也能回會員（小布 12/21 複審）
+        $this->actingAs($sender)->get(route('notes.thread', $note))->assertOk()->assertDontSee('要先互送禮物');
+        $this->actingAs($sender)->post(route('notes.store', $u), ['thread' => $note->id, 'body' => '不客氣，有問題再問我們。'])->assertRedirect();
+        $this->assertSame(3, Note::where('thread_id', $note->id)->count());
     }
 
     public function test_welcome_status_does_not_mention_note_when_no_sender(): void
