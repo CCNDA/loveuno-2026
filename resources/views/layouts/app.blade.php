@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@hasSection('title')@yield('title')｜@endif愛諾園</title>
     <meta name="description" content="@yield('description', '愛諾園：基督徒單身交友，用信仰認識彼此。')">
+    @php($canonical = \App\Support\Seo::canonical(request()))
+    @if ($canonical)<link rel="canonical" href="{{ $canonical }}">@endif
     @stack('head')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ $appVersion }}">
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
@@ -39,7 +41,7 @@
     <a class="skip-link" href="#main">跳到主要內容</a>
 
     {{-- 公測橫幅（熊叔叔 11/23 10:0x TG 選甲；全站匯入後資料是真的，不能再說示範資料） --}}
-    <p class="demo-banner" role="note">這是新版愛諾園的<strong>公測站</strong>，資料跟舊站同步。有問題請按『<a href="{{ route('feedback.create', ['from' => request()->getRequestUri()]) }}" target="_blank" rel="noopener">回報問題<span class="visually-hidden">（開新分頁）</span></a>』告訴我們。</p>
+    <p class="demo-banner" role="note">這是新版愛諾園的<strong>公測站</strong>，資料跟舊站同步。有問題請按『<a href="{{ route('feedback.create', ['from' => request()->routeIs('feedback.*') ? (string) request()->query('from', '') : request()->getRequestUri()]) }}" target="_blank" rel="noopener">回報問題<span class="visually-hidden">（開新分頁）</span></a>』告訴我們。</p>
 
     @sectionMissing('bare')
     <header class="site-header">

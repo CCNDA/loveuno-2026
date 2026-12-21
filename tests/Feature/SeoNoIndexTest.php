@@ -14,7 +14,7 @@ class SeoNoIndexTest extends TestCase
     public function test_off_by_default_no_header(): void
     {
         $this->get('/')->assertHeaderMissing('X-Robots-Tag');
-        $this->get('/login')->assertHeaderMissing('X-Robots-Tag');
+        $this->get('/about')->assertHeaderMissing('X-Robots-Tag');  // /login 不管開關都 noindex（Seo::NOINDEX_ROUTES）
     }
 
     public function test_on_every_kind_of_response_has_noindex(): void

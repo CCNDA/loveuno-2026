@@ -32,6 +32,9 @@ use Illuminate\Support\Facades\Route;
 // 沒登入：介紹頁；登入後：日記牆（好友推薦＋日記卡片）
 Route::get('/', HomeController::class)->name('home');
 Route::view('/rules', 'rules')->name('rules');
+// sitemap.xml、robots.txt（小秘 12/21 SEO 檢查）：照 APP_URL 指網域，所以用程式產生、不放 public/ 靜態檔
+Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'sitemap'])->name('sitemap');
+Route::get('/robots.txt', [\App\Http\Controllers\SitemapController::class, 'robots'])->name('robots');
 // 公開頁（設計稿 PageAbout、PageFaq、PageWebsitePolicy、隱私權政策、PageContactUs）
 Route::view('/about', 'pages.about')->name('about');
 Route::view('/faq', 'pages.faq')->name('faq');

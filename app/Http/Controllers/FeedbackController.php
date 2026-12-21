@@ -82,11 +82,18 @@ class FeedbackController extends Controller
     }
 
     // 只收本站的路徑（/ 開頭、不是 //），不收外部網址：不然「送出後回到原頁」會被拿來轉到別的網站
-    public static function safePage(string $page): string
+    public static function safePage(string $page, int $depth = 0): string
     {
         $page = trim($page);
         if ($page === '' || $page[0] !== '/' || str_starts_with($page, '//') || str_contains($page, '\\') || preg_match('/[\x00-\x1f]/', $page)) {
             return '';
+        }
+        // 從回饋頁本身按「回報問題」會變成 /feedback?from=/feedback?from=…：拆開取最裡面真正的頁（小秘 12/21 SEO 檢查：無限網址）
+        $parts = parse_url($page);
+        if (is_array($parts) && rtrim($parts['path'] ?? '', '/') === '/feedback') {
+            parse_str($parts['query'] ?? '', $q);
+
+            return $depth < 5 && is_string($q['from'] ?? null) ? self::safePage($q['from'], $depth + 1) : '';
         }
 
         return mb_substr($page, 0, 300);
