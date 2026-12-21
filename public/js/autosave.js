@@ -159,9 +159,13 @@
                     names.forEach(function (n) { setError(n, ''); });
                     var msg = '✓ ' + savedWord + '：' + (whole ? labelOf(name) : names.map(labelOf).filter(Boolean).join('、'));
                     if (res.j.note) { msg += '　' + res.j.note; }
-                    if (res.j.redirect && /^\//.test(new URL(res.j.redirect, location.href).pathname) && new URL(res.j.redirect, location.href).origin === location.origin) {
-                        location.href = res.j.redirect; // 個人資料填齊、帳號剛開通：轉到首頁顯示歡迎（2026-12-21）
-                        return;
+                    if (typeof res.j.redirect === 'string' && res.j.redirect) { // 個人資料填齊、帳號剛開通：轉到首頁顯示歡迎（2026-12-21）
+                        var to = null;
+                        try { to = new URL(res.j.redirect, location.href); } catch (e) { to = null; } // 不合法網址就不轉
+                        if (to && to.origin === location.origin && (to.protocol === 'https:' || to.protocol === 'http:')) {
+                            location.href = to.href;
+                            return;
+                        }
                     }
                     if (res.j.reload) {
                         try { sessionStorage.setItem('lu-toast', msg); } catch (e) { /* 存不了就算了 */ }

@@ -25,6 +25,11 @@ class HomeController extends Controller
         if (\App\Support\Phone::expireIfDue($me) || $me->phone_verified_at === null) {
             return redirect()->route('phone.notice'); // 電郵驗證好了，接著驗證手機（熊叔叔 10/29）
         }
+        if (! \App\Support\Onboarding::done($me)) { // 還沒開通：動態牆也不給看，先去填個人資料（小雙 12/21）
+            abort_if($request->header('X-Wall-More') === '1' || $request->expectsJson(), 403);
+
+            return \App\Support\Onboarding::redirectFor($me);
+        }
 
         $blocked = $me->blockRelatedIds();
         // 動態牆（熊叔叔 2026-11-05）：舊站心情日記、代禱兩個服務放在一起；可以只看朋友、只看某一種

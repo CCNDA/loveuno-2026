@@ -57,6 +57,7 @@ class RegisterTest extends TestCase
 
         $user = User::where('email', 'new+church@example.com')->firstOrFail();
         $this->assertNull($user->email_verified_at);
+        $this->assertNull($user->profile_completed_at); // 註冊建出來的是還沒開通（小雙 12/21）
         $this->assertFalse($user->is_demo);
         $this->assertTrue(Hash::check('long-enough-pw', $user->password));
         $this->assertSame('女', $user->profile->gender);

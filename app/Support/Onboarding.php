@@ -17,7 +17,11 @@ class Onboarding
 
     public const TO_INTRO_STATUS = '個人資料好了！最後一步：寫好自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。';
 
-    public const WELCOME_STATUS = '帳號開通了，歡迎來到愛諾園！我們傳了一張歡迎紙條給您，可以到「傳紙條」看看。';
+    public const WELCOME_STATUS = '帳號開通了，歡迎來到愛諾園！';
+
+    public const WELCOME_NOTE_STATUS = '帳號開通了，歡迎來到愛諾園！我們傳了一張歡迎紙條給您，可以到「傳紙條」看看。';
+
+    public const TO_PROFILE_STATUS = '還差一步：請填好個人資料和自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。';
 
     // 沒開通也能進的會員頁（其他會員頁都導到個人資料頁）
     public const ALLOWED_ROUTES = [
@@ -25,11 +29,49 @@ class Onboarding
         'profile.intro', 'profile.intro.patch', 'profile.intro.update', 'bible.verse', 'churches.search', // 自我介紹頁（含經文帶出、教會建議）
         'photo.edit', 'photo.update', 'photo.destroy', 'cover.preset', 'cover.preset.patch', // 個人資料頁上的大頭照區塊
         'logout', 'center.account', 'center.password', 'settings.patch', 'settings.update', 'settings.delete', 'settings.destroy',
+        'settings.network', 'push.subscribe', 'push.unsubscribe', // 帳號設定頁上的網路檢測、推播開關（小雙 12/21）
     ];
 
     public static function done(User $user): bool
     {
         return $user->is_admin || $user->profile_completed_at !== null;
+    }
+
+    // 沒開通的人被擋下來時導去哪（中介層、首頁共用）
+    public static function redirectFor(User $user): \Illuminate\Http\RedirectResponse
+    {
+        return self::nextRoute($user) === 'profile.edit'
+            ? redirect()->route('profile.edit')->with('status', self::TO_PROFILE_STATUS)
+            : redirect()->route('profile.intro')->with('status', self::TO_INTRO_STATUS);
+    }
+
+    // 沒開通也能打的請求：放行清單，加上看自己的照片（剛上傳還沒推上 R2 時，大頭照走站內 photos.show；小布、小雙 12/21）
+    // 不整條放行 photos.show：沒開通的人不該看別人的照片
+    public static function allowedRequest(\Illuminate\Http\Request $request, User $user): bool
+    {
+        if ($request->routeIs(...self::ALLOWED_ROUTES)) {
+            return true;
+        }
+        if ($request->routeIs('photos.show')) {
+            $owner = $request->route('user');
+
+            return (int) (is_object($owner) ? $owner->getKey() : $owner) === $user->id;
+        }
+
+        return false;
+    }
+
+    // 歡迎紙條的協會帳號；沒設定是 0
+    public static function welcomeSenderId(): int
+    {
+        return max(0, (int) config('loveuno.welcome_sender_id'));
+    }
+
+    public static function isWelcomeSender(User $user): bool
+    {
+        $id = self::welcomeSenderId();
+
+        return $id > 0 && $user->id === $id;
     }
 
     // 自我介紹頁的必填（跟 ProfileController::introRules 的 required 一致）：個人標題、慣用語言、興趣、自我介紹 30 字以上
@@ -95,30 +137,46 @@ class Onboarding
         return true;
     }
 
-    // 個人資料存檔（整頁存或自動存）後叫：必填都有了、還沒開通 → 開通＋傳歡迎紙條。回傳「這次剛開通」
-    public static function completeIfFilled(User $user): bool
+    // 個人資料存檔（整頁存或自動存）後叫：必填都有了、還沒開通 → 開通＋傳歡迎紙條。
+    // 這次剛開通 → 回傳要給會員看的歡迎訊息（有真的傳出紙條才提紙條；小雙 12/21）；其他回 null
+    public static function completeIfFilled(User $user): ?string
     {
+        if (self::done($user)) {
+            return null;
+        }
         $profile = Profile::where('user_id', $user->id)->first();
-        if ($user->profile_completed_at !== null || ! self::profileFilled($user, $profile) || ! self::introFilled($profile)) {
-            return false;
+        if (! self::profileFilled($user, $profile) || ! self::introFilled($profile)) {
+            return null;
         }
         // 兩個請求同時存檔只開通一次
         $n = User::whereKey($user->id)->whereNull('profile_completed_at')->update(['profile_completed_at' => now()]);
         $user->refresh();
-        if ($n === 1) {
-            self::sendWelcomeNote($user);
+        if ($n !== 1) {
+            return null;
         }
 
-        return $n === 1;
+        return self::sendWelcomeNote($user) ? self::WELCOME_NOTE_STATUS : self::WELCOME_STATUS;
     }
 
-    // 第一則訊息：由協會帳號（config loveuno.welcome_sender_id）傳歡迎紙條；沒設定或帳號不在就不傳
-    public static function sendWelcomeNote(User $user): void
+    // 第一則訊息：由協會帳號（config loveuno.welcome_sender_id）傳歡迎紙條；沒設定或帳號不在就不傳。
+    // 傳失敗不擋開通（帳號已經開通了，只記 log；小布 12/21）。回傳「有傳出去」
+    public static function sendWelcomeNote(User $user): bool
     {
-        $senderId = (int) config('loveuno.welcome_sender_id');
+        $senderId = self::welcomeSenderId();
         if ($senderId <= 0 || $senderId === $user->id || ! User::whereKey($senderId)->exists()) {
-            return;
+            return false;
         }
+        try {
+            return self::writeWelcomeNote($user, $senderId);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('歡迎紙條傳送失敗', ['user' => $user->id, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    private static function writeWelcomeNote(User $user, int $senderId): bool
+    {
         $note = new Note([
             'title' => '歡迎來到愛諾園',
             'body' => "{$user->name} 您好，歡迎來到愛諾園！您的帳號已經開通了。\n\n"
@@ -131,5 +189,7 @@ class Onboarding
         $note->sender_id = $senderId;
         $note->recipient_id = $user->id;
         $note->save();
+
+        return true;
     }
 }

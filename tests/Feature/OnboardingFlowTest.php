@@ -58,7 +58,9 @@ class OnboardingFlowTest extends TestCase
     {
         $u = $this->newMember();
         $this->post(route('login.store'), ['email' => $u->email, 'password' => 'secret-pass-1']);
-        $this->get(route('home'))->assertOk(); // 首頁是公開頁
+        // 登入後的首頁是動態牆：沒開通也要導走，往下拉的請求給 403（小雙 12/21 必修 1）
+        $this->get(route('home'))->assertRedirect(route('profile.edit'));
+        $this->get(route('home'), ['X-Wall-More' => '1'])->assertForbidden();
         $this->get('/me')->assertRedirect(route('profile.edit'));
     }
 
@@ -175,6 +177,7 @@ class OnboardingFlowTest extends TestCase
 
     public function test_register_sent_page_shows_three_steps(): void
     {
+        config(['loveuno.registration_open' => true]); // phpunit.xml 預設註冊關閉（小雙 12/21）
         $html = $this->withSession(['register_email' => 'x@example.invalid'])->get(route('register.sent'));
         if ($html->status() === 404) {
             $this->markTestSkipped('註冊沒開');
@@ -215,5 +218,54 @@ class OnboardingFlowTest extends TestCase
         $admin = User::factory()->create(['is_admin' => true]);
         Profile::create(['user_id' => $admin->id, 'gender' => '男', 'birth_year' => 1980]);
         $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($admin)->get('/notes')->getContent());
+    }
+
+    // 小雙 12/21 必修 2：新會員點得開歡迎紙條、不用互送禮物就能回；協會帳號沒手機、沒檔案、暫停也一樣
+    public function test_new_member_can_open_and_reply_to_welcome_note(): void
+    {
+        $sender = User::factory()->phoneUnverified()->create(['name' => '愛諾園小幫手', 'is_active' => false]);
+        config(['loveuno.welcome_sender_id' => $sender->id]);
+        $u = $this->newMember($this->validOptions() + $this->introFilledValues());
+        $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()))
+            ->assertRedirect(route('home'))->assertSessionHas('status', Onboarding::WELCOME_NOTE_STATUS);
+        $note = Note::where('recipient_id', $u->id)->firstOrFail();
+
+        $page = $this->actingAs($u)->get(route('notes.thread', $note))->assertOk();
+        $page->assertDontSee('要先互送禮物')->assertDontSee('要檢舉的話');
+        $this->actingAs($u)->post(route('notes.store', $sender), ['thread' => $note->id, 'body' => '謝謝！'])->assertRedirect();
+        $this->assertSame(2, Note::where('thread_id', $note->id)->count());
+    }
+
+    public function test_welcome_status_does_not_mention_note_when_no_sender(): void
+    {
+        config(['loveuno.welcome_sender_id' => 0]);
+        $u = $this->newMember($this->validOptions() + $this->introFilledValues());
+        $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()))
+            ->assertSessionHas('status', Onboarding::WELCOME_STATUS);
+    }
+
+    // 小雙／小布 12/21 必修 3：沒開通時看得到自己的照片（站內 photos.show），看不到別人的；戀愛履歷不顯示
+    public function test_not_onboarded_can_load_own_photo_route_only_and_love_section_hidden(): void
+    {
+        $u = $this->newMember();
+        $other = User::factory()->create();
+        Profile::create(['user_id' => $other->id, 'gender' => '男', 'birth_year' => 1985]);
+        $own = $this->actingAs($u)->get(route('photos.show', $u));
+        $this->assertNotSame(302, $own->status()); // 沒照片是 404，重點是不被導去個人資料頁
+        $this->actingAs($u)->get(route('photos.show', $other))->assertRedirect(route('profile.edit'));
+        $this->actingAs($u)->get(route('profile.edit'))->assertOk()->assertDontSee('action="' . route('profile.love.update') . '"', false);
+    }
+
+    // 小布 12/21 a：個人資料已經齊、自我介紹還沒寫，回個人資料頁改一欄不要被彈到自我介紹頁
+    public function test_patch_on_already_filled_profile_does_not_bounce(): void
+    {
+        $u = $this->newMember($this->validOptions());
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['drinking' => $this->validOptions()['drinking']])
+            ->assertOk()->assertJsonMissingPath('redirect');
+    }
+
+    private function introFilledValues(): array
+    {
+        return $this->introForm();
     }
 }

@@ -93,5 +93,7 @@
 </form>
 
 <p><a class="back-link" href="{{ route('me') }}">@include('partials.icon', ['name' => 'back'])<span>回我的檔案</span></a></p>
+@if (\App\Support\Onboarding::done($user))
 @include('profile.partials.love-section')
+@endif
 @endsection

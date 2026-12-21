@@ -62,14 +62,12 @@ return Application::configure(basePath: dirname(__DIR__))
             // profile.completed：個人資料填完才算開通（熊叔叔 2026-12-21）；沒開通的人打會員頁一律導到個人資料頁（每次登入也一樣）
             'profile.completed' => function ($request, $next) {
                 $u = $request->user();
-                if ($u && ! \App\Support\Onboarding::done($u) && ! $request->routeIs(...\App\Support\Onboarding::ALLOWED_ROUTES)) {
+                if ($u && ! \App\Support\Onboarding::done($u) && ! \App\Support\Onboarding::allowedRequest($request, $u)) {
                     if ($request->expectsJson()) {
                         abort(403, '請先填好個人資料。');
                     }
 
-                    return \App\Support\Onboarding::nextRoute($u) === 'profile.edit'
-                        ? redirect()->route('profile.edit')->with('status', '還差一步：請填好個人資料和自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。')
-                        : redirect()->route('profile.intro')->with('status', \App\Support\Onboarding::TO_INTRO_STATUS);
+                    return \App\Support\Onboarding::redirectFor($u);
                 }
 
                 return $next($request);

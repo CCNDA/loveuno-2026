@@ -15,7 +15,7 @@ return new class extends Migration
                 $t->timestamp('profile_completed_at')->nullable()->after('phone_verified_at');
             });
         }
-        DB::table('users')->whereNull('profile_completed_at')->update(['profile_completed_at' => DB::raw('COALESCE(created_at, NOW())')]);
+        DB::table('users')->whereNull('profile_completed_at')->update(['profile_completed_at' => DB::raw('COALESCE(created_at, CURRENT_TIMESTAMP)')]);
     }
 
     public function down(): void

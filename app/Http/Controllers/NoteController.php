@@ -26,6 +26,11 @@ class NoteController extends Controller
     // 可以傳紙條的對象：不是自己、email 已驗證、有個人檔案（跟「認識朋友」列得出來的人一致）
     public static function canNote(User $me, User $user): bool
     {
+        // 協會帳號（歡迎紙條）：協會帳號本身可能沒手機認證、沒個人檔案，也不在交友名單；只要沒封鎖就能看、能回
+        if (\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me)) {
+            return ! $me->is($user) && $me->is_active && ! $me->blockedEitherWay($user);
+        }
+
         // 雙方都要是啟用中的（暫停的人也不能主動傳，不然對方回不了）
         return ! $me->is($user) && $user->hasVerifiedEmail() && $user->hasValidPhone() && $user->isVisibleToOthers() && $me->is_active
             && $user->profile()->exists() && ! $me->blockedEitherWay($user);
@@ -34,13 +39,15 @@ class NoteController extends Controller
     // 可以寄紙條：上面的條件，再加上已經互送禮物成為「普通好友」（熊叔叔 11/6 TG「傳紙條需要相互完成送禮物才能開啟」，交友三步驟第二步）
     public static function canSendNote(User $me, User $user): bool
     {
-        return self::canNote($me, $user) && $me->friendLevelWith($user) >= 1;
+        return self::canNote($me, $user) && (\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me)
+            || $me->friendLevelWith($user) >= 1); // 回覆協會帳號不用先互送禮物
     }
 
     // 我封鎖對方、或對方暫停／註銷了：還能唯讀看以前的紙條（被騷擾時要留證據），不能再寄
     private static function readOnly(User $me, User $user): bool
     {
-        return ! $me->is($user) && ($me->hasBlocked($user) || (! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
+        return ! $me->is($user) && ($me->hasBlocked($user)
+            || (! \App\Support\Onboarding::isWelcomeSender($user) && ! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
     }
 
     // 和某一位的紙條：兩人之間的主題清單＋寫新紙條（新主題）
