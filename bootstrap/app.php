@@ -12,6 +12,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // 公測站整站 noindex（SEO_NOINDEX=true）：放全域，404、/up、轉址也帶 X-Robots-Tag
+        $middleware->append(\App\Http\Middleware\NoIndex::class);
+
         // 對不上任何路由、又沒帶 session cookie 的請求：直接 404，不開 session（要在 StartSession 之前，所以用 prepend）
         $middleware->web(prepend: [\App\Http\Middleware\SkipSessionForUnknownRoutes::class]);
 
