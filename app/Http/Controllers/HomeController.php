@@ -76,6 +76,7 @@ class HomeController extends Controller
             ->whereNotIn('id', $blocked)
             ->where('email_verified_at', '>=', now()->subDays(30))
             ->phoneVerified()
+            ->opened() // 還沒開通的不推薦（熊叔叔 12/21 甲）
             ->active()
             ->whereHas('profile', $this->matchesPreferences($me))
             ->whereHas('profile', fn ($p) => $p->unmarried()) // 已婚的不推薦（11/12 熊叔叔 TG 乙）
@@ -97,6 +98,7 @@ class HomeController extends Controller
             ->whereKeyNot($me->id)
             ->whereNotNull('email_verified_at')
             ->phoneVerified()
+            ->opened() // 還沒開通的不推薦（熊叔叔 12/21 甲）
             ->active()
             ->whereNotIn('id', $blocked)
             ->whereHas('profile', $this->matchesPreferences($me))

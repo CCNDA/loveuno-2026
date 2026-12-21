@@ -34,7 +34,7 @@ class Onboarding
 
     public static function done(User $user): bool
     {
-        return $user->is_admin || $user->profile_completed_at !== null;
+        return $user->isOpened();
     }
 
     // 沒開通的人被擋下來時導去哪（中介層、首頁共用）

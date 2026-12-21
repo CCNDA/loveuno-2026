@@ -274,4 +274,23 @@ class OnboardingFlowTest extends TestCase
     {
         return $this->introForm();
     }
+
+    // 熊叔叔 12/21 TG 甲：沒開通的不出現在別人的名單（認識朋友、歡迎新朋友），打網址也打不開；開通後就出現
+    public function test_unopened_member_is_hidden_from_others_until_opened(): void
+    {
+        $viewer = User::factory()->create(['name' => '看的人']);
+        Profile::create(['user_id' => $viewer->id, 'gender' => '男', 'birth_year' => 1988] + $this->validOptions())
+            ->forceFill(['preferences_saved_at' => now()])->save(); // 認識朋友要先存過條件才列人
+        $hidden = User::factory()->notOnboarded()->create(['name' => '還沒開通的人']);
+        Profile::create(['user_id' => $hidden->id, 'gender' => '女', 'birth_year' => 1990] + $this->validOptions());
+
+        $this->actingAs($viewer)->get(route('members.index'))->assertOk()->assertDontSee('還沒開通的人');
+        $this->actingAs($viewer)->get(route('home'))->assertOk()->assertDontSee('還沒開通的人');
+        $this->actingAs($viewer)->get(route('members.show', $hidden))->assertNotFound();
+        $this->assertFalse($hidden->profileOpenTo($viewer));
+
+        $hidden->forceFill(['profile_completed_at' => now()])->save();
+        $this->actingAs($viewer)->get(route('members.index'))->assertOk()->assertSee('還沒開通的人');
+        $this->actingAs($viewer)->get(route('members.show', $hidden))->assertOk();
+    }
 }
