@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Note;
+use App\Models\Profile;
+use App\Models\User;
+use App\Support\Onboarding;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+// 新會員開通流程（熊叔叔 2026-12-21 TG；小秘信 1a298aa39e6c3d15）：
+// 註冊 → Email → 手機 → 填個人資料才開通；沒開通每次登入都導到個人資料頁；開通時協會帳號傳歡迎紙條。
+class OnboardingFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function newMember(array $profile = []): User
+    {
+        $u = User::factory()->notOnboarded()->create(['password' => 'secret-pass-1']);
+        Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990] + $profile);
+
+        return $u;
+    }
+
+    private function fullProfileForm(User $u, array $over = []): array
+    {
+        return $over + [
+            'name' => $u->name, 'faith' => '基督徒', 'marital' => '未婚', 'children' => '無',
+            'education' => '大學', 'blood_type' => 'O', 'smoking' => '不抽', 'drinking' => '不喝',
+        ];
+    }
+
+    private function validOptions(): array
+    {
+        // 選項值照 ProfileOptions，避免寫死不合法的值
+        $o = \App\Support\ProfileOptions::class;
+        $first = fn ($list) => is_array($list) ? (array_is_list($list) ? $list[0] : array_key_first($list)) : null;
+
+        return [
+            'faith' => $first($o::FAITH), 'marital' => $first($o::maritalFor('')), 'children' => $first($o::CHILDREN),
+            'education' => $first($o::EDUCATION), 'blood_type' => $first($o::BLOOD), 'smoking' => $first($o::SMOKING), 'drinking' => $first($o::DRINKING),
+        ];
+    }
+
+    public function test_not_onboarded_member_is_sent_to_profile_page_from_member_pages(): void
+    {
+        $u = $this->newMember();
+        foreach (['/me', '/notes', '/diaries/create'] as $path) {
+            $this->actingAs($u)->get($path)->assertRedirect(route('profile.edit'));
+        }
+        // 個人資料頁本身、帳號設定、登出要能進
+        $this->actingAs($u)->get(route('profile.edit'))->assertOk()->assertSee('填好個人資料就開通了')->assertSee('aria-current="step"', false);
+        $this->actingAs($u)->get(route('center.account'))->assertOk();
+    }
+
+    public function test_login_goes_to_profile_page_until_onboarded(): void
+    {
+        $u = $this->newMember();
+        $this->post(route('login.store'), ['email' => $u->email, 'password' => 'secret-pass-1']);
+        $this->get(route('home'))->assertOk(); // 首頁是公開頁
+        $this->get('/me')->assertRedirect(route('profile.edit'));
+    }
+
+    public function test_saving_full_profile_onboards_and_sends_welcome_note(): void
+    {
+        $sender = User::factory()->create(['name' => '愛諾園小幫手', 'is_admin' => true]);
+        config(['loveuno.welcome_sender_id' => $sender->id]);
+        $u = $this->newMember();
+
+        // 缺必填不能開通
+        $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + array_diff_key($this->validOptions(), ['drinking' => 1]))->assertSessionHasErrors('drinking');
+        $this->assertNull($u->fresh()->profile_completed_at);
+
+        $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())
+            ->assertRedirect(route('home'))->assertSessionHas('status');
+        $this->assertNotNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->get('/me')->assertStatus(302)->assertRedirectContains('/members/');
+
+        $notes = Note::where('recipient_id', $u->id)->get();
+        $this->assertCount(1, $notes);
+        $this->assertSame($sender->id, $notes[0]->sender_id);
+        $this->assertSame('歡迎來到愛諾園', $notes[0]->title);
+
+        // 再存一次不會再開通、不會再傳
+        $this->actingAs($u->fresh())->put(route('profile.update'), ['name' => $u->name] + $this->validOptions());
+        $this->assertSame(1, Note::where('recipient_id', $u->id)->count());
+    }
+
+    public function test_no_welcome_note_when_sender_not_configured(): void
+    {
+        config(['loveuno.welcome_sender_id' => 0]);
+        $u = $this->newMember();
+        $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('home'));
+        $this->assertNotNull($u->fresh()->profile_completed_at);
+        $this->assertSame(0, Note::where('recipient_id', $u->id)->count());
+    }
+
+    public function test_phone_verified_new_member_goes_to_profile_page(): void
+    {
+        $u = User::factory()->notOnboarded()->phoneUnverified()->create();
+        Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990]);
+        $this->assertFalse(Onboarding::done($u));
+        $this->actingAs($u)->get(route('phone.notice'))->assertOk()->assertSee('開通帳號的三個步驟', false);
+
+        // 手機認證成功 → 個人資料頁（不是首頁）
+        $code = null;
+        \Illuminate\Support\Facades\Log::listen(function ($e) use (&$code) {
+            if (preg_match('/認證碼 (\d{6})/u', (string) ($e->context['text'] ?? ''), $m)) {
+                $code = $m[1];
+            }
+        });
+        $this->actingAs($u)->post('/phone/send', ['phone' => '0912345671'])->assertRedirect('/phone/verify');
+        $this->assertNotNull($code);
+        $this->actingAs($u)->post('/phone/verify', ['code' => $code])->assertRedirect(route('profile.edit'));
+    }
+
+    public function test_existing_and_admin_accounts_are_not_blocked(): void
+    {
+        $old = User::factory()->create(); // 預設已開通（等同 migration 補值）
+        Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1985]);
+        $this->actingAs($old)->get('/notes')->assertOk();
+
+        $admin = User::factory()->notOnboarded()->create(['is_admin' => true]);
+        $this->assertTrue(Onboarding::done($admin));
+    }
+
+    public function test_register_sent_page_shows_three_steps(): void
+    {
+        $html = $this->withSession(['register_email' => 'x@example.invalid'])->get(route('register.sent'));
+        if ($html->status() === 404) {
+            $this->markTestSkipped('註冊沒開');
+        }
+        $html->assertOk()->assertSee('開通帳號的三個步驟', false);
+    }
+}

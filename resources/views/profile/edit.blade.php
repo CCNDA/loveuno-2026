@@ -3,7 +3,13 @@
 @section('title', '個人資料')
 
 @section('content')
+@if (! \App\Support\Onboarding::done($user))
+    {{-- 還沒開通：不顯示會員中心分頁（其他頁進不去），改顯示開通三步 --}}
+    <h1>填好個人資料就開通了</h1>
+    @include('partials.onboarding-steps', ['step' => 3])
+@else
 @include('center.tabs', ['current' => 'profile', 'sub' => 'info'])
+@endif
 {{-- 2026-12-15 熊叔叔 TG「頭像感覺可以改到個人資料裡面」：大頭照從自我介紹頁搬過來（11/6 原本併在自我介紹） --}}
 @include('photos.partials.photo-section')
 <h2>個人資料</h2>

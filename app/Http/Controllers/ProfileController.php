@@ -32,6 +32,9 @@ class ProfileController extends Controller
         $user->forceFill(['name' => trim($data['name'])])->save();
         Profile::updateOrCreate(['user_id' => $user->id], self::profileValues($data, array_keys(self::PROFILE_FIELDS)));
         Points::checkTasks($user); // 基本資料填好就給點
+        if (\App\Support\Onboarding::completeIfFilled($user)) {
+            return redirect()->route('home')->with('status', '帳號開通了，歡迎來到愛諾園！我們傳了一張歡迎紙條給您，可以到「傳紙條」看看。');
+        }
 
         // 直接回自己的檔案頁（經過 /me 再轉一次，提示訊息會在中途被用掉）
         return redirect()->route('members.show', $user)->with('status', '個人資料存好了。');
@@ -121,6 +124,7 @@ class ProfileController extends Controller
         }
         Points::checkTasks($user);
 
+        \App\Support\Onboarding::completeIfFilled($user); // 自動存檔把必填都填齊也算開通（下一頁就放行）
         return self::saved($keys);
     }
 

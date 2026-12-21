@@ -1847,3 +1847,13 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
     .sent-motion svg, .sent-motion .sm-lid, .sent-motion .sm-spark, .note-paper .note-just-sent, .note-paper .note-just-sent .sent-motion-note { animation: none !important; }
 }
 @media (forced-colors: active) { .sent-motion { display: none; } }
+
+/* 新會員開通三步（partials/onboarding-steps；2026-12-21） */
+.onboard-steps { display: flex; gap: 8px; justify-content: center; margin: 16px 0 4px; padding: 0; list-style: none; counter-reset: none; }
+.onboard-steps li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d6d6d6; border-radius: 999px; color: #5c5c5c; font-size: .9rem; }
+.onboard-steps .onboard-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #eee; color: #333; font-weight: 700; font-size: .8rem; }
+.onboard-steps .is-current { border-color: var(--button); color: var(--button); font-weight: 700; }
+.onboard-steps .is-current .onboard-num { background: var(--button); color: #fff; }
+.onboard-steps .is-done .onboard-num { background: #2f6b35; color: #fff; }
+.onboard-note { text-align: center; margin: 0 0 12px; }
+@media (max-width: 30rem) { .onboard-steps { flex-direction: column; align-items: stretch; } }

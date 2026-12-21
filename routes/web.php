@@ -110,7 +110,7 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::post('/phone/reset', [PhoneVerifyController::class, 'reset'])->name('phone.reset');
 });
 
-Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profile.completed'])->group(function () {
     Route::get('/me', [MemberController::class, 'me'])->name('me');
     Route::get('/love-stories/new', [\App\Http\Controllers\LoveStoryController::class, 'create'])->name('love-stories.create');
     Route::post('/love-stories', [\App\Http\Controllers\LoveStoryController::class, 'store'])->middleware('throttle:5,1440,love-story')->middleware('once')->name('love-stories.store');
