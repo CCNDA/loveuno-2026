@@ -20,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // 時區自動偵測（cookie tz 是 public/js/tz.js 寫的，不加密）
         $middleware->encryptCookies(except: ['tz']);
+
+        // sw.js 收到推播時來問內容（POST /push/peek）：service worker 沒有 CSRF token，身分靠 endpoint 不靠 cookie（熊叔叔 12/21）
+        $middleware->validateCsrfTokens(except: ['push/peek']);
         $middleware->web(append: [\App\Http\Middleware\DisplayTimezone::class]);
 
         // 後台停權的帳號：已經登入的下一個請求就登出（要排在每日登入給點前面）
