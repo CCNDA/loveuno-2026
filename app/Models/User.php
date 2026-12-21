@@ -40,6 +40,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_bounced_at' => 'datetime', // 退信（信箱寄不到）：有值就停寄通知，登入後請他重新驗證或改信箱
             'last_login_at' => 'datetime',
             'phone_verified_at' => 'datetime',
+            'profile_completed_at' => 'datetime', // 個人資料填完＝開通（App\Support\Onboarding；2026-12-21）
             'phone_manual_at' => 'datetime', // 管理員手動通過手機認證的時間
             'legacy_status' => 'integer',
             'legacy_dormant' => 'boolean', // 舊站「兩年沒登入關閉」（status=-1 且 complete1=-1），不是封鎖（2026_12_07_000001）
@@ -236,13 +237,25 @@ class User extends Authenticatable implements MustVerifyEmail
             return true; // 停用中：打得開，看到「帳號有問題停用」那一句
         }
 
-        return $this->isVisibleToOthers() && $this->hasVerifiedEmail() && $this->hasValidPhone();
+        return $this->isVisibleToOthers() && $this->hasVerifiedEmail() && $this->hasValidPhone() && $this->isOpened();
     }
 
-    // 打不開的原因是「還沒完成 email／手機認證」（不是暫停、註銷）：名字旁邊才寫「尚未完成認證」
+    // 打不開的原因是「還沒完成 email／手機認證、或還沒開通」（不是暫停、註銷）：名字旁邊才寫「尚未完成認證」
     public function profileClosedForVerification(): bool
     {
-        return $this->isVisibleToOthers() && (! $this->hasVerifiedEmail() || ! $this->hasValidPhone());
+        return $this->isVisibleToOthers() && (! $this->hasVerifiedEmail() || ! $this->hasValidPhone() || ! $this->isOpened());
+    }
+
+    // 帳號開通了（個人資料和自我介紹填齊；上線前的帳號 migration 都補了）。管理員不用開通。
+    // 熊叔叔 12/21 TG 甲：沒開通的不出現在別人的名單、別人點不開
+    public function isOpened(): bool
+    {
+        return $this->profile_completed_at !== null || (bool) $this->is_admin;
+    }
+
+    public function scopeOpened(\Illuminate\Database\Eloquent\Builder $q): void
+    {
+        $q->where(fn ($w) => $w->whereNotNull('profile_completed_at')->orWhere('is_admin', true));
     }
 
     public function hasValidPhone(): bool

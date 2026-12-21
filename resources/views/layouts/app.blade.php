@@ -78,6 +78,7 @@
     @auth<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>@endauth
 
     <main id="main" tabindex="-1" class="@yield('main_class', 'wrap')">
+        @include('partials.profile-nudge')
         {{-- 登入／註冊頁的 main 是左右兩欄格子，提示放這裡會變成一格大綠塊、把插圖擠走（熊叔叔 12/21 TG「版面怎麼長這樣？」）；那兩頁改在登入框裡顯示（partials.auth-status） --}}
         @if (session('status') && ! session('diary_saved') && trim($__env->yieldContent('main_class')) !== 'auth-page')
             @if (session('sent_motion') === 'gift')

@@ -136,6 +136,7 @@ class ImportLegacyExport extends Command
                     // 原本每位都 Hash::make(亂數)，bcrypt 一位 0.2 秒，演練 1,203 位要 242 秒、2 萬位要一個多小時（10/31 演練發現）
                     $user->password = $placeholder;
                 }
+                $user->profile_completed_at ??= now(); // 舊站已經是會員，不走新會員開通流程（2026-12-21）
                 $user->save();
                 // 直接寫雜湊（不經過 hashed cast，避免被再雜湊一次）
                 $status = (int) ($m['status'] ?? 2);

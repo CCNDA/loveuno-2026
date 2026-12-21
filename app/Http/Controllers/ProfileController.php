@@ -32,6 +32,12 @@ class ProfileController extends Controller
         $user->forceFill(['name' => trim($data['name'])])->save();
         Profile::updateOrCreate(['user_id' => $user->id], self::profileValues($data, array_keys(self::PROFILE_FIELDS)));
         Points::checkTasks($user); // 基本資料填好就給點
+        if ($welcome = \App\Support\Onboarding::completeIfFilled($user)) {
+            return redirect()->route('home')->with('status', $welcome);
+        }
+        if (! \App\Support\Onboarding::done($user)) {
+            return redirect()->route('profile.intro')->with('status', \App\Support\Onboarding::TO_INTRO_STATUS);
+        }
 
         // 直接回自己的檔案頁（經過 /me 再轉一次，提示訊息會在中途被用掉）
         return redirect()->route('members.show', $user)->with('status', '個人資料存好了。');
@@ -112,6 +118,7 @@ class ProfileController extends Controller
             $this->checkBirthday($data);
         }
         $user = $request->user();
+        $wasFilled = \App\Support\Onboarding::profileFilled($user);
         if (in_array('name', $keys, true)) {
             $user->forceFill(['name' => trim($data['name'])])->save();
         }
@@ -120,6 +127,11 @@ class ProfileController extends Controller
             Profile::updateOrCreate(['user_id' => $user->id], self::profileValues($data, $fields));
         }
         Points::checkTasks($user);
+
+        // 自動存檔把必填都填齊也算開通：個人資料頁是自動存檔（沒有存檔鈕），開通當下帶 redirect 讓頁面轉到首頁顯示歡迎
+        if ($r = self::onboardingNext($request, $user, $wasFilled)) {
+            return response()->json(['saved' => $keys, 'at' => now()->shown()->format('H:i'), 'redirect' => $r]);
+        }
 
         return self::saved($keys);
     }
@@ -140,8 +152,32 @@ class ProfileController extends Controller
         $values = array_intersect_key(self::introValues($request, $data), array_flip($keys));
         Profile::updateOrCreate(['user_id' => $request->user()->id], $values);
         Points::checkTasks($request->user());
+        if ($r = self::onboardingNext($request, $request->user())) {
+            return response()->json(['saved' => $keys, 'at' => now()->shown()->format('H:i'), 'redirect' => $r]);
+        }
 
         return self::saved($keys);
+    }
+
+    // 新會員開通（自動存檔用）：這次存完剛好開通 → 首頁；還沒開通、個人資料這次才填齊、人在個人資料頁 → 自我介紹頁。其他回 null
+    // 只在「沒齊 → 齊」那一次轉頁：已經齊了回來改一欄，不要每存一次就被彈走（小布 12/21）
+    private static function onboardingNext(Request $request, \App\Models\User $user, bool $profileWasFilled = true): ?string
+    {
+        if (\App\Support\Onboarding::done($user)) {
+            return null;
+        }
+        if ($welcome = \App\Support\Onboarding::completeIfFilled($user)) {
+            $request->session()->flash('status', $welcome);
+
+            return route('home');
+        }
+        if ($request->routeIs('profile.patch') && ! $profileWasFilled && \App\Support\Onboarding::profileFilled($user)) {
+            $request->session()->flash('status', \App\Support\Onboarding::TO_INTRO_STATUS);
+
+            return route('profile.intro');
+        }
+
+        return null;
     }
 
     // 一組欄位（彼此要一起驗的）只送了其中幾個：沒送的從資料庫的現值補進 request，整組一起驗、一起存
@@ -196,6 +232,12 @@ class ProfileController extends Controller
         $user = $request->user();
         Profile::updateOrCreate(['user_id' => $user->id], self::introValues($request, $data));
         Points::checkTasks($user);
+        if ($welcome = \App\Support\Onboarding::completeIfFilled($user)) {
+            return redirect()->route('home')->with('status', $welcome);
+        }
+        if (! \App\Support\Onboarding::done($user)) {
+            return redirect()->route('profile.edit')->with('status', '自我介紹存好了。還差個人資料：標「必填」的都要選，帳號就開通了。');
+        }
 
         return redirect()->route('members.show', ['user' => $user, 'tab' => 'intro'])->with('status', '自我介紹存好了。');
     }

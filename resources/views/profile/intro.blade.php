@@ -3,7 +3,13 @@
 @section('title', '自我介紹')
 
 @section('content')
+@if (! \App\Support\Onboarding::done(auth()->user()))
+    {{-- 還沒開通：不顯示會員中心分頁，改顯示開通三步（熊叔叔 12/21） --}}
+    <h1>最後一步：寫好自我介紹就開通了</h1>
+    @include('partials.onboarding-steps', ['step' => 3])
+@else
 @include('center.tabs', ['current' => 'profile', 'sub' => 'intro'])
+@endif
 <h2>自我介紹</h2>
 
 <form method="POST" action="{{ route('profile.intro.update') }}" class="form form-wide intro-form" novalidate
@@ -101,6 +107,8 @@
     <button type="submit" class="button pill-submit">存檔</button>
 </form>
 
+@if (\App\Support\Onboarding::done(auth()->user())){{-- 沒開通時「我的檔案」進不去，不放連結（小雙 12/21） --}}
 <p><a class="back-link" href="{{ route('me') }}">@include('partials.icon', ['name' => 'back'])<span>回我的檔案</span></a></p>
+@endif
 <script src="{{ asset('js/char-count.js') }}?v={{ $appVersion }}" defer></script>
 @endsection
