@@ -1829,6 +1829,13 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .onboard-note { text-align: center; margin: 0 0 12px; }
 @media (max-width: 30rem) { .onboard-steps { flex-direction: column; align-items: stretch; } }
 
+/* 舊帳號檔案沒填齊的提醒條（partials/profile-nudge；2026-12-21） */
+.profile-nudge { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 8px 8px 8px 12px; background: #fff7e6; border-left: 4px solid #b26a00; border-radius: 4px; }
+.profile-nudge p { flex: 1; margin: 0; }
+.profile-nudge a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; font-weight: 700; color: var(--button); }
+.profile-nudge form { margin: 0; }
+.profile-nudge-close { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 1.4rem; line-height: 1; color: #5c5c5c; cursor: pointer; }
+
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；
    傳紙條 → 回到紙條串，剛送出的那張紙條輕輕落下貼上，右上角蓋一個愛心封蠟（約 0.75 秒）。

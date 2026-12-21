@@ -41,6 +41,39 @@ class Onboarding
             && mb_strlen(trim((string) $profile->intro)) >= 30;
     }
 
+    // 舊帳號（已開通、但檔案沒填齊）的溫和提醒（熊叔叔 12/21 按甲：不擋，登入後上方提醒、可以關、填齊就不再出現）
+    // 回傳 ['labels' => [缺的欄位名稱...], 'route' => 先去哪一頁]；都填齊回 null
+    private const PROFILE_LABELS = ['faith' => '信仰', 'marital' => '婚姻狀況', 'children' => '子女', 'education' => '學歷', 'blood_type' => '血型', 'smoking' => '抽菸', 'drinking' => '喝酒'];
+
+    public static function missing(User $user): ?array
+    {
+        $p = $user->profile;
+        $profileMissing = [];
+        foreach (self::PROFILE_LABELS as $f => $label) {
+            if (! $p || $p->{$f} === null || trim((string) $p->{$f}) === '') {
+                $profileMissing[] = $label;
+            }
+        }
+        $introMissing = [];
+        if (! $p || trim((string) $p->headline) === '') {
+            $introMissing[] = '個人標題';
+        }
+        if (! $p || empty($p->languages)) {
+            $introMissing[] = '慣用語言';
+        }
+        if (! $p || empty($p->hobbies)) {
+            $introMissing[] = '興趣';
+        }
+        if (! $p || mb_strlen(trim((string) $p->intro)) < 30) {
+            $introMissing[] = '自我介紹（30 字以上）';
+        }
+        if (! $profileMissing && ! $introMissing) {
+            return null;
+        }
+
+        return ['labels' => [...$profileMissing, ...$introMissing], 'route' => $profileMissing ? 'profile.edit' : 'profile.intro'];
+    }
+
     // 還沒開通的人該去哪一頁：個人資料沒填完 → 個人資料；填完了 → 自我介紹
     public static function nextRoute(User $user): string
     {

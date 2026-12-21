@@ -181,4 +181,39 @@ class OnboardingFlowTest extends TestCase
         }
         $html->assertOk()->assertSee('開通帳號的三個步驟', false);
     }
+
+    // 熊叔叔 12/21 按甲：舊帳號不擋，登入後上方提醒缺什麼、可以關掉、填齊就不再出現
+    public function test_existing_member_sees_dismissible_nudge_until_filled(): void
+    {
+        $old = User::factory()->create();
+        Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980] + $this->validOptions()); // 個人資料齊、自我介紹沒寫（像舊站匯入）
+        $html = $this->actingAs($old)->get('/notes')->assertOk()->getContent();
+        $this->assertStringContainsString('class="profile-nudge"', $html);
+        $this->assertStringContainsString('您的檔案還缺：個人標題、慣用語言、興趣、自我介紹（30 字以上）', $html);
+        $this->assertStringContainsString('href="' . route('profile.intro') . '"', $html);
+        // 自我介紹頁本身不顯示
+        $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old)->get(route('profile.intro'))->getContent());
+        // 關掉：這次登入不再出現
+        $this->actingAs($old)->from('/notes')->post(route('profile.nudge.dismiss'))->assertRedirect('/notes');
+        $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old)->get('/notes')->getContent());
+        // 下次登入（新 session）又出現
+        $this->flushSession();
+        $this->assertStringContainsString('class="profile-nudge"', $this->actingAs($old)->get('/notes')->getContent());
+        // 填齊就不再出現
+        $old->profile->update($this->introForm());
+        $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old->fresh())->get('/notes')->getContent());
+    }
+
+    public function test_nudge_points_to_profile_page_when_profile_fields_missing_and_skips_admin(): void
+    {
+        $old = User::factory()->create();
+        Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980]);
+        $html = $this->actingAs($old)->get('/notes')->getContent();
+        $this->assertStringContainsString('您的檔案還缺：信仰、婚姻狀況', $html);
+        $this->assertStringContainsString('href="' . route('profile.edit') . '"', $html);
+
+        $admin = User::factory()->create(['is_admin' => true]);
+        Profile::create(['user_id' => $admin->id, 'gender' => '男', 'birth_year' => 1980]);
+        $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($admin)->get('/notes')->getContent());
+    }
 }
