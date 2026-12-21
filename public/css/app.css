@@ -676,6 +676,7 @@ html.fs-large { font-size: 118.75%; }
 .auth-logo img { display: block; }
 .auth-box h1 { margin: 16px 0 4px; font-size: 1.4rem; color: #333; }
 .auth-sub { margin: 0 0 8px; font-size: .9rem; color: #666; }
+.auth-notice { margin: 12px 0 0; text-align: left; } /* 登入框裡的提示（partials.auth-status） */
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 8px; border-bottom: 1px solid #e0e0e0; }
 .auth-tabs a { display: flex; align-items: center; justify-content: center; min-height: 44px; color: #333; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .auth-tabs a[aria-current="page"] { color: var(--button); border-bottom-color: var(--button); font-weight: 700; }
