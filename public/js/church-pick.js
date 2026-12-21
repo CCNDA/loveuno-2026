@@ -46,6 +46,7 @@
         box.textContent = '';
         found = {};
         active = -1;
+        input.removeAttribute('aria-activedescendant'); // 新清單同 id 是另一間，別讓讀屏唸到（小布 12/21）
         rows.forEach(function (r) { count[r.name] = (count[r.name] || 0) + 1; });
         rows.forEach(function (r, k) {
             var v = count[r.name] > 1 && r.place ? r.name + '（' + r.place + '）' : r.name;
@@ -106,6 +107,7 @@
     });
     input.addEventListener('blur', function () { setTimeout(close, 150); });
     if (country) {
-        country.addEventListener('change', function () { box.textContent = ''; found = {}; asked = ''; oid.value = ''; close(); });
+        // 換國家：還在路上的舊國家請求作廢（seq++），不然回來會填進舊國家的教會（小布 12/21 審 PR #29）
+        country.addEventListener('change', function () { clearTimeout(timer); seq++; box.textContent = ''; found = {}; asked = ''; oid.value = ''; close(); });
     }
 })();
