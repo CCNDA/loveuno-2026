@@ -1575,6 +1575,13 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .church-pick { border: 0; padding: 0; margin: 0 0 16px; }
 .church-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: start; }
 .church-row .field { margin: 0; }
+.church-row .hint { margin: 4px 0 0; }
+/* 教會名稱建議清單（church-pick.js；2026-12-21 取代 datalist） */
+.church-name { position: relative; }
+.church-suggest { position: absolute; z-index: 20; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 18rem; overflow-y: auto; background: #fff; border: 1px solid #8c857b; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.church-suggest [role="option"] { display: flex; justify-content: space-between; gap: 12px; min-height: 44px; align-items: center; padding: 4px 12px; cursor: pointer; }
+.church-suggest [role="option"]:hover, .church-suggest [aria-selected="true"] { background: #f6ece6; }
+.church-suggest-place { color: #666; font-size: .85rem; white-space: nowrap; }
 @media (max-width: 40rem) { .church-row { grid-template-columns: 1fr; } }
 .is-tags .check-grid { display: none !important; } /* 原本的 .chip-checks 是 display:flex !important（沒有 JS 時的樣子） */
 .tag-box:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
