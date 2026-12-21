@@ -293,4 +293,17 @@ class OnboardingFlowTest extends TestCase
         $this->actingAs($viewer)->get(route('members.index'))->assertOk()->assertSee('還沒開通的人');
         $this->actingAs($viewer)->get(route('members.show', $hidden))->assertOk();
     }
+
+    // 小雙 12/21 複審：手機認證過期的舊帳號停在認證頁時，提醒條不出現（去填、關掉都會被擋回來）
+    public function test_nudge_hidden_while_phone_verification_expired(): void
+    {
+        $old = User::factory()->phoneUnverified()->create();
+        Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980]);
+        $this->actingAs($old)->get(route('phone.notice'))->assertOk()->assertDontSee('class="profile-nudge"', false);
+        // 沒開通的人在個人資料頁看不到「回我的檔案」（點了會被擋回來）
+        $this->flushSession();
+        $new = $this->newMember();
+        $this->actingAs($new)->get(route('profile.edit'))->assertOk()->assertDontSee('回我的檔案');
+        $this->actingAs($new)->get(route('profile.intro'))->assertOk()->assertDontSee('回我的檔案');
+    }
 }

@@ -29,7 +29,7 @@ class NoteController extends Controller
         // 協會帳號（歡迎紙條）：協會帳號本身可能沒手機認證、沒個人檔案，也不在交友名單；只要沒封鎖就能看、能回
         if (\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me)) {
             // 協會帳號設成暫停（不進交友名單）也要能回會員（小布 12/21 複審）
-            return ! $me->is($user) && ($me->is_active || \App\Support\Onboarding::isWelcomeSender($me)) && ! $me->blockedEitherWay($user);
+            return ! $me->is($user) && ($me->is_active || \App\Support\Onboarding::isWelcomeSender($me)) && $user->deleted_at === null && ! $me->blockedEitherWay($user); // 註銷的不寫（小雙 12/21）
         }
 
         // 雙方都要是啟用中的（暫停的人也不能主動傳，不然對方回不了）

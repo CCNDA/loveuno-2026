@@ -92,7 +92,9 @@
     <button type="submit" class="button">存檔</button>
 </form>
 
+@if (\App\Support\Onboarding::done($user)){{-- 沒開通時「我的檔案」進不去，不放連結（小雙 12/21） --}}
 <p><a class="back-link" href="{{ route('me') }}">@include('partials.icon', ['name' => 'back'])<span>回我的檔案</span></a></p>
+@endif
 @if (\App\Support\Onboarding::done($user))
 @include('profile.partials.love-section')
 @endif
