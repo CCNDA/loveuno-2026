@@ -236,6 +236,7 @@ class OnboardingFlowTest extends TestCase
         $this->assertSame(2, Note::where('thread_id', $note->id)->count());
 
         // 協會帳號（暫停中、不在名單）登入也能回會員（小布 12/21 複審）
+        $this->flushSession(); // 換人登入（session 裡留著會員的密碼指紋會被登出）
         $this->actingAs($sender)->get(route('notes.thread', $note))->assertOk()->assertDontSee('要先互送禮物');
         $this->actingAs($sender)->post(route('notes.store', $u), ['thread' => $note->id, 'body' => '不客氣，有問題再問我們。'])->assertRedirect();
         $this->assertSame(3, Note::where('thread_id', $note->id)->count());
