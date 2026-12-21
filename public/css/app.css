@@ -1830,7 +1830,7 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 @media (max-width: 30rem) { .onboard-steps { flex-direction: column; align-items: stretch; } }
 
 /* 舊帳號檔案沒填齊的提醒條（partials/profile-nudge；2026-12-21） */
-.profile-nudge { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 8px 8px 8px 12px; background: #fff7e6; border-left: 4px solid #b26a00; border-radius: 4px; }
+.profile-nudge { display: flex; align-items: center; gap: 8px; margin: 16px 0; padding: 8px 8px 8px 12px; background: #fff7e6; border-left: 4px solid #b26a00; border-radius: 4px; }
 .profile-nudge p { flex: 1; margin: 0; }
 .profile-nudge a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; font-weight: 700; color: var(--button); }
 .profile-nudge form { margin: 0; }
