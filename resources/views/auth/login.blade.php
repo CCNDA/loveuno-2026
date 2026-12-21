@@ -14,6 +14,7 @@
         <a class="auth-logo" href="{{ route('home') }}"><img src="{{ asset('images/brand/logo-mark.svg') }}" alt="愛諾園 首頁" width="90" height="90"></a>
         <h1>登入帳號</h1>
         <p class="auth-sub">舊站的帳號可以直接登入</p>
+        @include('partials.auth-status')
         @if (config('loveuno.registration_open'))
             <nav data-ui-terms class="auth-tabs" aria-label="登入或註冊">
                 <a href="{{ route('login') }}" aria-current="page">登入</a>
