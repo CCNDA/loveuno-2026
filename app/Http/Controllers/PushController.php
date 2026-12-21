@@ -70,7 +70,8 @@ class PushController extends Controller
             ? PushSubscription::where('endpoint_hash', hash('sha256', $endpoint))->first()
             : null;
         $me = $sub && hash_equals((string) $sub->endpoint, $endpoint) ? User::find($sub->user_id) : null;
-        if (! $me) {
+        // 停權／註銷的帳號不回（登入時 LogoutSuspended 會擋，peek 不經過登入，要自己擋；小布 12/21 複測建議）
+        if (! $me || $me->suspended_at !== null || $me->deleted_at !== null) {
             return response()->json(['message' => 'not found'], 404);
         }
 

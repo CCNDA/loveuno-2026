@@ -118,6 +118,18 @@ class PushPeekTest extends TestCase
         $this->assertSame('小強 傳了一張紙條給您', $this->peek($this->endpoint('shared'))->json('title'));
     }
 
+    public function test_peek_ignores_suspended_or_deleted_account(): void
+    {
+        $b = $this->member('小華', 'b');
+        $this->peek($this->endpoint('b'))->assertOk();
+        $b->forceFill(['suspended_at' => now()])->save();
+        $this->peek($this->endpoint('b'))->assertNotFound();
+        $b->forceFill(['suspended_at' => null, 'deleted_at' => now()])->save();
+        $this->peek($this->endpoint('b'))->assertNotFound();
+        $b->forceFill(['deleted_at' => null])->save();
+        $this->peek($this->endpoint('b'))->assertOk();
+    }
+
     public function test_summary_still_needs_login(): void
     {
         $this->member('小華', 'b');
