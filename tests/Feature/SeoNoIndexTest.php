@@ -31,4 +31,16 @@ class SeoNoIndexTest extends TestCase
         $user = User::factory()->create();
         $this->actingAs($user)->get('/')->assertHeader('X-Robots-Tag', 'noindex, nofollow');
     }
+
+    // 維護模式 503 是排在 NoIndex 前面的全域中介層提早回的；NoIndex 要 prepend 在最外層才帶得到（小雙、小布 12/22 審）
+    public function test_on_maintenance_mode_503_also_has_noindex(): void
+    {
+        config(['loveuno.seo_noindex' => true]);
+        $this->app->maintenanceMode()->activate(['time' => time(), 'retry' => null, 'refresh' => null, 'secret' => null, 'status' => 503, 'template' => null]);
+        try {
+            $this->get('/')->assertStatus(503)->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+        } finally {
+            $this->app->maintenanceMode()->deactivate();
+        }
+    }
 }
