@@ -14,6 +14,8 @@ class Onboarding
     // 個人資料頁的必填（跟 ProfileController::profileRules 的 required 一致；性別、出生年註冊時就填了）
     public const REQUIRED_PROFILE = ['gender', 'birth_year', 'faith', 'marital', 'children', 'education', 'blood_type', 'smoking', 'drinking'];
 
+    public const WELCOME_STATUS = '帳號開通了，歡迎來到愛諾園！我們傳了一張歡迎紙條給您，可以到「傳紙條」看看。';
+
     // 沒開通也能進的會員頁（其他會員頁都導到個人資料頁）
     public const ALLOWED_ROUTES = [
         'profile.edit', 'profile.update', 'profile.patch',

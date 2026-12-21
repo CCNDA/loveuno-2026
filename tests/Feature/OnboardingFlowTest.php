@@ -87,6 +87,24 @@ class OnboardingFlowTest extends TestCase
         $this->assertSame(1, Note::where('recipient_id', $u->id)->count());
     }
 
+    public function test_autosave_completing_profile_onboards_and_redirects(): void
+    {
+        config(['loveuno.welcome_sender_id' => 0]);
+        $u = $this->newMember();
+        $opts = $this->validOptions();
+        $last = array_key_last($opts);
+        foreach ($opts as $k => $v) {
+            $res = $this->actingAs($u)->patchJson(route('profile.patch'), [$k => $v])->assertOk();
+            if ($k !== $last) {
+                $res->assertJsonMissingPath('redirect');
+                $this->assertNull($u->fresh()->profile_completed_at, "填到 $k 還不能開通");
+            }
+        }
+        $res->assertJsonPath('redirect', route('home'));
+        $this->assertNotNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->get('/notes')->assertOk();
+    }
+
     public function test_no_welcome_note_when_sender_not_configured(): void
     {
         config(['loveuno.welcome_sender_id' => 0]);
