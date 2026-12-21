@@ -14,7 +14,7 @@ class BetaReadonly
 {
     public const MESSAGE = '新版愛諾園公測暫停中，現在只能瀏覽、不能新增或修改。舊版網站照常可以使用，造成不便請見諒！';
 
-    private const ALLOW = ['login.store', 'logout', 'push.peek']; // push.peek 是 POST 但只讀（推播內容）
+    private const ALLOW = ['login.store', 'logout']; // push.peek 不在 web 群組，不經過這裡
 
     // GET 但會寫入資料的（小布 11/21 審查 🟠5）；每日登入給點在 AwardDailyLogin 自己看開關
     private const GET_WRITES = ['verification.verify'];

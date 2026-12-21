@@ -54,7 +54,7 @@ class PushController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    // 推播要顯示什麼：只說有幾封新紙條、幾份新禮物（不放內容、不放是誰，螢幕鎖著別人也看得到通知）
+    // 推播要顯示什麼：剛剛那則推播「誰做了什麼」（不放內容，熊叔叔 12/21），過期就退回「幾封新紙條、幾份新禮物」
     public function summary(Request $request): JsonResponse
     {
         return response()->json($this->payloadFor($request->user()));
@@ -71,11 +71,12 @@ class PushController extends Controller
             : null;
         $me = $sub && hash_equals((string) $sub->endpoint, $endpoint) ? User::find($sub->user_id) : null;
         // 停權／註銷的帳號不回（登入時 LogoutSuspended 會擋，peek 不經過登入，要自己擋；小布 12/21 複測建議）
-        if (! $me || $me->suspended_at !== null || $me->deleted_at !== null) {
-            return response()->json(['message' => 'not found'], 404);
+        // 邀請制公測名單外的帳號也不回（跟登入時 LogoutNotInvited 一樣；小雙 12/21 審查）
+        if (! $me || $me->suspended_at !== null || $me->deleted_at !== null || \App\Http\Middleware\LogoutNotInvited::blocks($me)) {
+            return response()->json(['message' => 'not found'], 404)->header('Cache-Control', 'no-store');
         }
 
-        return response()->json($this->payloadFor($me));
+        return response()->json($this->payloadFor($me))->header('Cache-Control', 'no-store');
     }
 
     // summary／peek 共用：剛剛那則推播的準確內容，過期就退回總數說法

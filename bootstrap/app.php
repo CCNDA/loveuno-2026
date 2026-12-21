@@ -10,6 +10,12 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // 推播內容不靠登入（熊叔叔 12/21）：sw.js 帶這台裝置的推播 endpoint 來問 POST /push/peek。
+        // 放在 web 群組外面＝不開 session、不發 cookie、不驗 CSRF（小雙 12/21 審查：放 web 群組每次推播都在 sessions 表多一列）
+        then: function () {
+            \Illuminate\Support\Facades\Route::post('/push/peek', [\App\Http\Controllers\PushController::class, 'peek'])
+                ->middleware('throttle:60,1,push-peek')->name('push.peek');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         // 對不上任何路由、又沒帶 session cookie 的請求：直接 404，不開 session（要在 StartSession 之前，所以用 prepend）
@@ -21,8 +27,6 @@ return Application::configure(basePath: dirname(__DIR__))
         // 時區自動偵測（cookie tz 是 public/js/tz.js 寫的，不加密）
         $middleware->encryptCookies(except: ['tz']);
 
-        // sw.js 收到推播時來問內容（POST /push/peek）：service worker 沒有 CSRF token，身分靠 endpoint 不靠 cookie（熊叔叔 12/21）
-        $middleware->validateCsrfTokens(except: ['push/peek']);
         $middleware->web(append: [\App\Http\Middleware\DisplayTimezone::class]);
 
         // 後台停權的帳號：已經登入的下一個請求就登出（要排在每日登入給點前面）

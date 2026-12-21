@@ -103,9 +103,7 @@ Route::middleware('auth')->group(function () {
 // 個人檔案與日記都要登入、email 已驗證才能看（舊站 2026-10-28 起也是要登入）
 // auth.session：換密碼後其他裝置的 session 會失效（logoutOtherDevices 要配這個才有用）
 // 手機認證：電郵驗證好了、手機還沒驗證的人來這裡
-// 推播內容不靠登入（熊叔叔 12/21 TG「消息要完整一點 不用內容但要知道是什麼訊息」）：
-// 主畫面 App 的登入會過期（12/21 實測 /push/summary 兩次 401，只能顯示備用文字），sw.js 改用這台裝置的推播 endpoint 來問
-Route::post('/push/peek', [PushController::class, 'peek'])->middleware('throttle:60,1,push-peek')->name('push.peek');
+// POST /push/peek（推播內容不靠登入）不開 session，註冊在 bootstrap/app.php 的 then:
 
 Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::get('/phone/verify', [PhoneVerifyController::class, 'show'])->name('phone.notice');

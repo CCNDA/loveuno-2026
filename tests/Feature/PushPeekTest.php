@@ -145,6 +145,60 @@ class PushPeekTest extends TestCase
         $this->peek($this->endpoint('b'))->assertOk()->assertJsonPath('title', '您有新的消息');
     }
 
+    // 小雙 12/21 審查：peek 不在 web 群組，不開 session、不發 cookie（正式站 SESSION_DRIVER=database，不然每次推播寫一列）
+    public function test_peek_is_stateless_and_not_cached(): void
+    {
+        $this->member('小華', 'b');
+        $ok = $this->peek($this->endpoint('b'))->assertOk();
+        $ok->assertCookieMissing(config('session.cookie'))->assertCookieMissing('XSRF-TOKEN');
+        $this->assertStringContainsString('no-store', (string) $ok->headers->get('Cache-Control'));
+        $miss = $this->peek($this->endpoint('nobody'))->assertNotFound();
+        $miss->assertCookieMissing(config('session.cookie'))->assertCookieMissing('XSRF-TOKEN');
+        $this->assertSame(['throttle:60,1,push-peek'], $this->app['router']->getRoutes()->getByName('push.peek')->gatherMiddleware(), '不在 web 群組');
+    }
+
+    public function test_peek_ignores_account_outside_beta_invites(): void
+    {
+        $u = $this->member('小華', 'b');
+        config(['loveuno.beta_invite_only' => true]);
+        $this->peek($this->endpoint('b'))->assertNotFound();
+        $u->forceFill(['beta_invited_at' => now()])->save();
+        $this->peek($this->endpoint('b'))->assertOk();
+    }
+
+    // 小雙 12/21 審查：A 在裝置開推播 → 登入過期重登（新 session 不記得）→ 登出，這台的訂閱也要刪
+    public function test_logout_drops_this_device_even_from_older_login(): void
+    {
+        $u = $this->member('小華', 'a');
+        $v = $this->member('小明', 'v');
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->actingAs($u)->post('/logout', ['push_endpoint' => $this->endpoint('a')])->assertRedirect();
+        $this->peek($this->endpoint('a'))->assertNotFound();
+        // 別人的裝置帶來也刪不掉
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->actingAs($u)->post('/logout', ['push_endpoint' => $this->endpoint('v')])->assertRedirect();
+        $this->peek($this->endpoint('v'))->assertOk();
+        $this->assertStringContainsString('push_endpoint', file_get_contents(public_path('js/sw-update.js')));
+    }
+
+    // 小雙 12/21 審查：改密碼＝其他裝置登出，其他裝置的推播也停；這次登入開的留著
+    public function test_password_change_drops_other_devices(): void
+    {
+        $u = $this->member('小華', 'lost');
+        $this->app['auth']->forgetGuards();
+        $this->flushSession();
+        $this->actingAs($u)->postJson('/push/subscribe', ['endpoint' => $this->endpoint('here'), 'keys' => ['p256dh' => 'p', 'auth' => 'a']])->assertOk();
+        $this->actingAs($u)->put('/center/password', [
+            'current_password' => 'password',
+            'password' => 'NewPassw0rd-1221',
+            'password_confirmation' => 'NewPassw0rd-1221',
+        ])->assertRedirect(route('center.account'));
+        $this->peek($this->endpoint('lost'))->assertNotFound();
+        $this->peek($this->endpoint('here'))->assertOk();
+    }
+
     public function test_peek_is_throttled(): void
     {
         $this->member('小華', 'b');
