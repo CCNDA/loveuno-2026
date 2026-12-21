@@ -306,4 +306,21 @@ class OnboardingFlowTest extends TestCase
         $this->actingAs($new)->get(route('profile.edit'))->assertOk()->assertDontSee('回我的檔案');
         $this->actingAs($new)->get(route('profile.intro'))->assertOk()->assertDontSee('回我的檔案');
     }
+
+    // 小雙 12/21 複審備忘：協會帳號只收發紙條，猜 ID 直打送禮／約會也不行
+    public function test_cannot_gift_or_date_welcome_sender(): void
+    {
+        $sender = User::factory()->create(['name' => '愛諾園小幫手', 'is_active' => false]);
+        Profile::create(['user_id' => $sender->id, 'gender' => '女', 'birth_year' => 1990]);
+        config(['loveuno.welcome_sender_id' => $sender->id]);
+        $m = User::factory()->create();
+        Profile::create(['user_id' => $m->id, 'gender' => '男', 'birth_year' => 1985] + $this->validOptions());
+        $this->actingAs($m)->get(route('gifts.create', $sender))->assertNotFound();
+        $this->actingAs($m)->post(route('gifts.store', $sender), [])->assertNotFound();
+        $this->actingAs($m)->get(route('meetups.create', $sender))->assertNotFound();
+        // 對照：一般會員之間照常（送禮頁打得開）
+        $other = User::factory()->create();
+        Profile::create(['user_id' => $other->id, 'gender' => '女', 'birth_year' => 1990] + $this->validOptions());
+        $this->actingAs($m)->get(route('gifts.create', $other))->assertOk();
+    }
 }

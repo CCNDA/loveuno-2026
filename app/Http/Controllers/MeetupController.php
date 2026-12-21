@@ -58,6 +58,7 @@ class MeetupController extends Controller
     {
         $me = $request->user();
         abort_unless(NoteController::canNote($me, $user) && $me->profile()->exists(), 404);
+        abort_if(\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me), 404); // 協會帳號不約會（小雙 12/21）
 
         return view('meetups.create', [
             'member' => $user,
@@ -71,6 +72,7 @@ class MeetupController extends Controller
     {
         $me = $request->user();
         abort_unless(NoteController::canNote($me, $user) && $me->profile()->exists(), 404);
+        abort_if(\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me), 404); // 協會帳號不約會（小雙 12/21）
         if ($me->friendLevelWith($user) < 2) {
             throw ValidationException::withMessages(['meetup' => sprintf('要先跟 %s 成為「聊天好友」才能邀請約會。', $user->name)]);
         }
