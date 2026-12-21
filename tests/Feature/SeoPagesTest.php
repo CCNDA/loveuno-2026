@@ -90,5 +90,11 @@ class SeoPagesTest extends TestCase
         config(['loveuno.beta_banner' => true]);
         $html = $this->get('/feedback?from='.urlencode('/about'))->assertOk()->getContent();
         $this->assertStringNotContainsString('from=%2Ffeedback', $html, '回饋頁上的回報連結不能再把 /feedback 自己帶進去');
+        $this->assertStringContainsString('feedback?from=%2Fabout', $html);
+        // 已經被套過的舊網址進來：連結要拆回最裡面那頁（12/22 起站實打發現原樣帶回巢狀 from）
+        $nested = '/feedback?from='.urlencode('/feedback?from='.urlencode('/about'));
+        $html = $this->get($nested)->assertOk()->getContent();
+        $this->assertStringNotContainsString('from=%2Ffeedback', $html);
+        $this->assertStringContainsString('feedback?from=%2Fabout', $html);
     }
 }
