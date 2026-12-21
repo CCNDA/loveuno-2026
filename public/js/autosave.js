@@ -83,6 +83,7 @@
         function labelOf(name) {
             var el = form.querySelector('[name="' + name + '"], [name="' + name + '[]"]');
             if (!el) { return name; }
+            if (el.type === 'hidden') { return ''; } // 隱藏欄（例 church_oid）不列進「已儲存」提示（小布 12/21）
             var fs = el.closest('fieldset');
             var lab = el.id ? form.querySelector('label[for="' + el.id + '"]') : null;
             var grouped = el.name.slice(-2) === '[]' || el.type === 'radio'; // 多選、單選用整組的標題（封面選項的 label 只有圖）
@@ -156,7 +157,7 @@
                 if (again[key]) { return; } // 這筆回來前又改了：提示不顯示，最後的 next() 會送最新的
                 if (res.ok) {
                     names.forEach(function (n) { setError(n, ''); });
-                    var msg = '✓ ' + savedWord + '：' + (whole ? labelOf(name) : names.map(labelOf).join('、'));
+                    var msg = '✓ ' + savedWord + '：' + (whole ? labelOf(name) : names.map(labelOf).filter(Boolean).join('、'));
                     if (res.j.note) { msg += '　' + res.j.note; }
                     if (res.j.reload) {
                         try { sessionStorage.setItem('lu-toast', msg); } catch (e) { /* 存不了就算了 */ }

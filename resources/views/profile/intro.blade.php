@@ -27,13 +27,16 @@
         <legend>我的教會（可以不填）</legend>
         <div class="church-row">
             @include('partials.select-field', ['name' => 'church_country', 'label' => '教會所在國家', 'options' => \App\Models\DirectoryChurch::countries(), 'value' => $profile->church_country ?? 'TW'])
-            <div class="field">
+            {{-- 2026-12-21 熊叔叔 TG：說明字原本在標題和輸入框中間，輸入框比左邊國家選單低一截 → 說明移到輸入框下面，兩欄的框對齊；
+                 建議清單從 <datalist> 改成自己畫的（church-pick.js），打字時每次都換新名單 --}}
+            <div class="field church-name">
                 <label for="church">教會名稱</label>
-                <p id="church-hint" class="hint">打幾個字，會列出名錄裡這個國家的教會；找不到也可以自己打名稱。</p>
-                <input id="church" name="church" type="text" maxlength="100" list="church-list" autocomplete="off" data-search="{{ route('churches.search') }}"
+                <input id="church" name="church" type="text" maxlength="100" autocomplete="off" data-search="{{ route('churches.search') }}"
                        value="{{ old('church', $profile->church) }}"
                        aria-describedby="church-hint @error('church') church-error @enderror" @error('church') aria-invalid="true" @enderror>
-                <datalist id="church-list"></datalist>
+                <ul id="church-suggest" class="church-suggest" role="listbox" aria-label="名錄裡的教會" hidden></ul>
+                <p id="church-live" class="visually-hidden" aria-live="polite"></p>
+                <p id="church-hint" class="hint">打幾個字，會列出名錄裡這個國家的教會；找不到也可以自己打名稱。</p>
                 <input type="hidden" id="church_oid" name="church_oid" value="{{ old('church_oid', $profile->church_oid) }}">
                 @error('church')<p id="church-error" class="field-error">{{ $message }}</p>@enderror
             </div>

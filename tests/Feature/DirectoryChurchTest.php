@@ -95,7 +95,10 @@ class DirectoryChurchTest extends TestCase
         $html = $this->actingAs($u)->get(route('profile.intro'))->assertOk()->getContent();
         $this->assertStringContainsString('id="church_country"', $html);
         $this->assertStringContainsString('<option value="TW" selected>台灣</option>', $html);
-        $this->assertStringContainsString('list="church-list"', $html);
+        // 2026-12-21 熊叔叔 TG：datalist 打字後不換新名單 → 自己畫的建議清單；說明字在輸入框下面（兩欄的框對齊）
+        $this->assertStringNotContainsString('list="church-list"', $html);
+        $this->assertStringContainsString('<ul id="church-suggest" class="church-suggest" role="listbox"', $html);
+        $this->assertLessThan(strpos($html, 'id="church-hint"'), strpos($html, '<input id="church"'), '說明字要在輸入框後面');
         $this->assertSame(3, substr_count($html, 'data-tags="3"'));
     }
 }
