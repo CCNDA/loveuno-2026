@@ -17,7 +17,7 @@ class OnboardingFlowTest extends TestCase
 
     private function newMember(array $profile = []): User
     {
-        $u = User::factory()->notOnboarded()->create(['password' => 'secret-pass-1']);
+        $u = User::factory()->notOnboarded()->create(['password' => 'secret-pass-1', 'name' => '新會員' . fake()->numberBetween(1, 9999)]); // 暱稱限 20 字，factory 的英文名偶爾超過（CI 12/21 抓到）
         Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990] + $profile);
 
         return $u;
