@@ -151,4 +151,49 @@ class LegacyIncrementalImportTest extends TestCase
             ->expectsOutputToContain('沒有補的 1 位')->assertSuccessful();
         $this->assertNull($a->refresh()->phone, '同一支手機已經在別的帳號：不補');
     }
+
+    // 小雙 12/23 PR #34：每日增量同步不可以把拆好的最愛經文蓋回舊站整串（個人頁出處會印兩次）
+    public function test_legacy_verse_is_split_on_sync_and_not_reverted(): void
+    {
+        DB::table('bible_verses')->insert(['book' => \App\Support\Bible::bookNumber('傳道書'), 'chapter' => 8, 'verse' => 15, 'text' => '我就稱讚快樂。']);
+        $u = $this->member(1000731);
+        // 已經被 profiles:split-legacy-verse 拆好的狀態
+        Profile::whereKey($u->id)->update(['verse_book' => '傳道書', 'verse_chapter' => 8, 'verse_verse' => 15, 'verse_text' => '我就稱讚快樂。']);
+        $this->export(1000731, ['legacy_profile' => ['bible' => '我就稱讚快樂。(傳道書 8:15)']]);
+        $this->run_();
+        $this->run_(); // 每天跑：第二次也一樣
+        $p = Profile::find($u->id);
+        $this->assertSame(['傳道書', 8, 15, '我就稱讚快樂。'], [$p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse, $p->verse_text]);
+        $html = $this->actingAs($u)->get(route('members.show', ['user' => $u, 'tab' => 'intro']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, '傳道書 8:15'), '出處只出現一次');
+    }
+
+    public function test_legacy_verse_sync_splits_new_unsplit_and_clears_ref_when_unparsable(): void
+    {
+        DB::table('bible_verses')->insert(['book' => \App\Support\Bible::bookNumber('列王紀上'), 'chapter' => 3, 'verse' => 9, 'text' => '所以求你賜我智慧。']);
+        $a = $this->member(1000732); // 還沒拆過的舊格式
+        $this->export(1000732, ['legacy_profile' => ['bible' => '所以求你賜我智慧。（列王記上 3：9）']]);
+        $this->run_();
+        $pa = Profile::find($a->id);
+        $this->assertSame(['列王紀上', 3, 9, '所以求你賜我智慧。'], [$pa->verse_book, (int) $pa->verse_chapter, (int) $pa->verse_verse, $pa->verse_text]);
+
+        // 舊站改成拆不出來的寫法：只放文字、舊的書卷章節清掉（不留跟文字對不上的出處）
+        $this->export(1000732, ['legacy_profile' => ['bible' => '自己寫的一段話']]);
+        $this->run_();
+        $pa = Profile::find($a->id);
+        $this->assertSame(['', null, null, '自己寫的一段話'], [$pa->verse_book, $pa->verse_chapter, $pa->verse_verse, $pa->verse_text]);
+    }
+
+    public function test_verse_member_set_in_new_site_wins_over_legacy(): void
+    {
+        DB::table('bible_verses')->insert(['book' => \App\Support\Bible::bookNumber('傳道書'), 'chapter' => 8, 'verse' => 15, 'text' => '我就稱讚快樂。']);
+        $u = $this->member(1000733);
+        $this->actingAs($u);
+        $u->profile->update(['verse_book' => '創世記', 'verse_chapter' => 1, 'verse_verse' => 1, 'verse_text' => '起初，神創造天地。']);
+        auth()->logout();
+        $this->export(1000733, ['legacy_profile' => ['bible' => '我就稱讚快樂。(傳道書 8:15)']]);
+        $this->run_();
+        $p = Profile::find($u->id);
+        $this->assertSame(['創世記', 1, 1, '起初，神創造天地。'], [$p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse, $p->verse_text]);
+    }
 }

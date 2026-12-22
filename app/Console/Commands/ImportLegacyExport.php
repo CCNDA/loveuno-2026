@@ -462,7 +462,15 @@ class ImportLegacyExport extends Command
         }
         $verse = trim(\App\Support\LegacyText::plain($p['bible'] ?? null));
         if ($verse !== '' && $verse !== '沒有選擇最愛經句') {
-            $out['verse_text'] = mb_substr($verse, 0, 300);
+            // 舊站存「經文(書卷 章:節)」：拆得出來、經文庫有那節就一起拆好；拆不出來就只放文字、書卷章節清空
+            // （小雙 12/23 PR #34：不在這裡拆，每日增量同步會把 profiles:split-legacy-verse 拆好的經文蓋回舊字串，個人頁出處印兩次）
+            $ref = SplitLegacyVerse::parse($verse);
+            $text = $ref === null ? null : \App\Support\Bible::verse(...$ref);
+            if ($text !== null) {
+                [$out['verse_book'], $out['verse_chapter'], $out['verse_verse'], $out['verse_text']] = [...$ref, $text];
+            } else {
+                [$out['verse_book'], $out['verse_chapter'], $out['verse_verse'], $out['verse_text']] = ['', null, null, mb_substr($verse, 0, 300)];
+            }
         }
         $love = [];
         foreach (\App\Support\LoveHistory::QUESTIONS as $k => [, $opts]) {
