@@ -196,4 +196,23 @@ class LegacyIncrementalImportTest extends TestCase
         $p = Profile::find($u->id);
         $this->assertSame(['創世記', 1, 1, '起初，神創造天地。'], [$p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse, $p->verse_text]);
     }
+
+    // 小布 12/23：會員在新站只改了節，舊站又換了另一卷 → 四欄都留新站的，不拼成對不上的一組
+    public function test_verse_fields_protected_as_a_group(): void
+    {
+        DB::table('bible_verses')->insert([
+            ['book' => \App\Support\Bible::bookNumber('傳道書'), 'chapter' => 8, 'verse' => 15, 'text' => '我就稱讚快樂。'],
+            ['book' => \App\Support\Bible::bookNumber('傳道書'), 'chapter' => 8, 'verse' => 16, 'text' => '我專心求智慧。'],
+            ['book' => \App\Support\Bible::bookNumber('列王紀上'), 'chapter' => 3, 'verse' => 9, 'text' => '所以求你賜我智慧。'],
+        ]);
+        $u = $this->member(1000734);
+        Profile::whereKey($u->id)->update(['verse_book' => '傳道書', 'verse_chapter' => 8, 'verse_verse' => 15, 'verse_text' => '我就稱讚快樂。']);
+        $this->actingAs($u);
+        Profile::find($u->id)->update(['verse_verse' => 16, 'verse_text' => '我專心求智慧。']); // 只改節
+        auth()->logout();
+        $this->export(1000734, ['legacy_profile' => ['bible' => '所以求你賜我智慧。(列王記上 3:9)']]);
+        $this->run_();
+        $p = Profile::find($u->id);
+        $this->assertSame(['傳道書', 8, 16, '我專心求智慧。'], [$p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse, $p->verse_text]);
+    }
 }

@@ -353,6 +353,11 @@ class ImportLegacyExport extends Command
                 'job' => mb_substr((string) ($m['job'] ?? ''), 0, 20),
                 'intro' => \App\Support\LegacyText::plain($m['intro'] ?? null),
             ] + self::legacyProfileFields($m['legacy_profile'] ?? []);
+            // 最愛經文四欄是一組：會員在新站改過其中任一欄（例如只改節），四欄都不照舊站，免得書卷章節跟經文對不上（小布 12/23）
+            $verseKeys = ['verse_book', 'verse_chapter', 'verse_verse', 'verse_text'];
+            if (array_intersect($verseKeys, $mine) !== []) {
+                $want = array_diff_key($want, array_flip($verseKeys));
+            }
             foreach ($want as $k => $v) {
                 if (! in_array($k, $mine, true)) {
                     $profile->{$k} = $v;
