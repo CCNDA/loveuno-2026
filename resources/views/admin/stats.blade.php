@@ -55,7 +55,7 @@
         <figure class="chart">{{ $B::pyramid('活躍交友會員的年齡分布，左邊弟兄、右邊姊妹', array_column($s['age'], 'band'), ['name' => '弟兄', 'color' => $B::MEN, 'values' => array_map(fn ($a) => $num($a['m']), $s['age'])], ['name' => '姊妹', 'color' => $B::WOMEN, 'values' => array_map(fn ($a) => $num($a['f']), $s['age'])]) }}</figure>
         <figure class="chart">{{ $B::bars('活躍交友會員住在哪裡', array_column($s['region'], 'name'), [['name' => '人數', 'color' => $B::ONE, 'values' => array_map(fn ($r) => $num($r['n']), $s['region'])]]) }}</figure>
         @php($mColor = ['未婚' => $B::VIOLET, '離婚' => $B::ORANGE, '喪偶' => $B::AQUA])
-        <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', array_map(fn ($r) => ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '沒填' ? $B::GRAY : $B::GRAY_LIGHT), 'v' => $r['n'], 'text' => number_format($r['n'])], $s['marital'])) }}</figure>
+        <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', array_map(fn ($r) => ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '其他或沒填' ? $B::GRAY : $B::GRAY_LIGHT), 'v' => $r['n'], 'text' => number_format($r['n'])], $s['marital'])) }}</figure>
         <p class="meta">說明：年齡用出生年推算；地區照會員填的居住地分區，港澳、中國大陸、其他海外是海外華人。離婚、喪偶後再尋找的會員也不少，公告、活動用語要讓他們覺得被接納。</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="年齡">
         <table class="points-table stats-table">

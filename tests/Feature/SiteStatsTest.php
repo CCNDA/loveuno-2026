@@ -254,6 +254,12 @@ class SiteStatsTest extends TestCase
         foreach (range(1, 12) as $i) {
             $this->member('女', 32, [], ['live_place' => '台北市']);
         }
+        // 婚姻固定四類（小雙 12/22）：四類都要有 10 人以上才畫圓餅
+        foreach (['未婚', '離婚', '喪偶'] as $mar) {
+            foreach (range(1, 10) as $i) {
+                $this->member('女', 32, [], ['live_place' => '台北市', 'marital' => $mar]);
+            }
+        }
         $this->member('男', 70, [], ['live_place' => '台北市']);
         $this->artisan('stats:snapshot')->assertSuccessful();
 
@@ -424,11 +430,17 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString('<tr><th scope="row">60 歲以上</th><td>15</td>', $table);
     }
 
-    // 小鹿 12/20 反例一：婚姻只有兩類 1 人、20 人。兩格都要遮，而且不能畫圓餅（合併那一份＝總數，等於把少數類別算回來）
+    // 小鹿 12/20 反例一：只有一類 1 人。那格和次小的一格（未婚 20）都要遮，而且不能畫圓餅（合併那一份＝總數，等於把少數類別算回來）
     public function test_marital_with_a_hidden_category_draws_no_pie_and_secondary_is_not_called_small(): void
     {
         foreach (range(1, 20) as $i) {
             $this->member('女', 32, [], ['marital' => '未婚']);
+        }
+        foreach (range(1, 25) as $i) {
+            $this->member('女', 32, [], ['marital' => '喪偶']);
+        }
+        foreach (range(1, 30) as $i) {
+            $this->member('女', 32, [], ['marital' => '']);
         }
         $this->member('女', 32, [], ['marital' => '離婚']);
         SiteStats::snapshot();
@@ -442,6 +454,32 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString('<th scope="row">離婚</th><td>少於 10</td>', $sec);
         $this->assertStringNotContainsString('20', strip_tags($sec));
         $this->assertStringNotContainsString('21', strip_tags($sec));
+    }
+
+    // 小雙 12/22：婚姻固定四類、固定順序；0 人的類別照列「少於 10」，已婚與不認得的舊值併進「其他或沒填」，不單獨成列
+    public function test_marital_rows_are_fixed_categories_in_fixed_order(): void
+    {
+        foreach (range(1, 12) as $i) {
+            $this->member('男', 40, [], ['marital' => '離婚']);
+        }
+        $this->member('男', 40, [], ['marital' => '已婚']);
+        $this->member('男', 40, [], ['marital' => '分居中']);
+        $this->member('男', 40, [], ['marital' => '喪偶']);
+        $this->member('男', 40, [], ['marital' => '喪偶']);
+        SiteStats::snapshot();
+
+        $s = SiteStats::latestPublic();
+        $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], array_column($s['marital'], 'name'));
+        $this->assertSame([0, 12, 2, 2], array_column($s['marital'], 'n'));
+
+        $html = $this->get(route('stats'))->assertOk()->getContent();
+        $sec = substr($html, strpos($html, 'id="st-marital"'));
+        $sec = substr($sec, 0, strpos($sec, '</section>'));
+        preg_match_all('#<th scope="row">([^<]+)</th>#u', $sec, $m);
+        $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], $m[1], '固定順序、不依人數排');
+        $this->assertStringContainsString('<th scope="row">未婚</th><td>少於 10</td>', $sec, '0 人也照列');
+        $this->assertStringNotContainsString('已婚', $sec);
+        $this->assertStringNotContainsString('分居中', $sec);
     }
 
     // 小鹿 12/20：圖的長度、角度只能從顯示出來的字算，不能用原始數字（不然條長洩漏被取整、被遮的數）

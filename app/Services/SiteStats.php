@@ -67,6 +67,10 @@ class SiteStats
 
     public const REGIONS = ['北部', '中部', '南部', '東部', '離島', '港澳', '中國大陸', '其他海外', '沒填'];
 
+    // 婚姻固定四類、固定順序（小雙 12/22 跨模型審必修）：不照資料庫有什麼就列什麼，
+    // 免得 0→1 人時多出一列、稀有值（已婚、舊資料字串）成為列名、少數格的排序洩漏大小
+    public const MARITALS = ['未婚', '離婚', '喪偶', '其他或沒填'];
+
     public const AGE_BANDS = ['29 歲以下', '30～39 歲', '40～49 歲', '50～59 歲', '60 歲以上'];
 
     private const AGE_BAND = "case when a < 30 then '29 歲以下' when a < 40 then '30～39 歲' when a < 50 then '40～49 歲' when a < 60 then '50～59 歲' else '60 歲以上' end";
@@ -113,8 +117,8 @@ class SiteStats
 
         $regionRows = $all('select r, count(*) n from (select ' . self::REGION . " r from users u join profiles p on p.user_id = u.id
             where " . self::ACTIVE . " and p.gender in ('男','女')) t group by r");
-        $maritalRows = $all("select if(p.marital = '' or p.marital is null, '沒填', p.marital) k, count(*) n
-            from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.gender in ('男','女') group by k order by n desc");
+        $maritalMap = collect($all("select case when p.marital in ('未婚','離婚','喪偶') then p.marital else '其他或沒填' end k, count(*) n
+            from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.gender in ('男','女') group by k"))->keyBy('k');
 
         $from = (int) date('Y') - 4;
         $gy = collect($all("select year(sent_on) y, count(*) gifts, count(distinct sender_id) senders from gifts where sent_on >= '$from-01-01' group by y"))->keyBy('y');
@@ -188,7 +192,7 @@ class SiteStats
             'age' => array_map(fn ($b) => ['band' => $b, 'm' => (int) ($ageMap[$b]['m'] ?? 0), 'f' => (int) ($ageMap[$b]['f'] ?? 0)], self::AGE_BANDS),
             'avg_age' => ['m' => isset($ageAvg['m']) ? (float) $ageAvg['m']['a'] : null, 'f' => isset($ageAvg['f']) ? (float) $ageAvg['f']['a'] : null],
             'region' => array_map(fn ($r) => ['name' => $r, 'n' => (int) ($regionMap[$r]['n'] ?? 0)], self::REGIONS),
-            'marital' => array_map(fn ($r) => ['name' => (string) $r['k'], 'n' => (int) $r['n']], $maritalRows),
+            'marital' => array_map(fn ($k) => ['name' => $k, 'n' => (int) ($maritalMap[$k]['n'] ?? 0)], self::MARITALS),
             'yearly' => $yearly,
             'note_reply' => $pair($noteReply, ['n', 'people', 'pct']),
             'gift_back' => $pair($giftBack, ['n', 'people', 'pct']),

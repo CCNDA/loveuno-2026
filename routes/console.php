@@ -97,4 +97,4 @@ Artisan::command('stats:snapshot', function () {
     $s = \App\Services\SiteStats::snapshot();
     $this->info('現況統計已更新：活躍交友會員 ' . $s['members']['total'] . ' 人');
 })->purpose('算一次愛諾園現況統計（前台 /stats、後台 /admin/stats 用）');
-Schedule::command('stats:snapshot')->dailyAt('05:20');
+Schedule::command('stats:snapshot')->dailyAt('05:20')->withoutOverlapping(30);

@@ -6,7 +6,7 @@
 
 @section('content')
 {{-- 公開統計（熊叔叔 2026-12-20「前台只顯示數據」；Asana 1221684498503589）：只放數字，不放解讀。
-     每格少於 10 人寫「少於 10」、為了保護別格而遮的寫「不公開」、比例的分母少於 10 不顯示；人數取到 5 的倍數；
+     每格少於 10 人寫「少於 10」、為了保護別格而遮的寫「不公開」；人數取到 5 的倍數；
      圖的長度、角度只用顯示出來的數字（Chart::cell）。
      讀的是每月一份的公開檔（SiteStats::latestPublic），只有人口組成和每年總數；回應比例、最近登入這種個人行為的數字只在後台（小鹿 12/20 第二輪）。 --}}
 @php($S = \App\Services\SiteStats::class)
@@ -27,7 +27,6 @@
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-members">
         <table class="points-table stats-table">
             <thead><tr><th scope="col">合計</th><th scope="col">弟兄</th><th scope="col">姊妹</th></tr></thead>
-            @php($mf = $S::cells(['m' => $s['members']['m'], 'f' => $s['members']['f']]))
             <tbody><tr><td>{{ $S::cell($s['members']['total']) }}</td><td>{{ $mf['m'] }}</td><td>{{ $mf['f'] }}</td></tr></tbody>
         </table>
         </div>
@@ -75,7 +74,7 @@
         @if (collect($mc)->contains(fn ($t) => $S::hidden($t)))
             <p class="meta">有人數少的類別，不畫圓餅圖，數字見下表。</p>
         @else
-            <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', array_map(fn ($r, $t) => ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '沒填' ? $B::GRAY : $B::GRAY_LIGHT)] + $B::cell(null, $t), $s['marital'], $mc)) }}</figure>
+            <figure class="chart">{{ $B::pie('婚姻狀態各佔多少', array_map(fn ($r, $t) => ['name' => $r['name'], 'color' => $mColor[$r['name']] ?? ($r['name'] === '其他或沒填' ? $B::GRAY : $B::GRAY_LIGHT)] + $B::cell(null, $t), $s['marital'], $mc)) }}</figure>
         @endif
         <div class="table-scroll" tabindex="0" role="region" aria-labelledby="st-marital">
         <table class="points-table stats-table">
