@@ -676,6 +676,7 @@ html.fs-large { font-size: 118.75%; }
 .auth-logo img { display: block; }
 .auth-box h1 { margin: 16px 0 4px; font-size: 1.4rem; color: #333; }
 .auth-sub { margin: 0 0 8px; font-size: .9rem; color: #666; }
+.auth-notice { margin: 12px 0 0; text-align: left; } /* 登入框裡的提示（partials.auth-status） */
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 8px; border-bottom: 1px solid #e0e0e0; }
 .auth-tabs a { display: flex; align-items: center; justify-content: center; min-height: 44px; color: #333; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .auth-tabs a[aria-current="page"] { color: var(--button); border-bottom-color: var(--button); font-weight: 700; }
@@ -823,7 +824,8 @@ html.fs-large { font-size: 118.75%; }
 .wall-author .gender-icon { margin: 0 0 0 2px; }
 .gender-m { color: #1a7f9c; }
 .gender-f { color: #b5452f; }
-.member-level { margin-left: 6px; color: #b5452f; } /* 設計稿珊瑚色字太淡，加深到 5.34:1 */
+.member-name-level { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; } /* 標章換到下一行時靠左對齊（小布 12/20） */
+.member-level { display: inline-block; padding: 0 8px; border: 1px solid #f3c6b9; border-radius: 999px; background: #fdeee9; color: #b5452f; font-size: .8rem; font-weight: 600; line-height: 1.6; white-space: nowrap; } /* 名字旁的關係小標章（熊叔叔 12/20）；字 #b5452f 對底 #fdeee9 4.82:1 */
 .member-card-main .pill-link { margin-top: 6px; }
 @media (max-width: 30rem) { .friends-panel { padding: 12px; } .friends-panel .member-grid { grid-template-columns: 1fr; } }
 
@@ -1573,6 +1575,13 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .church-pick { border: 0; padding: 0; margin: 0 0 16px; }
 .church-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: start; }
 .church-row .field { margin: 0; }
+.church-row .hint { margin: 4px 0 0; }
+/* 教會名稱建議清單（church-pick.js；2026-12-21 取代 datalist） */
+.church-name { position: relative; }
+.church-suggest { position: absolute; z-index: 20; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 18rem; overflow-y: auto; background: #fff; border: 1px solid #8c857b; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.church-suggest [role="option"] { display: flex; justify-content: space-between; gap: 12px; min-height: 44px; align-items: center; padding: 4px 12px; cursor: pointer; }
+.church-suggest [role="option"]:hover, .church-suggest [aria-selected="true"] { background: #f6ece6; }
+.church-suggest-place { color: #666; font-size: .85rem; white-space: nowrap; }
 @media (max-width: 40rem) { .church-row { grid-template-columns: 1fr; } }
 .is-tags .check-grid { display: none !important; } /* 原本的 .chip-checks 是 display:flex !important（沒有 JS 時的樣子） */
 .tag-box:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -1785,6 +1794,47 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 /* 打不開檔案頁的會員：只有名字、不放連結（12/15 熊叔叔 TG 選乙） */
 .member-closed { color: var(--text); }
 .member-closed-note { margin-left: 2px; color: var(--muted, #7a6f6a); font-size: .82em; font-weight: 400; }
+
+/* 愛諾園表情（Asana 1221412822361407）：內文小圖＋選擇器面板（原生 popover，置中；手機也好按） */
+.lu-emoji { display: inline-block; width: 1.75em; height: 1.75em; vertical-align: -0.45em; margin: 0 .05em; }
+.emoji-picker { margin: 6px 0 0; }
+.emoji-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--brand-dark); font: inherit; cursor: pointer; }
+.emoji-toggle:hover { background: var(--banner); }
+.emoji-panel { width: min(92vw, 440px); max-height: min(70vh, 520px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); box-shadow: 0 10px 30px rgba(61, 42, 34, .25); overflow: auto; }
+.emoji-panel::backdrop { background: rgba(43, 33, 29, .25); }
+.emoji-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 8px; background: var(--header); }
+.emoji-tabs [role=tab] { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--header-text); font: inherit; cursor: pointer; }
+.emoji-tabs [role=tab][aria-selected=true] { background: var(--surface); font-weight: 700; }
+.emoji-close { margin-left: auto; min-width: 40px; min-height: 40px; border: 0; border-radius: 999px; background: transparent; color: var(--header-text); font-size: 1.4rem; cursor: pointer; }
+.emoji-tabpanel { padding: 4px 10px 12px; }
+.emoji-group { margin: 10px 0 4px; font-size: .85rem; color: var(--muted); }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.emoji-grid button { display: grid; place-items: center; width: 100%; aspect-ratio: 1; min-height: 44px; padding: 2px; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
+.emoji-grid button:hover { background: var(--banner); }
+.emoji-grid img { width: 40px; height: 40px; }
+
+/* 後台內部備註（Asana 1221672018784145）：一則一則累加，新的在上面 */
+.admin-notes { list-style: none; padding-left: 0; }
+.admin-notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.admin-note-meta { margin: 0; font-size: .85rem; color: var(--muted); }
+.admin-note-body { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+/* 新會員開通三步（partials/onboarding-steps；2026-12-21） */
+.onboard-steps { display: flex; gap: 8px; justify-content: center; margin: 16px 0 4px; padding: 0; list-style: none; counter-reset: none; }
+.onboard-steps li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d6d6d6; border-radius: 999px; color: #5c5c5c; font-size: .9rem; }
+.onboard-steps .onboard-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #eee; color: #333; font-weight: 700; font-size: .8rem; }
+.onboard-steps .is-current { border-color: var(--button); color: var(--button); font-weight: 700; }
+.onboard-steps .is-current .onboard-num { background: var(--button); color: #fff; }
+.onboard-steps .is-done .onboard-num { background: #2f6b35; color: #fff; }
+.onboard-note { text-align: center; margin: 0 0 12px; }
+@media (max-width: 30rem) { .onboard-steps { flex-direction: column; align-items: stretch; } }
+
+/* 舊帳號檔案沒填齊的提醒條（partials/profile-nudge；2026-12-21） */
+.profile-nudge { display: flex; align-items: center; gap: 8px; margin: 16px 0; padding: 8px 8px 8px 12px; background: #fff7e6; border-left: 4px solid #b26a00; border-radius: 4px; }
+.profile-nudge p { flex: 1; margin: 0; }
+.profile-nudge a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; font-weight: 700; color: var(--button); }
+.profile-nudge form { margin: 0; }
+.profile-nudge-close { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 1.4rem; line-height: 1; color: #5c5c5c; cursor: pointer; }
 
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；

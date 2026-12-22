@@ -29,6 +29,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'phone_verified_at' => now(), // 測試預設手機也驗證過；要測手機認證用 phoneUnverified()
+            'profile_completed_at' => now(), // 測試預設已開通；要測開通流程用 notOnboarded()
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
@@ -48,5 +49,11 @@ class UserFactory extends Factory
     public function phoneUnverified(): static
     {
         return $this->state(fn (array $attributes) => ['phone_verified_at' => null]);
+    }
+
+    // 還沒開通（個人資料沒填完；2026-12-21 新會員開通流程）
+    public function notOnboarded(): static
+    {
+        return $this->state(fn (array $attributes) => ['profile_completed_at' => null]);
     }
 }

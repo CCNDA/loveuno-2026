@@ -14,6 +14,7 @@
         <a class="auth-logo" href="{{ route('home') }}"><img src="{{ asset('images/brand/logo-mark.svg') }}" alt="愛諾園 首頁" width="90" height="90"></a>
         <h1>註冊會員</h1>
         <p class="auth-sub">填好資料，我們會寄驗證信給您。只開放 18 歲以上。</p>
+        @include('partials.auth-status')
         <nav data-ui-terms class="auth-tabs" aria-label="登入或註冊">
             <a href="{{ route('login') }}">登入</a>
             <a href="{{ route('register') }}" aria-current="page">註冊</a>

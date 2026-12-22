@@ -21,8 +21,13 @@ return [
     'legacy_photo_url' => env('LEGACY_PHOTO_URL', ''),
     // 縮圖快取（storage/app/thumbs）總量上限，MB；thumbs:prune 每天砍到這個數以下（公測站磁碟小，2026-12-03）
     'thumb_cache_mb' => (int) env('LOVEUNO_THUMB_CACHE_MB', 500),
+    // 頁面上的照片直接給 R2 網址（PhotoUrl）；設 false 全部回到站內路由（12/15 會議三-11）
+    'photo_direct' => (bool) env('LOVEUNO_PHOTO_DIRECT', true),
 
     // 開放註冊。11/8 會員大會是展示版，不開放；年底正式開放時才打開（熊叔叔 10/29：預計年底）
+    // 新會員開通後的歡迎紙條由哪個帳號傳（協會帳號的 users.id；沒設就不傳）。2026-12-21
+    'welcome_sender_id' => (int) env('LOVEUNO_WELCOME_SENDER_ID', 0),
+
     'registration_open' => (bool) env('REGISTRATION_OPEN', false),
 
     // 公測邀請制（熊叔叔 11/16 選乙；Asana 1220564012971609）：開著時只有名單上的人（users.beta_invited_at）和管理員能登入
@@ -75,6 +80,14 @@ return [
     ],
 
     'contact_email' => env('LOVEUNO_CONTACT_EMAIL', 'support@loveuno.com'),
+
+    // 久未登入三段（members:inactive-stages，每天 04:30）：半年寄信、一年寄信並藏起來、兩年藏起來。
+    // 預設關：公測期間舊站排程還在跑，兩邊都開會重複寄信；新站取代舊站那天才打開（熊叔叔 2026-12-07 TG 甲；Asana 1221086075491638）
+    // 每天上限照舊站（熊叔叔 2026-12-17 TG 甲）：半年 7、一年 10、兩年 33
+    'inactive_stages' => [
+        'enabled' => (bool) env('LOVEUNO_INACTIVE_STAGES_ENABLED', false),
+        'limits' => [1 => 7, 2 => 10, 3 => 33],
+    ],
 
     // 收不到手機認證碼的人，把會員編號傳簡訊到這支協會手機，由同工人工驗證（熊叔叔 2026-12-01）。
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。

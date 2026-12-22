@@ -110,7 +110,13 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::post('/phone/reset', [PhoneVerifyController::class, 'reset'])->name('phone.reset');
 });
 
-Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profile.completed'])->group(function () {
+    // 舊帳號檔案沒填齊的提醒條「關掉」：這次登入不再出現（熊叔叔 12/21 甲）
+    Route::post('/me/nudge/dismiss', function (\Illuminate\Http\Request $request) {
+        $request->session()->put('profile_nudge_off', true);
+
+        return back();
+    })->name('profile.nudge.dismiss');
     Route::get('/me', [MemberController::class, 'me'])->name('me');
     Route::get('/love-stories/new', [\App\Http\Controllers\LoveStoryController::class, 'create'])->name('love-stories.create');
     Route::post('/love-stories', [\App\Http\Controllers\LoveStoryController::class, 'store'])->middleware('throttle:5,1440,love-story')->middleware('once')->name('love-stories.store');
@@ -252,6 +258,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
         Route::post('/members/{user}/rename', [\App\Http\Controllers\Admin\MemberAdminController::class, 'rename'])->whereNumber('user')->name('admin.members.rename');
         Route::post('/members/{user}/phone-verify', [\App\Http\Controllers\Admin\MemberAdminController::class, 'phoneVerify'])->whereNumber('user')->name('admin.members.phone-verify');
         Route::post('/members/{user}/role', [\App\Http\Controllers\Admin\MemberAdminController::class, 'role'])->whereNumber('user')->name('admin.members.role');
+        Route::post('/members/{user}/notes', [\App\Http\Controllers\Admin\MemberAdminController::class, 'note'])->whereNumber('user')->name('admin.members.notes'); // 內部備註：只有新增
         Route::post('/members/{user}/delete', [\App\Http\Controllers\Admin\MemberAdminController::class, 'destroy'])->whereNumber('user')->name('admin.members.delete');
         Route::get('/feedback', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'index'])->name('admin.feedback');
         Route::get('/feedback/export', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'export'])->name('admin.feedback.export');
