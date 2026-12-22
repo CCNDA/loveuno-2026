@@ -5,15 +5,16 @@
     var book = document.getElementById('verse_book'), ch = document.getElementById('verse_chapter'), vs = document.getElementById('verse_verse');
     var timer = null;
     function look() {
-        if (!book.value || !ch.value || !vs.value) { out.textContent = '選好書卷、章、節，這裡會帶出經文。'; out.classList.remove('is-error'); return; }
+        if (!book.value || !ch.value || !vs.value) { out.textContent = '選好書卷、章、節，這裡會帶出經文。'; out.hidden = false; return; }
         var q = '?book=' + encodeURIComponent(book.value) + '&chapter=' + encodeURIComponent(ch.value) + '&verse=' + encodeURIComponent(vs.value);
         fetch(out.getAttribute('data-url') + q, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
             .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
             .then(function (res) {
-                out.classList.toggle('is-error', !res.ok);
-                out.textContent = res.ok ? res.j.text : book.value + ' 沒有 ' + ch.value + ' 章 ' + vs.value + ' 節，請再看一下。';
+                // 查不到那一節：錯誤訊息由自動儲存的欄位錯誤顯示（伺服器同一句），這裡收起來，免得印兩次（熊叔叔 12/22 截圖）
+                out.hidden = !res.ok;
+                if (res.ok) { out.textContent = res.j.text; }
             })
-            .catch(function () { out.textContent = '經文暫時查不到，請稍後再試。'; });
+            .catch(function () { out.hidden = false; out.textContent = '經文暫時查不到，請稍後再試。'; });
     }
     [book, ch, vs].forEach(function (el) {
         el.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(look, 400); });
