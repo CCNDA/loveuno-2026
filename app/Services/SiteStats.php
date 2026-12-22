@@ -117,7 +117,7 @@ class SiteStats
 
         $regionRows = $all('select r, count(*) n from (select ' . self::REGION . " r from users u join profiles p on p.user_id = u.id
             where " . self::ACTIVE . " and p.gender in ('男','女')) t group by r");
-        $maritalMap = collect($all("select case when p.marital in ('未婚','離婚','喪偶') then p.marital else '其他或沒填' end k, count(*) n
+        $maritalMap = collect($all("select case when p.marital = '未婚' then '未婚' when p.marital = '離婚' then '離婚' when p.marital = '喪偶' then '喪偶' else '其他或沒填' end k, count(*) n
             from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.gender in ('男','女') group by k"))->keyBy('k');
 
         $from = (int) date('Y') - 4;

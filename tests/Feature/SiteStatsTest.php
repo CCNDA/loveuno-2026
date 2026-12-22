@@ -466,20 +466,32 @@ class SiteStatsTest extends TestCase
         $this->member('男', 40, [], ['marital' => '分居中']);
         $this->member('男', 40, [], ['marital' => '喪偶']);
         $this->member('男', 40, [], ['marital' => '喪偶']);
+        // 小布 12/22：舊資料尾端帶空白，PAD SPACE 定序下 = '未婚' 會命中；回傳字面值才對得上 MARITALS
+        $this->member('男', 40, [], ['marital' => '未婚 ']);
         SiteStats::snapshot();
 
         $s = SiteStats::latestPublic();
         $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], array_column($s['marital'], 'name'));
-        $this->assertSame([0, 12, 2, 2], array_column($s['marital'], 'n'));
+        $this->assertSame([1, 12, 2, 2], array_column($s['marital'], 'n'));
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
         $sec = substr($html, strpos($html, 'id="st-marital"'));
         $sec = substr($sec, 0, strpos($sec, '</section>'));
         preg_match_all('#<th scope="row">([^<]+)</th>#u', $sec, $m);
         $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], $m[1], '固定順序、不依人數排');
-        $this->assertStringContainsString('<th scope="row">未婚</th><td>少於 10</td>', $sec, '0 人也照列');
+        $this->assertStringContainsString('<th scope="row">未婚</th><td>少於 10</td>', $sec);
         $this->assertStringNotContainsString('已婚', $sec);
         $this->assertStringNotContainsString('分居中', $sec);
+    }
+
+    // 小布 12/22：後台圓餅一定拿到固定四類，全部 0 人時不能除以零、不能出 NaN
+    public function test_pie_with_all_zero_parts_draws_empty_disc(): void
+    {
+        $html = (string) Chart::pie('婚姻', array_map(fn ($k) => ['name' => $k, 'color' => '#999', 'v' => 0, 'text' => '0'], SiteStats::MARITALS));
+        $this->assertStringContainsString('conic-gradient(var(--line) 0deg 360deg)', $html);
+        $this->assertStringNotContainsString('NaN', $html);
+        $this->assertStringNotContainsString('INF', $html);
+        $this->assertStringNotContainsString('%', $html);
     }
 
     // 小鹿 12/20：圖的長度、角度只能從顯示出來的字算，不能用原始數字（不然條長洩漏被取整、被遮的數）
