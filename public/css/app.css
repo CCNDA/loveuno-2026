@@ -676,6 +676,7 @@ html.fs-large { font-size: 118.75%; }
 .auth-logo img { display: block; }
 .auth-box h1 { margin: 16px 0 4px; font-size: 1.4rem; color: #333; }
 .auth-sub { margin: 0 0 8px; font-size: .9rem; color: #666; }
+.auth-notice { margin: 12px 0 0; text-align: left; } /* 登入框裡的提示（partials.auth-status） */
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; margin: 16px 0 8px; border-bottom: 1px solid #e0e0e0; }
 .auth-tabs a { display: flex; align-items: center; justify-content: center; min-height: 44px; color: #333; text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .auth-tabs a[aria-current="page"] { color: var(--button); border-bottom-color: var(--button); font-weight: 700; }
@@ -1574,6 +1575,13 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .church-pick { border: 0; padding: 0; margin: 0 0 16px; }
 .church-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: start; }
 .church-row .field { margin: 0; }
+.church-row .hint { margin: 4px 0 0; }
+/* 教會名稱建議清單（church-pick.js；2026-12-21 取代 datalist） */
+.church-name { position: relative; }
+.church-suggest { position: absolute; z-index: 20; left: 0; right: 0; margin: 2px 0 0; padding: 4px 0; list-style: none; max-height: 18rem; overflow-y: auto; background: #fff; border: 1px solid #8c857b; border-radius: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.church-suggest [role="option"] { display: flex; justify-content: space-between; gap: 12px; min-height: 44px; align-items: center; padding: 4px 12px; cursor: pointer; }
+.church-suggest [role="option"]:hover, .church-suggest [aria-selected="true"] { background: #f6ece6; }
+.church-suggest-place { color: #666; font-size: .85rem; white-space: nowrap; }
 @media (max-width: 40rem) { .church-row { grid-template-columns: 1fr; } }
 .is-tags .check-grid { display: none !important; } /* 原本的 .chip-checks 是 display:flex !important（沒有 JS 時的樣子） */
 .tag-box:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -1810,6 +1818,23 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .admin-notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .admin-note-meta { margin: 0; font-size: .85rem; color: var(--muted); }
 .admin-note-body { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+/* 新會員開通三步（partials/onboarding-steps；2026-12-21） */
+.onboard-steps { display: flex; gap: 8px; justify-content: center; margin: 16px 0 4px; padding: 0; list-style: none; counter-reset: none; }
+.onboard-steps li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d6d6d6; border-radius: 999px; color: #5c5c5c; font-size: .9rem; }
+.onboard-steps .onboard-num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #eee; color: #333; font-weight: 700; font-size: .8rem; }
+.onboard-steps .is-current { border-color: var(--button); color: var(--button); font-weight: 700; }
+.onboard-steps .is-current .onboard-num { background: var(--button); color: #fff; }
+.onboard-steps .is-done .onboard-num { background: #2f6b35; color: #fff; }
+.onboard-note { text-align: center; margin: 0 0 12px; }
+@media (max-width: 30rem) { .onboard-steps { flex-direction: column; align-items: stretch; } }
+
+/* 舊帳號檔案沒填齊的提醒條（partials/profile-nudge；2026-12-21） */
+.profile-nudge { display: flex; align-items: center; gap: 8px; margin: 16px 0; padding: 8px 8px 8px 12px; background: #fff7e6; border-left: 4px solid #b26a00; border-radius: 4px; }
+.profile-nudge p { flex: 1; margin: 0; }
+.profile-nudge a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 4px; font-weight: 700; color: var(--button); }
+.profile-nudge form { margin: 0; }
+.profile-nudge-close { min-width: 44px; min-height: 44px; border: 0; background: transparent; font-size: 1.4rem; line-height: 1; color: #5c5c5c; cursor: pointer; }
 
 /* 送出後的小動態（Asana 1221053539718695；熊叔叔 12/1）：
    送禮物 → 回到對方檔案頁，通知列左邊的小禮盒彈一下、蓋子掀一下、冒三顆小星星（約 0.85 秒）；

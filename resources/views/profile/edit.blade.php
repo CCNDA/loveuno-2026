@@ -3,7 +3,13 @@
 @section('title', '個人資料')
 
 @section('content')
+@if (! \App\Support\Onboarding::done($user))
+    {{-- 還沒開通：不顯示會員中心分頁（其他頁進不去），改顯示開通三步 --}}
+    <h1>填好個人資料和自我介紹就開通了</h1>
+    @include('partials.onboarding-steps', ['step' => 3])
+@else
 @include('center.tabs', ['current' => 'profile', 'sub' => 'info'])
+@endif
 {{-- 2026-12-15 熊叔叔 TG「頭像感覺可以改到個人資料裡面」：大頭照從自我介紹頁搬過來（11/6 原本併在自我介紹） --}}
 @include('photos.partials.photo-section')
 <h2>個人資料</h2>
@@ -86,6 +92,10 @@
     <button type="submit" class="button">存檔</button>
 </form>
 
+@if (\App\Support\Onboarding::done($user)){{-- 沒開通時「我的檔案」進不去，不放連結（小雙 12/21） --}}
 <p><a class="back-link" href="{{ route('me') }}">@include('partials.icon', ['name' => 'back'])<span>回我的檔案</span></a></p>
+@endif
+@if (\App\Support\Onboarding::done($user))
 @include('profile.partials.love-section')
+@endif
 @endsection

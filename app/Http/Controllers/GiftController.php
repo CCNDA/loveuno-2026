@@ -191,6 +191,8 @@ class GiftController extends Controller
     {
         abort_unless(NoteController::canNote($me, $user), 404);
         abort_unless($me->profile()->exists(), 404);
+        // 協會帳號（歡迎紙條）只收發紙條，不收禮物、也不送（小雙 12/21 PR #30 複審備忘）
+        abort_if(\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me), 404);
     }
 
     private function notEnoughPointsMessage(): string

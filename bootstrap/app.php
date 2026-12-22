@@ -59,6 +59,19 @@ return Application::configure(basePath: dirname(__DIR__))
 
                 return $next($request);
             },
+            // profile.completed：個人資料填完才算開通（熊叔叔 2026-12-21）；沒開通的人打會員頁一律導到個人資料頁（每次登入也一樣）
+            'profile.completed' => function ($request, $next) {
+                $u = $request->user();
+                if ($u && ! \App\Support\Onboarding::done($u) && ! \App\Support\Onboarding::allowedRequest($request, $u)) {
+                    if ($request->expectsJson()) {
+                        abort(403, '請先填好個人資料。');
+                    }
+
+                    return \App\Support\Onboarding::redirectFor($u);
+                }
+
+                return $next($request);
+            },
             'registration.open' => function ($request, $next) {
                 abort_unless(config('loveuno.registration_open'), 404);
 

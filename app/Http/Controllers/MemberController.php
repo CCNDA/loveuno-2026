@@ -49,6 +49,7 @@ class MemberController extends Controller
             ->whereHas('profile', fn ($p) => $p->unmarried())
             ->whereNotNull('email_verified_at') // 還沒驗證 email、手機的新註冊會員不列出來（10/29「1A」）
             ->phoneVerified() // 手機認證過期的也不列（12 個月）
+            ->opened() // 還沒開通（個人資料、自我介紹沒填齊）的不列（熊叔叔 12/21 甲）
             ->active() // 帳號設定「啟用帳號」關掉的、註銷的不列
             ->whereNotIn('id', $me->blockRelatedIds()); // 封鎖（任一方）就不列出來
     }
@@ -66,7 +67,7 @@ class MemberController extends Controller
         // 暫停的帳號：當作不存在。久未登入關閉的也一樣（舊站 show_profile.php：complete1<1 一般會員打不開、管理員看得到）
         abort_if(! $user->isVisibleToOthers() && ! $viewer->is($user) && ! $viewer->is_admin, 404);
         // 還沒驗證 email、手機（或手機認證過期）的帳號：會員列表不列，直接打網址也當作不存在（小布 0.22.0 驗收發現）
-        abort_if((! $user->hasVerifiedEmail() || ! $user->hasValidPhone()) && ! $viewer->is($user) && ! $viewer->is_admin, 404);
+        abort_if((! $user->hasVerifiedEmail() || ! $user->hasValidPhone() || ! $user->isOpened()) && ! $viewer->is($user) && ! $viewer->is_admin, 404); // 還沒開通的也一樣（12/21）
         if ($viewer->hasBlocked($user)) {
             return view('members.show', ['member' => $user, 'diaries' => collect(), 'isMe' => false, 'iBlocked' => true]);
         }

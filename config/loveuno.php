@@ -25,6 +25,9 @@ return [
     'photo_direct' => (bool) env('LOVEUNO_PHOTO_DIRECT', true),
 
     // 開放註冊。11/8 會員大會是展示版，不開放；年底正式開放時才打開（熊叔叔 10/29：預計年底）
+    // 新會員開通後的歡迎紙條由哪個帳號傳（協會帳號的 users.id；沒設就不傳）。2026-12-21
+    'welcome_sender_id' => (int) env('LOVEUNO_WELCOME_SENDER_ID', 0),
+
     'registration_open' => (bool) env('REGISTRATION_OPEN', false),
 
     // 公測邀請制（熊叔叔 11/16 選乙；Asana 1220564012971609）：開著時只有名單上的人（users.beta_invited_at）和管理員能登入
