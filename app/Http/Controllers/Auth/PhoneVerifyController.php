@@ -136,7 +136,9 @@ class PhoneVerifyController extends Controller
 
         return $changing
             ? redirect()->route('verify.index')->with('status', '手機號碼換好了。')
-            : redirect()->route('home')->with('status', '手機認證好了，歡迎來到愛諾園！');
+            : (\App\Support\Onboarding::done($user)
+                ? redirect()->route('home')->with('status', '手機認證好了，歡迎來到愛諾園！')
+                : redirect()->route('profile.edit')->with('status', '手機認證好了！接著請填好個人資料，再寫自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。'));
     }
 
     // 重新輸入手機號碼（打錯號碼，或換號碼時改變主意）：原本認證過的號碼不受影響
