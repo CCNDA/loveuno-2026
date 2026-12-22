@@ -464,22 +464,21 @@ class SiteStatsTest extends TestCase
         }
         $this->member('男', 40, [], ['marital' => '已婚']);
         $this->member('男', 40, [], ['marital' => '分居中']);
-        $this->member('男', 40, [], ['marital' => '喪偶']);
-        $this->member('男', 40, [], ['marital' => '喪偶']);
-        // 小布 12/22：舊資料尾端帶空白，PAD SPACE 定序下 = '未婚' 會命中；回傳字面值才對得上 MARITALS
-        $this->member('男', 40, [], ['marital' => '未婚 ']);
+        // 小布 12/22：舊資料尾端帶空白，PAD SPACE 定序下 = '喪偶' 會命中；回傳字面值才對得上 MARITALS。
+        // 喪偶只放這一筆（同組有不帶空白的，回傳值可能剛好是乾淨的那筆、測不出來）；未婚留 0 人，測 0 人照列
+        $this->member('男', 40, [], ['marital' => '喪偶 ']);
         SiteStats::snapshot();
 
         $s = SiteStats::latestPublic();
         $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], array_column($s['marital'], 'name'));
-        $this->assertSame([1, 12, 2, 2], array_column($s['marital'], 'n'));
+        $this->assertSame([0, 12, 1, 2], array_column($s['marital'], 'n'));
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
         $sec = substr($html, strpos($html, 'id="st-marital"'));
         $sec = substr($sec, 0, strpos($sec, '</section>'));
         preg_match_all('#<th scope="row">([^<]+)</th>#u', $sec, $m);
         $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], $m[1], '固定順序、不依人數排');
-        $this->assertStringContainsString('<th scope="row">未婚</th><td>少於 10</td>', $sec);
+        $this->assertStringContainsString('<th scope="row">未婚</th><td>少於 10</td>', $sec, '0 人也照列');
         $this->assertStringNotContainsString('已婚', $sec);
         $this->assertStringNotContainsString('分居中', $sec);
     }
