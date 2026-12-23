@@ -353,6 +353,11 @@ class ImportLegacyExport extends Command
                 'job' => mb_substr((string) ($m['job'] ?? ''), 0, 20),
                 'intro' => \App\Support\LegacyText::plain($m['intro'] ?? null),
             ] + self::legacyProfileFields($m['legacy_profile'] ?? []);
+            // 最愛經文四欄是一組：會員在新站改過其中任一欄（例如只改節），四欄都不照舊站，免得書卷章節跟經文對不上（小布 12/23）
+            $verseKeys = ['verse_book', 'verse_chapter', 'verse_verse', 'verse_text'];
+            if (array_intersect($verseKeys, $mine) !== []) {
+                $want = array_diff_key($want, array_flip($verseKeys));
+            }
             foreach ($want as $k => $v) {
                 if (! in_array($k, $mine, true)) {
                     $profile->{$k} = $v;
@@ -462,7 +467,15 @@ class ImportLegacyExport extends Command
         }
         $verse = trim(\App\Support\LegacyText::plain($p['bible'] ?? null));
         if ($verse !== '' && $verse !== '沒有選擇最愛經句') {
-            $out['verse_text'] = mb_substr($verse, 0, 300);
+            // 舊站存「經文(書卷 章:節)」：拆得出來、經文庫有那節就一起拆好；拆不出來就只放文字、書卷章節清空
+            // （小雙 12/23 PR #34：不在這裡拆，每日增量同步會把 profiles:split-legacy-verse 拆好的經文蓋回舊字串，個人頁出處印兩次）
+            $ref = SplitLegacyVerse::parse($verse);
+            $text = $ref === null ? null : \App\Support\Bible::verse(...$ref);
+            if ($text !== null) {
+                [$out['verse_book'], $out['verse_chapter'], $out['verse_verse'], $out['verse_text']] = [...$ref, $text];
+            } else {
+                [$out['verse_book'], $out['verse_chapter'], $out['verse_verse'], $out['verse_text']] = ['', null, null, mb_substr($verse, 0, 300)];
+            }
         }
         $love = [];
         foreach (\App\Support\LoveHistory::QUESTIONS as $k => [, $opts]) {
