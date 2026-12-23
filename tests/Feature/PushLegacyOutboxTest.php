@@ -150,6 +150,36 @@ class PushLegacyOutboxTest extends TestCase
         $this->assertSame(-1, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'), '刪除 → 舊站隱藏，不真的刪');
     }
 
+    // 小布 12/23 PR #37 審查 1：管理員隱藏的日記，回寫舊站也要不公開；恢復後回公開。留言不進回寫佇列
+    public function test_admin_hidden_diary_written_back_as_not_public_and_restored(): void
+    {
+        $u = $this->legacyMember(1000508);
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($u)->post('/diaries', ['title' => '要被隱藏的', 'body' => '內容', 'visibility' => 'public'])->assertRedirect();
+        $d = Diary::where('user_id', $u->id)->firstOrFail();
+        $this->push();
+        $lid = $d->fresh()->legacy_id;
+        $this->assertSame(0, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'));
+
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '廣告或詐騙'])->assertRedirect();
+        $this->assertNotNull($d->fresh()->hidden_at);
+        $this->push();
+        $this->assertSame(-1, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'), '隱藏 → 舊站不公開');
+        $this->assertSame('要被隱藏的', DB::connection('legacy')->table('diary')->where('id', $lid)->value('subject'), '標題不被清掉');
+
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'unhide']), ['reason' => '誤判'])->assertRedirect();
+        $this->push();
+        $this->assertSame(0, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'), '恢復 → 舊站回公開');
+        $this->assertSame(1, DB::connection('legacy')->table('diary')->count());
+
+        // 留言沒有回寫舊站：隱藏留言不會排進回寫佇列
+        $c = new \App\Models\DiaryComment(['body' => '留言']);
+        $c->forceFill(['diary_id' => $d->id, 'user_id' => $u->id])->save();
+        $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'hide']), ['reason' => '騷擾或人身攻擊'])->assertRedirect();
+        $this->assertSame(0, DB::table('legacy_outbox')->where('model', 'DiaryComment')->count());
+    }
+
     public function test_diary_created_then_deleted_before_push_leaves_nothing_on_legacy(): void
     {
         $u = $this->legacyMember(1000504);
