@@ -25,6 +25,9 @@ return [
     'photo_direct' => (bool) env('LOVEUNO_PHOTO_DIRECT', true),
 
     // 開放註冊。11/8 會員大會是展示版，不開放；年底正式開放時才打開（熊叔叔 10/29：預計年底）
+    // 新會員開通後的歡迎紙條由哪個帳號傳（協會帳號的 users.id；沒設就不傳）。2026-12-21
+    'welcome_sender_id' => (int) env('LOVEUNO_WELCOME_SENDER_ID', 0),
+
     'registration_open' => (bool) env('REGISTRATION_OPEN', false),
 
     // 公測邀請制（熊叔叔 11/16 選乙；Asana 1220564012971609）：開著時只有名單上的人（users.beta_invited_at）和管理員能登入
@@ -34,6 +37,8 @@ return [
     // 公測停寫開關（熊叔叔 11/17 選甲；Asana 1220586286066431）：開著時只能看、不能寫（登入登出除外）
     // 改 .env 後 php artisan config:clear（有 config:cache 就重跑 config:cache）
     'beta_readonly' => (bool) env('BETA_READONLY', false),
+    // 公測站整站 noindex（小秘 12/21 SEO 檢查；Asana 1221726758472964）：公測站設 true；正式站、測試站不設＝關
+    'seo_noindex' => (bool) env('SEO_NOINDEX', false),
     // 每日登入固定給幾點：只有測試用（phpunit.xml 設 1，餘額才算得準）；正式、公測站不設，照 Points::DAILY_LOGIN_RANGE 隨機 1～3
     'points_login_fixed' => env('LOVEUNO_POINTS_LOGIN_FIXED') === null ? null : (int) env('LOVEUNO_POINTS_LOGIN_FIXED'),
 

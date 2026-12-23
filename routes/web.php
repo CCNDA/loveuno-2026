@@ -32,6 +32,9 @@ use Illuminate\Support\Facades\Route;
 // 沒登入：介紹頁；登入後：日記牆（好友推薦＋日記卡片）
 Route::get('/', HomeController::class)->name('home');
 Route::view('/rules', 'rules')->name('rules');
+// sitemap.xml、robots.txt（小秘 12/21 SEO 檢查）：照 APP_URL 指網域，所以用程式產生、不放 public/ 靜態檔
+Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'sitemap'])->name('sitemap');
+Route::get('/robots.txt', [\App\Http\Controllers\SitemapController::class, 'robots'])->name('robots');
 // 公開頁（設計稿 PageAbout、PageFaq、PageWebsitePolicy、隱私權政策、PageContactUs）
 Route::view('/about', 'pages.about')->name('about');
 Route::view('/faq', 'pages.faq')->name('faq');
@@ -112,7 +115,13 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::post('/phone/reset', [PhoneVerifyController::class, 'reset'])->name('phone.reset');
 });
 
-Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profile.completed'])->group(function () {
+    // 舊帳號檔案沒填齊的提醒條「關掉」：這次登入不再出現（熊叔叔 12/21 甲）
+    Route::post('/me/nudge/dismiss', function (\Illuminate\Http\Request $request) {
+        $request->session()->put('profile_nudge_off', true);
+
+        return back();
+    })->name('profile.nudge.dismiss');
     Route::get('/me', [MemberController::class, 'me'])->name('me');
     Route::get('/love-stories/new', [\App\Http\Controllers\LoveStoryController::class, 'create'])->name('love-stories.create');
     Route::post('/love-stories', [\App\Http\Controllers\LoveStoryController::class, 'store'])->middleware('throttle:5,1440,love-story')->middleware('once')->name('love-stories.store');
