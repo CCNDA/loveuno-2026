@@ -47,6 +47,7 @@ php artisan view:clear && php artisan route:clear
 |---|---|
 | `BETA_INVITE_ONLY=true` | 只有名單上的人（`php artisan beta:invite`）和管理員能登入 |
 | `BETA_READONLY=true` | 停寫：會改資料的請求都擋（含驗證信連結、每日登入給點），只能瀏覽 |
+| `SEO_NOINDEX=true` | 整站不給搜尋引擎收錄：每個回應帶 `X-Robots-Tag: noindex, nofollow`（正式站不設）；public/ 靜態檔走 nginx 不經 PHP，不帶 |
 | `BETA_AUDIT=true` | 每筆寫入記進 `beta_audits`，要回寫舊站的排進 `legacy_outbox`（`php artisan legacy:push-outbox` 送出） |
 | `BETA_AUDIT_KEEP_DAYS=60` | `beta_audits` 存整筆欄位（含 email、手機），每天 03:40 `php artisan beta:prune-audits` 只留這麼多天；公測結束後整張清掉 |
 
