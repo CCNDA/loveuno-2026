@@ -41,15 +41,34 @@ class ContactReviewController extends Controller
             return back()->withErrors(['reply' => '請輸入回信的內容。'])->withInput();
         }
 
+        // 一封只回一次（小布 12/23 審查：兩位管理員同時開頁、或等寄信時連按兩下，會寄出好幾封、後面的蓋掉前面的紀錄）。
+        // 先「搶」這封：只有 replied_at 還是空的才寫得進去，兩個請求同時到也只有一個搶得到；寄不出去再放掉。
+        $admin = $request->user();
+        $claimed = ContactMessage::whereKey($message->id)->whereNull('replied_at')
+            ->update(['replied_at' => now(), 'replied_by' => $admin->id]);
+        if ($claimed === 0) {
+            $message->refresh()->load('replier');
+
+            return redirect()->route('admin.contacts')->with('status', sprintf(
+                '第 %d 封已經由 %s 在 %s 回過信了，這次沒有寄出。',
+                $message->id,
+                $message->replier?->name ?? '（已移除的管理員）',
+                $message->replied_at?->shown()->format('Y/n/j H:i') ?? '剛剛',
+            ));
+        }
+
         try {
             Notification::route('mail', $message->email)->notify(new ContactReplied($message, $body));
         } catch (\Throwable $e) {
             Log::warning('聯絡我們回信寄不出去', ['contact' => $message->id, 'error' => $e->getMessage()]);
+            ContactMessage::whereKey($message->id)->where('replied_by', $admin->id)->whereNull('reply_body')
+                ->update(['replied_at' => null, 'replied_by' => null]);
 
             return back()->with('status', sprintf('第 %d 封的回信寄不出去，請稍後再試。', $message->id))->withInput();
         }
 
-        $message->forceFill(['reply_body' => $body, 'replied_by' => $request->user()->id, 'replied_at' => now()]);
+        $message->refresh();
+        $message->forceFill(['reply_body' => $body]);
         if ($message->handled_at === null) {
             $message->forceFill(['handled_at' => now()]); // 回了信就算處理過了
         }

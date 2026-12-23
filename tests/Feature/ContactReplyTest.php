@@ -19,7 +19,7 @@ class ContactReplyTest extends TestCase
 
     private function admin(array $attrs = []): User
     {
-        $u = User::factory()->create(['name' => '小編', 'email' => 'editor-private@example.org', 'is_admin' => true] + $attrs);
+        $u = User::factory()->create($attrs + ['name' => '小編', 'email' => 'editor-private@example.org', 'is_admin' => true]);
         Profile::create(['user_id' => $u->id, 'gender' => '女']);
 
         return $u;
@@ -102,6 +102,32 @@ class ContactReplyTest extends TestCase
         $this->assertNull($m->handled_at);
         $this->actingAs($admin)->withSession(['_old_input' => ['reply' => '先打好的回信', 'reply_for' => (string) $m->id]])
             ->get(route('admin.contacts'))->assertSee('>先打好的回信</textarea>', false);
+    }
+
+    // 小布 12/23 審查：A 回 first、B 回 second、再送一次 second → 原本寄 3 封、紀錄只剩 B 的 second
+    public function test_message_is_replied_only_once_and_first_record_is_kept(): void
+    {
+        Notification::fake();
+        $a = $this->admin();
+        $b = $this->admin(['name' => '小幫手', 'email' => 'helper-private@example.org']);
+        $m = $this->message();
+
+        $this->actingAs($a)->post(route('admin.contacts.reply', $m), ['reply' => 'first'])
+            ->assertSessionHas('status', "第 {$m->id} 封已經回信到 asker@example.com 了。");
+        $first = $m->fresh();
+
+        // 另一位管理員開的是舊頁面，還看得到回信框
+        $this->actingAs($b)->post(route('admin.contacts.reply', $m), ['reply' => 'second'])
+            ->assertRedirect(route('admin.contacts'))
+            ->assertSessionHas('status', sprintf('第 %d 封已經由 小編 在 %s 回過信了，這次沒有寄出。', $m->id, $first->replied_at->shown()->format('Y/n/j H:i')));
+        $this->actingAs($b)->post(route('admin.contacts.reply', $m), ['reply' => 'second']);
+        $this->actingAs($a)->post(route('admin.contacts.reply', $m), ['reply' => 'third']);
+
+        Notification::assertSentOnDemandTimes(ContactReplied::class, 1);
+        $m->refresh();
+        $this->assertSame('first', $m->reply_body);
+        $this->assertSame($a->id, $m->replied_by);
+        $this->assertEquals($first->replied_at, $m->replied_at);
     }
 
     public function test_reply_body_is_escaped_in_admin_list(): void

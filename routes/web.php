@@ -245,7 +245,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
         Route::get('/verifications/{verification}/photo', [VerificationReviewController::class, 'photo'])->whereNumber('verification')->name('admin.verifications.photo');
         Route::get('/contacts', [\App\Http\Controllers\Admin\ContactReviewController::class, 'index'])->name('admin.contacts');
         Route::post('/contacts/{message}', [\App\Http\Controllers\Admin\ContactReviewController::class, 'handle'])->whereNumber('message')->name('admin.contacts.handle');
-        Route::post('/contacts/{message}/reply', [\App\Http\Controllers\Admin\ContactReviewController::class, 'reply'])->whereNumber('message')->middleware('throttle:60,60')->name('admin.contacts.reply');
+        Route::post('/contacts/{message}/reply', [\App\Http\Controllers\Admin\ContactReviewController::class, 'reply'])->whereNumber('message')->middleware('throttle:60,60,admin-contact-reply')->middleware('once')->name('admin.contacts.reply');
         Route::get('/news', [\App\Http\Controllers\Admin\AnnouncementAdminController::class, 'index'])->name('admin.news');
         Route::get('/news/new', [\App\Http\Controllers\Admin\AnnouncementAdminController::class, 'create'])->name('admin.news.create');
         Route::post('/news', [\App\Http\Controllers\Admin\AnnouncementAdminController::class, 'store'])->name('admin.news.store');
@@ -273,7 +273,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
         Route::get('/feedback/export', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'export'])->name('admin.feedback.export');
         Route::post('/feedback/{feedback}/status', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'status'])->whereNumber('feedback')->name('admin.feedback.status');
         Route::get('/feedback/{feedback}/screenshot', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'screenshot'])->whereNumber('feedback')->name('admin.feedback.screenshot');
-        Route::post('/feedback/{feedback}/reply', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'reply'])->whereNumber('feedback')->middleware('throttle:60,60')->name('admin.feedback.reply');
+        Route::post('/feedback/{feedback}/reply', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'reply'])->whereNumber('feedback')->middleware('throttle:60,60,admin-feedback-reply')->middleware('once')->name('admin.feedback.reply');
         Route::get('/reports', [ReportReviewController::class, 'index'])->name('admin.reports');
         Route::post('/reports/{report}/close', [ReportReviewController::class, 'close'])->whereNumber('report')->name('admin.reports.close');
         Route::get('/reports/{report}/screenshot', [ReportReviewController::class, 'screenshot'])->whereNumber('report')->name('admin.reports.screenshot');
