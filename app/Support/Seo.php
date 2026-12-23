@@ -34,20 +34,32 @@ class Seo
 
     public static function ogImage(): string
     {
-        return config('seo.og_image') ?: asset('images/app/icon-512.png');
+        return config('seo.og_image') ?: self::asset('images/app/icon-512.png');
     }
 
+    // 對外網址（OG、JSON-LD）跟 canonical 一樣用 APP_URL，不跟 request 的主機走（小布 12/24 審）
+    public static function url(string $route, mixed $params = []): string
+    {
+        return self::base().route($route, $params, false);
+    }
+
+    public static function asset(string $path): string
+    {
+        return self::base().'/'.ltrim($path, '/');
+    }
+
+    // 舊資料標題可能有壞的 UTF-8：JSON_INVALID_UTF8_SUBSTITUTE 換成 U+FFFD，不讓整頁 500
     // JSON-LD：JSON_HEX_TAG 把 < > 換成 \u003C \u003E，標題裡有「</script>」也關不掉這個 script（見證標題是會員寫的）
     public static function jsonLd(array $data): string
     {
         return '<script type="application/ld+json">'
-            .json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_THROW_ON_ERROR)
+            .json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)
             .'</script>';
     }
 
     public static function publisher(): array
     {
-        return ['@type' => 'Organization', 'name' => config('seo.publisher'), 'logo' => asset('images/app/icon-512.png')];
+        return ['@type' => 'Organization', 'name' => config('seo.publisher'), 'logo' => self::asset('images/app/icon-512.png')];
     }
 
     public static function base(): string

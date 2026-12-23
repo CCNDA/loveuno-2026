@@ -115,6 +115,49 @@ class SeoMetaTest extends TestCase
         $this->actingAs(User::factory()->create())->get('/')->assertOk()->assertDontSee('application/ld+json', false);
     }
 
+    public function test_og_and_jsonld_urls_use_app_url_not_request_host(): void
+    {
+        config(['app.url' => 'https://www.example.test']);
+        $a = User::factory()->create();
+        $s = LoveStory::forceCreate(['submitter_id' => $a->id, 'title' => '見證', 'body' => str_repeat('感謝主', 60), 'status' => 'approved', 'approved_at' => now()]);
+        $html = $this->get('http://other-host.test/love-stories/'.$s->id)->assertOk()->getContent();
+        $this->assertStringContainsString('<meta property="og:url" content="https://www.example.test/love-stories/'.$s->id.'">', $html);
+        $this->assertStringContainsString('<meta property="og:image" content="https://www.example.test/images/app/icon-512.png">', $html);
+        $ld = $this->jsonLd($html)[0];
+        $this->assertSame('https://www.example.test/love-stories/'.$s->id, $ld['url']);
+        $this->assertSame('https://www.example.test/images/app/icon-512.png', $ld['publisher']['logo']);
+        // 頁面內的連結、CSS 跟 request 主機走沒關係；只看對外的 SEO 標記（canonical、og:*、JSON-LD）
+        $home = $this->get('http://other-host.test/')->assertOk()->getContent();
+        foreach ([$home, $html] as $page) {
+            preg_match_all('#<link rel="canonical"[^>]*>|<meta property="og:[^>]*>|<script type="application/ld\+json">.*?</script>#s', $page, $m);
+            $this->assertNotEmpty($m[0]);
+            $this->assertStringNotContainsString('other-host.test', implode("\n", $m[0]));
+        }
+    }
+
+    public function test_invalid_utf8_in_jsonld_is_substituted_not_thrown(): void
+    {
+        // 資料庫 utf8mb4 存不進壞字，直接測產生器：舊資料搬進來的標題若有壞 UTF-8，換成 U+FFFD、不丟例外
+        $this->assertStringContainsString("\u{FFFD}", json_decode(substr(\App\Support\Seo::jsonLd(['headline' => "壞\xC3("]), 35, -9), true)['headline']);
+    }
+
+    public function test_llms_txt_skips_page_without_config_name(): void
+    {
+        $pages = config('seo.pages');
+        unset($pages['faq']['name']);
+        config(['seo.pages' => $pages, 'seo.llms.pages' => ['about', 'faq', 'no-such-page']]);
+        $txt = $this->get('/llms.txt')->assertOk()->getContent();
+        $this->assertStringContainsString('/about)', $txt);
+        $this->assertStringNotContainsString('/faq)', $txt);
+    }
+
+    public function test_news_excerpt_does_not_split_emoji_sequence(): void
+    {
+        $family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}";
+        $n = Announcement::forceCreate(['title' => '公告', 'body' => str_repeat('好', 119).$family.'尾巴', 'published_at' => now()->subDay()]);
+        $this->get('/news/'.$n->id)->assertOk()->assertSee('<meta name="description" content="'.str_repeat('好', 119).$family.'…">', false);
+    }
+
     public function test_llms_txt_lists_public_pages_on_this_site(): void
     {
         $res = $this->get('/llms.txt')->assertOk();

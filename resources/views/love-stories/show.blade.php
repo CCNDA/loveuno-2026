@@ -5,13 +5,13 @@
 @if ($story->status === 'approved')
     @php
         $ogDesc = $story->excerpt(120);
-        $ogImage = $story->photo_path ? route('love-stories.photo', $story) : asset('images/app/icon-512.png');
+        $ogImage = $story->photo_path ? \App\Support\Seo::url('love-stories.photo', $story) : \App\Support\Seo::asset('images/app/icon-512.png');
     @endphp
     @section('description', $ogDesc)
     @push('head')
         <meta property="og:title" content="{{ $story->title }}｜愛的見證｜愛諾園">
         <meta property="og:type" content="article">
-        <meta property="og:url" content="{{ route('love-stories.show', $story) }}">
+        <meta property="og:url" content="{{ \App\Support\Seo::url('love-stories.show', $story) }}">
         <meta property="og:site_name" content="愛諾園">
         <meta property="og:description" content="{{ $ogDesc }}">
         <meta property="og:image" content="{{ $ogImage }}">
@@ -23,7 +23,7 @@
             'headline' => $story->title,
             'description' => $ogDesc,
             'image' => $ogImage,
-            'url' => route('love-stories.show', $story),
+            'url' => \App\Support\Seo::url('love-stories.show', $story),
             'datePublished' => $story->approved_at?->toAtomString(),
             'dateModified' => $story->updated_at?->toAtomString(),
             'inLanguage' => 'zh-Hant-TW',

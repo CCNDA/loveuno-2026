@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('title', $item->title . '｜站務公告')
-@section('description', (fn ($t) => mb_strlen($t) > 120 ? mb_substr($t, 0, 120).'…' : $t)(preg_replace('/\s+/u', ' ', trim((string) $item->body))))
+@section('description', (fn ($t) => (function_exists('grapheme_strlen') ? grapheme_strlen($t) : mb_strlen($t)) > 120 ? (function_exists('grapheme_substr') ? grapheme_substr($t, 0, 120) : mb_substr($t, 0, 120)).'…' : $t)(preg_replace('/\s+/u', ' ', trim((string) $item->body))))
 @section('main_class', 'wrap wrap-wide center-main page-card')
 
 @section('content')

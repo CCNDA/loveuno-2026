@@ -47,8 +47,11 @@ class SitemapController extends Controller
         $c = config('seo.llms');
         $txt = '# '.$c['title']."\n\n> ".$c['summary']."\n\n## 公開頁面\n\n";
         foreach ($c['pages'] as $name) {
-            $page = config('seo.pages')[$name]; // 路由名稱有「.」，不能用 config 的點號路徑
-            $txt .= '- ['.$page['name'].']('.Seo::base().route($name, [], false).')：'.$page['description']."\n";
+            $page = config('seo.pages')[$name] ?? null; // 路由名稱有「.」，不能用 config 的點號路徑
+            if (empty($page['name'])) {
+                continue; // 文案少了名字就不列，不讓整支 500（小布 12/24 審）
+            }
+            $txt .= '- ['.$page['name'].']('.Seo::base().route($name, [], false).')：'.($page['description'] ?? '')."\n";
         }
         $txt .= "\n## 不公開\n\n".$c['private']."\n";
 
