@@ -39,6 +39,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'email_bounced_at' => 'datetime', // 退信（信箱寄不到）：有值就停寄通知，登入後請他重新驗證或改信箱
             'last_login_at' => 'datetime',
+            'password_changed_at' => 'datetime', // 會員自己換密碼（會員中心、忘記密碼）；登入重算雜湊不算（2026_12_24_000001）
             'phone_verified_at' => 'datetime',
             'profile_completed_at' => 'datetime', // 個人資料填完＝開通（App\Support\Onboarding；2026-12-21）
             'phone_manual_at' => 'datetime', // 管理員手動通過手機認證的時間
