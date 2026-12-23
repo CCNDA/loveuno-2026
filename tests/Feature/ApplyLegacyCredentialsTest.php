@@ -188,6 +188,28 @@ class ApplyLegacyCredentialsTest extends TestCase
         $this->assertTrue(Hash::check('ChangedAfterApply-102', DB::table('users')->where('id', $u[1000102]->id)->value('password')), '寫入後又改過的不還原');
     }
 
+    // 小布 12/24 小註 1：還原時舊 email 這段期間被別人註冊走 → 那位略過，其他照常還原，不要整批撞唯一鍵失敗
+    public function test_restore_skips_email_when_old_address_was_taken(): void
+    {
+        $u = $this->scenario();
+        $this->prepare();
+        $this->freshBackup();
+        $pw102 = DB::table('users')->where('id', $u[1000102]->id)->value('password');
+        $this->assertSame(0, $this->apply(['--apply' => true, '--expect' => 3])[0]);
+        $undo = $this->undoFiles()[0];
+        User::factory()->create(['email' => 'm1000103@example.org']); // 103 的舊 email 被新註冊的人用了
+
+        $restore = fn (array $o = []) => [Artisan::call('legacy:apply-credentials', ['--restore' => $undo, '--backup-dir' => "{$this->tmp}/backup", '--ids' => true] + $o), Artisan::output()];
+        [$code, $out] = $restore();
+        $this->assertSame(0, $code);
+        $this->assertStringContainsString('試算（沒有寫入）：還原 2 筆', $out);
+        $this->assertStringContainsString('略過・舊 email 已被別人用（不動）：1：1000103', $out);
+        [$code, $out] = $restore(['--apply' => true, '--expect' => 2]);
+        $this->assertSame(0, $code, $out);
+        $this->assertSame($pw102, DB::table('users')->where('id', $u[1000102]->id)->value('password'), '其他人照常還原');
+        $this->assertSame('legacy103@example.org', DB::table('users')->where('id', $u[1000103]->id)->value('email'), '撞到的那位不動');
+    }
+
     public function test_apply_refuses_without_fresh_backup_or_matching_expect(): void
     {
         $u = $this->scenario();

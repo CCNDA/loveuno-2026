@@ -193,6 +193,8 @@ class ApplyLegacyCredentials extends Command
                 $skip['檔案內容不對'][] = $lid;
             } elseif ($cur === null || ! hash_equals($afterSha, hash('sha256', (string) $cur->{$kind}))) {
                 $skip['寫入之後又變了（不動）'][] = $lid;
+            } elseif ($kind === 'email' && $this->mailTaken((string) ($before['email'] ?? ''), (int) $id)) {
+                $skip['舊 email 已被別人用（不動）'][] = $lid; // 換回去會撞唯一鍵讓整批失敗（小布 12/24 小註 1）
             } else {
                 $plan[] = [(int) $id, $kind, $before, $afterSha, $lid];
             }
@@ -214,6 +216,7 @@ class ApplyLegacyCredentials extends Command
                 foreach ($plan as [$id, $kind, $before, $afterSha, $lid]) {
                     $cur = DB::table('users')->where('id', $id)->lockForUpdate()->first();
                     if ($cur === null || ! hash_equals($afterSha, hash('sha256', (string) $cur->{$kind}))
+                        || ($kind === 'email' && $this->mailTaken((string) $before['email'], $id))
                         || DB::table('users')->where('id', $id)->where($kind, $cur->{$kind})->update($before) !== 1) {
                         throw new RuntimeException("舊站編號 {$lid} 還原時又變了");
                     }
