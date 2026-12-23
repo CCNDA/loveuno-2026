@@ -38,6 +38,17 @@
         ],
     ];
 @endphp
+@push('head')
+{{-- FAQPage JSON-LD（Asana 1221726758472964 第 5 項）：跟畫面同一份 $groups --}}
+{!! \App\Support\Seo::jsonLd([
+    '@context' => 'https://schema.org',
+    '@type' => 'FAQPage',
+    'mainEntity' => collect($groups)->flatten(1)->map(fn ($qa) => [
+        '@type' => 'Question', 'name' => $qa[0],
+        'acceptedAnswer' => ['@type' => 'Answer', 'text' => $qa[1]],
+    ])->values()->all(),
+]) !!}
+@endpush
 
 @foreach ($groups as $title => $items)
     <section aria-labelledby="faq-{{ $loop->index }}" class="faq-group">

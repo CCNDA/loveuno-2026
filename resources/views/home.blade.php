@@ -1,6 +1,17 @@
 @extends('layouts.app')
 
 @section('main_class', 'landing')
+@push('head')
+{{-- 首頁 JSON-LD：WebSite＋發行的協會（Asana 1221726758472964 第 5 項） --}}
+{!! \App\Support\Seo::jsonLd([
+    '@context' => 'https://schema.org',
+    '@graph' => [
+        ['@type' => 'WebSite', 'name' => '愛諾園', 'url' => \App\Support\Seo::base().'/', 'inLanguage' => 'zh-Hant-TW',
+            'description' => config('seo.pages.home.description'), 'publisher' => \App\Support\Seo::publisher()],
+        \App\Support\Seo::publisher(),
+    ],
+]) !!}
+@endpush
 
 @section('content')
 {{-- 沒登入的封面頁，照設計稿 Figma Index2 658:10391（電腦版）、Index - Mobile 803:16909（手機版）（熊叔叔 2026-11-05 TG「先把封面處理好」）：

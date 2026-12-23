@@ -41,6 +41,20 @@ class SitemapController extends Controller
         return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
     }
 
+    // llms.txt（https://llmstxt.org）：站名、一句話介紹、公開頁連結與說明、哪些不公開；文案在 config/seo.php
+    public function llms(): Response
+    {
+        $c = config('seo.llms');
+        $txt = '# '.$c['title']."\n\n> ".$c['summary']."\n\n## 公開頁面\n\n";
+        foreach ($c['pages'] as $name) {
+            $page = config('seo.pages')[$name]; // 路由名稱有「.」，不能用 config 的點號路徑
+            $txt .= '- ['.$page['name'].']('.Seo::base().route($name, [], false).')：'.$page['description']."\n";
+        }
+        $txt .= "\n## 不公開\n\n".$c['private']."\n";
+
+        return response($txt, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+    }
+
     public function robots(): Response
     {
         $txt = "User-agent: *\nDisallow:\n\nSitemap: ".Seo::base()."/sitemap.xml\n";

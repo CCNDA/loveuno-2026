@@ -3,10 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>@hasSection('title')@yield('title')｜@endif愛諾園</title>
-    <meta name="description" content="@yield('description', '愛諾園：基督徒單身交友，用信仰認識彼此。')">
-    @php($canonical = isset($exception) ? null : \App\Support\Seo::canonical(request()))
-    @if ($canonical)<link rel="canonical" href="{{ $canonical }}">@endif
+    @include('partials.seo-head')
     @stack('head')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ $appVersion }}">
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">

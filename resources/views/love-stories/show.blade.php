@@ -16,6 +16,20 @@
         <meta property="og:description" content="{{ $ogDesc }}">
         <meta property="og:image" content="{{ $ogImage }}">
         <meta name="twitter:card" content="{{ $story->photo_path ? 'summary_large_image' : 'summary' }}">
+        {{-- Article JSON-LD（第 5 項）：不放兩位會員的名字，作者、發行都寫協會 --}}
+        {!! \App\Support\Seo::jsonLd(array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => 'Article',
+            'headline' => $story->title,
+            'description' => $ogDesc,
+            'image' => $ogImage,
+            'url' => route('love-stories.show', $story),
+            'datePublished' => $story->approved_at?->toAtomString(),
+            'dateModified' => $story->updated_at?->toAtomString(),
+            'inLanguage' => 'zh-Hant-TW',
+            'author' => \App\Support\Seo::publisher(),
+            'publisher' => \App\Support\Seo::publisher(),
+        ])) !!}
     @endpush
 @endif
 

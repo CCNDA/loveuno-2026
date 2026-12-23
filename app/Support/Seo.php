@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 // 搜尋引擎相關（小秘 12/21 SEO 檢查；Asana 1221726758472964 第 2、4 項）
 // - NOINDEX_ROUTES：登入、註冊、忘記密碼、回饋這類頁，正式站也不給收錄（NoIndex 中介層照路由名稱加 X-Robots-Tag）
 // - PUBLIC_ROUTES：公開、可收錄的頁：輸出 canonical，sitemap.xml 也只列這些
+// - page()／jsonLd()：各頁標題描述、OG、JSON-LD（第 3、5 項），文案集中在 config/seo.php
 // - 網址一律用 APP_URL 組（公測站在代理後面，request 的 scheme 不一定是 https）
 class Seo
 {
@@ -22,6 +23,32 @@ class Seo
 
     // 真的有分頁的列表頁：canonical 只在這幾頁保留第 2 頁以後的 page（其他頁加 ?page=999 不能變成另一個網址；小雙 12/22 審）
     public const PAGINATED_ROUTES = ['love-stories.index', 'news.index'];
+
+    // 這一頁在 config/seo.php 的文案（title／description／name）；沒有就 null
+    public static function page(Request $request): ?array
+    {
+        $name = $request->route()?->getName();
+
+        return $name === null ? null : (config('seo.pages')[$name] ?? null); // 路由名稱有「.」，不能用 config 的點號路徑
+    }
+
+    public static function ogImage(): string
+    {
+        return config('seo.og_image') ?: asset('images/app/icon-512.png');
+    }
+
+    // JSON-LD：JSON_HEX_TAG 把 < > 換成 \u003C \u003E，標題裡有「</script>」也關不掉這個 script（見證標題是會員寫的）
+    public static function jsonLd(array $data): string
+    {
+        return '<script type="application/ld+json">'
+            .json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_THROW_ON_ERROR)
+            .'</script>';
+    }
+
+    public static function publisher(): array
+    {
+        return ['@type' => 'Organization', 'name' => config('seo.publisher'), 'logo' => asset('images/app/icon-512.png')];
+    }
 
     public static function base(): string
     {
