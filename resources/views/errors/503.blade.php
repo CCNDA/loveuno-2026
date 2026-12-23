@@ -2,6 +2,7 @@
 
 {{-- 維護中（php artisan down）：設計稿 406（730:9285）「網站維護中...... Under Construction」 --}}
 {{-- 「Under Construction」這串 1/1 切換手冊 T-0-9 拿來分新舊站（舊站 503 頁沒有），不要拿掉 --}}
+{{-- 不要用 artisan down --render：那會在下指令當下先畫好這頁，預計時間就凍結（之後改 .env 也不會變）；照手冊用 down --secret（小布 12/24） --}}
 @section('title', '網站維護中')
 
 @section('content')

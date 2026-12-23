@@ -24,7 +24,8 @@ class MaintUntilTest extends TestCase
     public function test_hidden_when_unset_invalid_without_timezone_or_past(): void
     {
         foreach ([null, '', '   ', 'tomorrow', '2027-01-01 15:00', '2027-01-01T15:00:00', '2027-02-30T15:00:00+08:00',
-            '2027-01-01T25:00:00+08:00', '2027-01-01T15:00:00+08:00<script>', '2027-01-01T08:00:00+08:00'] as $raw) {
+            '2027-01-01T25:00:00+08:00', '2027-01-01T15:00:00+08:00<script>', '2027-01-01T08:00:00+08:00',
+            '2027-01-01T10:60:00+08:00', '2027-01-01T10:59:60+08:00', '2027-01-01T24:00:00+08:00'] as $raw) {
             config(['loveuno.maint_until' => $raw]);
             $this->assertNull(MaintUntil::label(null, $this->now()), var_export($raw, true));
         }

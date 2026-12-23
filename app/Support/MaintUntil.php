@@ -9,7 +9,7 @@ use Carbon\CarbonImmutable;
 // 沒設、格式不對、沒帶時區、已經過了 → 回 null，頁面就不顯示（寧可不寫也不要寫錯的時間）
 class MaintUntil
 {
-    private const ISO = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/';
+    private const ISO = '/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/';
 
     private const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
 
