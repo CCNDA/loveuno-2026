@@ -57,3 +57,35 @@ Asana 1215470856990770。舊站欄位的意思是讀舊站程式推出來的（�
 - 原檔沒縮過：抽 39 張，26 張長邊超過 1200px、2 張帶 GPS 位置（舊站現在也是這樣公開）；之後要縮圖或去 GPS 另外做
 
 舊做法（下載 → 轉檔 → 另存）一次要寫約 30 GB，vm10 只剩約 6 GB；`--images` 還留著，兩支匯出工具寫照片前都會檢查剩餘空間（`--min-free-gb`，預設 3），不夠就停（exit 3）。
+
+## 六、送禮回寫「轉人工」怎麼處理（Asana 1221048056233496；大沈 12/22、小布 12/23 審查）
+
+`legacy:push-outbox` 寫舊站 gift 前，會先看舊站同一對、同一天有沒有已經在的那份。對得上（品項、換算後簡訊、台北送出時間三項全同，且沒被別份新版禮物綁走）就沿用；對不上就把那筆 outbox 標 `failed`、`last_error` 以「轉人工：」開頭，不自動重試。`beta-sync.sh` 看到 failed 會印 🔴、exit 3，每 15 分鐘一次，直到有人處理。
+
+**誰處理**：小芯（公測值班）。下表「熊叔叔決定」的才 TG 問他；資料庫寫入照平常的權限走（小芯用 ccnda-db-run，或交熊叔叔 `mariadb -u root -p`）。
+
+**先查**（不印簡訊內容；要比簡訊只比長度或 MD5）：
+
+```sql
+SELECT id, record_id, attempts, last_error FROM legacy_outbox WHERE model = 'Gift' AND status = 'failed';
+-- 舊站（last_error 裡的 gift#N）
+SELECT id, giftid, sender, sendee, send_timestamp, send_date, open, CHAR_LENGTH(message) AS len, MD5(message) AS md5 FROM gift WHERE id = N;
+```
+
+| last_error | 通常是什麼 | 怎麼處理 |
+|---|---|---|
+| 「舊站同一天已有 gift#N，簡訊／品項 不同」 | 會員同一天在舊站、新版各送了一份給同一人 | 舊站一天只能一份 → 新版這份**不寫回**，改 `skipped`。兩份都留在各自的站；舊站那份下一輪匯入會被新版唯一索引略過（新版看不到它），在票上記一筆 |
+| 「…送出時間（舊站 X、新版換算 Y）不同」，品項、簡訊都一樣 | 多半是同一份：舊站那份是上次回寫寫進去的、時間被改過或時鐘差 | 確認雙方、日期、品項、簡訊 MD5 都對得上，就手動綁：`UPDATE gifts SET legacy_id = N WHERE id = <record_id> AND legacy_id IS NULL;` 再改 `skipped`。對不上就照上一列 |
+| 「舊站同一天已有 2 份（gift#…）」 | 舊站自己就違反一天一份（舊資料） | 不寫回、改 `skipped`；TG 熊叔叔要不要清舊站重複的那份（熊叔叔決定） |
+| 「舊站 gift#N 已經是新版禮物#M」 | 舊站那份已經匯入成新版 M；新版這份是同一天第二份 | 不寫回、改 `skipped` |
+
+**改 skipped**（只改這一筆，last_error 前面留誰、哪天處理）：
+
+```sql
+UPDATE legacy_outbox SET status = 'skipped', last_error = CONCAT('人工略過 MM/DD 小芯：', last_error), updated_at = NOW()
+WHERE id = <outbox id> AND status = 'failed';
+```
+
+同一份禮物後面若還有排著的 outbox，改完下一輪就會放行。每處理一筆，在 Asana 1221048056233496 留言（outbox id、哪一種、怎麼處理）。
+
+**同時只跑一支**：指令自己有鎖（`storage/framework/legacy-push-outbox.lock`，flock）。手動下指令時剛好排程在跑，會印「另一支 legacy:push-outbox 正在跑，這次跳過」、回 0，等一下再下就好。

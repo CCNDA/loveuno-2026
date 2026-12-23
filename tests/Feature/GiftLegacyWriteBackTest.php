@@ -309,6 +309,47 @@ class GiftLegacyWriteBackTest extends TestCase
         $this->assertSame(3, (int) DB::connection('legacy')->table('gift')->where('sendee', 2000093)->value('giftid'));
     }
 
+    // 並發（小布 12/23）：另一支正在跑（鎖被佔住）→ 這支什麼都不寫、不改 outbox、回 0
+    public function test_locked_by_another_run_writes_nothing(): void
+    {
+        $a = $this->member(2000101);
+        $b = $this->member(2000102);
+        DB::table('legacy_outbox')->delete();
+        $g = $this->send($a, $b, 6, '鎖');
+        $fh = fopen(PushLegacyOutbox::lockPath(), 'c');
+        $this->assertTrue(flock($fh, LOCK_EX | LOCK_NB), '測試先佔住鎖');
+        try {
+            $this->artisan('legacy:push-outbox')->expectsOutputToContain('正在跑')->assertSuccessful();
+            $this->assertSame(0, DB::connection('legacy')->table('gift')->count(), '舊站沒寫');
+            $this->assertNull(DB::table('gifts')->where('id', $g->id)->value('legacy_id'));
+            $o = $this->outbox();
+            $this->assertSame('pending', $o->status);
+            $this->assertSame(0, (int) $o->attempts);
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+        $this->push(); // 鎖放掉之後照常寫
+        $this->assertSame(1, DB::connection('legacy')->table('gift')->count());
+    }
+
+    // 自己不算「已被綁走」：另一支先寫好、存回編號後，這支（手上還是舊快照）核對到的是自己綁的那筆 → 沿用，不報假的轉人工
+    public function test_own_binding_not_counted_as_taken(): void
+    {
+        $a = $this->member(2000103);
+        $b = $this->member(2000104);
+        DB::table('legacy_outbox')->delete();
+        $g = $this->send($a, $b, 6, '自己');
+        $this->push();
+        $lid = (int) DB::table('gifts')->where('id', $g->id)->value('legacy_id');
+        $this->assertGreaterThan(0, $lid);
+        $got = app(PushLegacyOutbox::class)->matchLegacyGift(DB::connection('legacy'), $this->legacyRowOf($g), $g->id);
+        $this->assertSame($lid, $got);
+        // 對照：換成別份禮物的編號來核對，同一筆就算已被綁走 → 轉人工
+        $this->expectException(\App\Support\LegacyConflict::class);
+        app(PushLegacyOutbox::class)->matchLegacyGift(DB::connection('legacy'), $this->legacyRowOf($g), $g->id + 1000);
+    }
+
     public function test_dry_run_writes_nothing(): void
     {
         $a = $this->member(2000051);

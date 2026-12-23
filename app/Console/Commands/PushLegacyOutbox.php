@@ -24,6 +24,8 @@ use Throwable;
 //   原本兩端都空寫 0、0，在舊站等於誰都配不到，小布 11/24 審查 c）。匯入時剛好等於上下限的那一端再變回空白（對稱，不來回打轉）
 // - 照順序：同一筆（model＋record_id）前面還有沒送成功的（pending／failed），後面的這一輪先不送，
 //   不然下一輪重送舊的那筆會把新內容蓋回去（小布 11/21 審查 🟠3）；failed 的要人處理後才會放行
+// - 同一時間只跑一支（storage/framework/legacy-push-outbox.lock 的 flock；拿不到就印一行、回 0）：
+//   兩支同時跑會都查到「舊站沒有」各寫一份（小布 12/23 審查在 bruno-lab 重現）；--dry-run 不寫，不拿鎖
 // - 日記新增重送時先找舊站有沒有一模一樣的一篇（上次 insert 成功、存回編號之前出錯），有就沿用（🟠4）
 // - 送禮（Asana 1221048056233496）：只回寫新送出的一筆 INSERT gift，要 lu2026_legacy 對 gift 表的 INSERT 權限。
 //   · giftid：舊站 1–12 是「送女生」那組、13–24 是「送男生」那組（docs/legacy-migration.md；gift.php 依收禮人性別列出），
@@ -92,7 +94,40 @@ class PushLegacyOutbox extends Command
         return str_replace(['<', '>', "'"], ['&lt;', '&gt;', '‵'], self::fit($s));
     }
 
+    // 指令層的鎖（小布 12/23 審查：兩支同時跑會都查到「舊站沒有」、各寫一份）。
+    // 用 storage 底下一個檔 flock：同一台主機跨程序有效、程序死掉系統會自動放掉，不靠 cache driver 的設定
+    // （beta-sync.sh 的 flock 只擋排程彼此重疊，擋不到有人手動下指令）
+    public static function lockPath(): string
+    {
+        return storage_path('framework/legacy-push-outbox.lock');
+    }
+
     public function handle(): int
+    {
+        if ($this->option('dry-run')) {
+            return $this->pushAll();
+        }
+        $fh = @fopen(self::lockPath(), 'c');
+        if ($fh === false) {
+            $this->error('回寫：開不了鎖檔 ' . self::lockPath());
+
+            return self::FAILURE;
+        }
+        if (! flock($fh, LOCK_EX | LOCK_NB)) {
+            fclose($fh);
+            $this->info('回寫：另一支 legacy:push-outbox 正在跑，這次跳過');
+
+            return self::SUCCESS;
+        }
+        try {
+            return $this->pushAll();
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+    }
+
+    private function pushAll(): int
     {
         $legacy = DB::connection('legacy');
         $rows = DB::table('legacy_outbox')->where('status', 'pending')->orderBy('id')->limit((int) $this->option('limit'))->get();
@@ -154,7 +189,7 @@ class PushLegacyOutbox extends Command
     //   舊站一對一天只能一份（gift.php 送出前查 sendee＋sender＋send_date），自動新增會變成舊站同一天兩份、
     //   下一輪匯入其中一份還會被新版唯一索引擋掉；自動沿用會吃掉新版這份的內容。兩邊都不能猜
     //   last_error 只寫編號和哪一項不同，不寫簡訊內容
-    private function matchLegacyGift($legacy, array $row): ?int
+    public function matchLegacyGift($legacy, array $row, int $giftId): ?int
     {
         $same = $legacy->table('gift')->where('sender', $row['sender'])->where('sendee', $row['sendee'])
             ->where('send_date', $row['send_date'])->orderBy('id')->get(['id', 'giftid', 'send_timestamp', 'message']);
@@ -162,7 +197,7 @@ class PushLegacyOutbox extends Command
             return null;
         }
         $ids = $same->pluck('id')->map(fn ($v) => (int) $v)->all();
-        $bound = DB::table('gifts')->whereIn('legacy_id', $ids)->pluck('id', 'legacy_id')->all();
+        $bound = DB::table('gifts')->whereIn('legacy_id', $ids)->where('id', '<>', $giftId)->pluck('id', 'legacy_id')->all(); // 自己不算（小布 12/23）
         if (count($same) > 1) {
             throw new LegacyConflict('舊站同一天已有 ' . count($same) . ' 份（gift#' . implode('、#', $ids) . '）');
         }
@@ -295,7 +330,7 @@ class PushLegacyOutbox extends Command
                     return "gift 新增（{$from}→{$to} 舊編號 {$row['giftid']}）";
                 }
                 // 每次都先核對（不只 attempts>0）：程序在 insert 之後、存回編號之前被砍掉時 attempts 還是 0
-                $newId = $this->matchLegacyGift($legacy, $row) ?? (int) $legacy->table('gift')->insertGetId($row);
+                $newId = $this->matchLegacyGift($legacy, $row, (int) $g->id) ?? (int) $legacy->table('gift')->insertGetId($row);
                 DB::table('gifts')->where('id', $g->id)->update(['legacy_id' => $newId]); // query builder：不觸發事件
 
                 return "gift#{$newId} 新增";
