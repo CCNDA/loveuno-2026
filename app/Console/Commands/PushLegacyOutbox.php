@@ -39,6 +39,32 @@ class PushLegacyOutbox extends Command
         return preg_replace('/[\x{10000}-\x{10FFFF}]/u', '□', (string) $s);
     }
 
+    /**
+     * 日記內文專用：4 位元組字元（手機 emoji 😀 等）改存成舊站 h2019/emoji_lib.php 的編碼——
+     * 一對 UTF-16 代理字元、各寫成 \uXXXX（小寫十六進位，跟 emoji_encode 用 json_encode 產生的一樣；
+     * emoji_encode_bind 存進資料庫是單一反斜線）。舊站顯示 diary.content 時會 emoji_decode 還原，
+     * 反向匯出 tools/legacy_export_content.php 也用 emoji_decode，來回不會變亂碼或重複編碼。
+     * 只轉 4 位元組字元：3 位元組（❤ U+2764、ZWJ U+200D、變體選擇符 U+FE0F 等）utf8mb3 存得下，原樣寫，
+     * 不像 emoji_encode 連 U+2000～U+FFFF 都轉（那樣位元組變 2 倍，且解碼結果一樣）。
+     * 標題、暱稱、個人資料舊站顯示時不解碼，照舊用 fit() 換成 □（Asana 1221797130725211）。
+     */
+    public static function legacyEmoji(?string $s): string
+    {
+        return preg_replace_callback('/[\x{10000}-\x{10FFFF}]/u', static function (array $m): string {
+            $v = mb_ord($m[0], 'UTF-8') - 0x10000;
+
+            return sprintf('\\u%04x\\u%04x', 0xD800 | ($v >> 10), 0xDC00 | ($v & 0x3FF));
+        }, (string) $s);
+    }
+
+    // 舊站 diary.content：emoji 照舊站編碼（每個 12 位元組）；編碼後放不下 TEXT 就退回 □（3 位元組），還放不下才由下面的長度檢查擋
+    public static function legacyContent(?string $body): string
+    {
+        $enc = nl2br(e(self::legacyEmoji($body)), false);
+
+        return strlen($enc) <= self::LEGACY_TEXT_MAX ? $enc : nl2br(e(self::fit($body)), false);
+    }
+
     // 舊站表單的範圍（member/profile2.php：年齡 18～99、身高 90～220、體重 30～200）；ImportLegacyExport 也用
     public const HOPE_RANGE = ['age' => [18, 99], 'height' => [90, 220], 'weight' => [30, 200]];
 
@@ -175,7 +201,7 @@ class PushLegacyOutbox extends Command
 
                     return "diary#{$lid} 隱藏";
                 }
-                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => nl2br(e(self::fit($p['body'] ?? '')), false),
+                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? ''),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
                 // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
                 // e() 讓引號變 6 倍、nl2br 讓換行變 5 倍，新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
