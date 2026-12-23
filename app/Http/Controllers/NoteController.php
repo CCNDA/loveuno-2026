@@ -81,6 +81,8 @@ class NoteController extends Controller
     private static function readOnly(User $me, User $user): bool
     {
         return ! $me->is($user) && ($me->hasBlocked($user)
+            // 對方註銷了：以前的紙條一律唯讀（不受協會帳號、管理員例外影響，不然會變 404 打不開；小雙 12/23 審 PR #35）
+            || ($user->deleted_at !== null && Note::between($me, $user)->exists())
             || (! \App\Support\Onboarding::isWelcomeSender($user) && ! self::staffLine($me, $user) && ! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
     }
 

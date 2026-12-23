@@ -81,6 +81,9 @@ class FeedbackAdminController extends Controller
         $via = $feedback->replyChannel();
         if ($via === 'note') {
             $member = $feedback->user;
+            if ($member->is($admin)) {
+                return back()->with('status', sprintf('第 %d 則是您自己送的回報，不用回覆。', $feedback->id));
+            }
             if (! NoteController::canSendNote($admin, $member)) { // 封鎖了、註銷了
                 return back()->with('status', sprintf('第 %d 則的會員現在收不到紙條（封鎖或已註銷），沒有寄出。', $feedback->id));
             }

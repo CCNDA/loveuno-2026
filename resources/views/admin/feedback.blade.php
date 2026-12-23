@@ -69,8 +69,9 @@
         @if ($channel)
             <form method="POST" action="{{ route('admin.feedback.reply', $f) }}" class="feedback-reply-form">
                 @csrf
+                <input type="hidden" name="reply_for" value="{{ $f->id }}">
                 <label for="reply-{{ $f->id }}">{{ $f->replied_at ? '再回覆一次' : '回覆' }}（{{ $channel === 'note' ? '用您的帳號寄紙條給這位會員，他可以直接回' : '寄 Email 到 ' . $f->email }}）</label>
-                <textarea id="reply-{{ $f->id }}" name="reply" rows="3" maxlength="1000" required></textarea>
+                <textarea id="reply-{{ $f->id }}" name="reply" rows="3" maxlength="1000" required>{{ (string) old('reply_for') === (string) $f->id && is_string(old('reply')) ? old('reply') : '' }}</textarea>
                 <button type="submit" class="button button-secondary">送出回覆<span class="visually-hidden">（第 {{ $f->id }} 則）</span></button>
             </form>
         @else

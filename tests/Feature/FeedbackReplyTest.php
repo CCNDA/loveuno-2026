@@ -108,6 +108,49 @@ class FeedbackReplyTest extends TestCase
         $this->assertNull($f->fresh()->replied_at);
     }
 
+    public function test_mail_failure_keeps_feedback_untouched_and_input(): void
+    {
+        $admin = $this->member('小編', ['is_admin' => true]);
+        $f = $this->feedback(['email' => 'guest@example.com']);
+        config(['mail.default' => 'no-such-mailer']); // 寄信時解析不到 mailer 會拋例外（模擬寄不出去）
+
+        $this->actingAs($admin)->from(route('admin.feedback'))
+            ->post(route('admin.feedback.reply', $f), ['reply' => '先打好的回覆', 'reply_for' => $f->id])
+            ->assertRedirect(route('admin.feedback'))
+            ->assertSessionHas('status', "第 {$f->id} 則的回覆信寄不出去，請稍後再試。");
+        $f->refresh();
+        $this->assertNull($f->replied_at);
+        $this->assertNull($f->reply_body);
+        $this->assertSame('open', $f->status);
+        // 跳回來剛打的字還在，只填回原本那一則
+        $this->actingAs($admin)->withSession(['_old_input' => ['reply' => '先打好的回覆', 'reply_for' => (string) $f->id]])
+            ->get(route('admin.feedback'))->assertSee('>先打好的回覆</textarea>', false);
+    }
+
+    public function test_deleted_member_notes_stay_read_only_not_404(): void
+    {
+        $admin = $this->member('小編', ['is_admin' => true]);
+        $m = $this->member('會員戊');
+        $f = $this->feedback(['user_id' => $m->id]);
+        $this->actingAs($admin)->post(route('admin.feedback.reply', $f), ['reply' => '你好']);
+        $note = Note::sole();
+
+        $m->forceFill(['deleted_at' => now()])->save();
+        $this->actingAs($admin)->get(route('notes.thread', $note))->assertOk()->assertSee('你好')->assertDontSee('name="body"', false);
+        $this->actingAs($admin)->get("/notes/{$m->id}")->assertOk()->assertDontSee('name="body"', false);
+        $this->actingAs($admin)->post("/notes/{$m->id}", ['thread' => $note->id, 'body' => '還在嗎'])->assertNotFound();
+        $this->assertSame(1, Note::count());
+    }
+
+    public function test_admin_own_feedback_is_not_replied(): void
+    {
+        $admin = $this->member('小編', ['is_admin' => true]);
+        $f = $this->feedback(['user_id' => $admin->id]);
+        $this->actingAs($admin)->post(route('admin.feedback.reply', $f), ['reply' => '自己回自己'])
+            ->assertSessionHas('status', "第 {$f->id} 則是您自己送的回報，不用回覆。");
+        $this->assertSame(0, Note::count());
+    }
+
     public function test_blocked_member_is_not_sent(): void
     {
         $admin = $this->member('小編', ['is_admin' => true]);
