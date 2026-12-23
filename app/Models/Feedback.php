@@ -18,7 +18,20 @@ class Feedback extends Model
 
     protected function casts(): array
     {
-        return ['handled_at' => 'datetime'];
+        return ['handled_at' => 'datetime', 'replied_at' => 'datetime'];
+    }
+
+    public const REPLY_VIA = ['note' => '紙條', 'email' => 'Email'];
+
+    public function replier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'replied_by');
+    }
+
+    // 回得到嗎：有會員就寄紙條，沒登入但有留 Email 就寄信
+    public function replyChannel(): ?string
+    {
+        return $this->user_id && $this->user ? 'note' : ($this->email !== '' ? 'email' : null);
     }
 
     public function user(): BelongsTo
