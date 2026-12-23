@@ -1,8 +1,9 @@
 #!/bin/bash
 # 新版愛諾園公測：舊站 → 新版同步，再把新版的修改回寫舊站（熊叔叔 11/18 選乙「含回寫」、11/20 選丙；Asana 1220564106252789）
-# vm10 ubuntu 的 crontab：
-#   */15 * * * * /home/ubuntu/loveuno-2026/tools/beta-sync.sh inc  >> /home/ubuntu/lu2026-sync/sync.log 2>&1
-#   30 4 * * *   /home/ubuntu/loveuno-2026/tools/beta-sync.sh full >> /home/ubuntu/lu2026-sync/sync.log 2>&1
+# vm10 ubuntu 的 crontab（主機是 UTC；12/24 crontab -l 實查，Asana 1221801351750709）：
+#   */15 * * * * nice -n 19 /home/ubuntu/loveuno-2026/tools/beta-sync.sh inc >> /home/ubuntu/lu2026-sync/sync.log 2>&1
+#   37 19 * * *  nice -n 19 /home/ubuntu/loveuno-2026/tools/beta-sync.sh full >> /home/ubuntu/lu2026-sync/sync.log 2>&1   ← UTC 19:37＝台北 03:37
+#   改排程時這裡跟著改；切換手冊 T-0-4／T-0-13 以 crontab -l 實際值為準
 # inc ：舊站 basic.modify_date ≥（上次開始時間－5 分鐘）的會員：帳號暱稱、個人資料、日記（含舊站刪掉的）；
 #       回覆、代禱、留言板、約會、見證用各自的時間欄。第一次全量匯入之後，要把「全量開始的台北時間」寫進 $STATE/last_inc 才會開始跑
 # full：好友全量對帳（舊站 relationship 沒有時間欄，增量看不到）
