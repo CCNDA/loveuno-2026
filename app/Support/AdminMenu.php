@@ -23,6 +23,7 @@ class AdminMenu
             ['route' => 'admin.meetups', 'label' => '約會紀錄', 'todo' => 0, 'unit' => '', 'desc' => '所有約會邀請（只能看）'],
             ['route' => 'admin.love-stories', 'label' => '愛的見證審核', 'todo' => LoveStory::where('status', 'pending')->count(), 'unit' => '篇待審核', 'desc' => '會員投稿的見證'],
             ['route' => 'admin.verifications', 'label' => '審核認證', 'todo' => Verification::where('status', 'pending')->count(), 'unit' => '件待審核', 'desc' => '身分認證申請'],
+            ['route' => 'admin.content', 'label' => '內容管理', 'todo' => 0, 'unit' => '', 'desc' => '隱藏、恢復、刪除日記、代禱、留言'],
             ['route' => 'admin.stats', 'label' => '現況統計', 'todo' => 0, 'unit' => '', 'desc' => '會員與互動的數字、說明和經營提醒'],
             ['route' => 'admin.reports', 'label' => '檢舉', 'todo' => Report::where('status', 'open')->count(), 'unit' => '件還沒處理', 'desc' => '會員檢舉的內容'],
         ];
