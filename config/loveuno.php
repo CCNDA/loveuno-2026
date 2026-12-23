@@ -37,6 +37,9 @@ return [
     // 公測停寫開關（熊叔叔 11/17 選甲；Asana 1220586286066431）：開著時只能看、不能寫（登入登出除外）
     // 改 .env 後 php artisan config:clear（有 config:cache 就重跑 config:cache）
     'beta_readonly' => (bool) env('BETA_READONLY', false),
+    // 維護頁預計開放時間（Asana 1221801241608096）：ISO 8601 帶時區，例 2027-01-01T15:00:00+08:00；沒設或格式不對就不顯示
+    // 切換手冊：artisan down 之前設好再 config:cache；開站後拿掉
+    'maint_until' => env('LOVEUNO_MAINT_UNTIL'),
     // 公測站整站 noindex（小秘 12/21 SEO 檢查；Asana 1221726758472964）：公測站設 true；正式站、測試站不設＝關
     'seo_noindex' => (bool) env('SEO_NOINDEX', false),
     // 每日登入固定給幾點：只有測試用（phpunit.xml 設 1，餘額才算得準）；正式、公測站不設，照 Points::DAILY_LOGIN_RANGE 隨機 1～3
