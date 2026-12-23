@@ -10,7 +10,7 @@
 # 舊站帳密含 " 會直接拒絕；含 \ 的會被 MySQL 設定檔當跳脫字元 → 連線失敗（不會靜靜做錯；小布 🟡5）
 # 時間：舊站 PHP 用 Asia/Taipei 寫 modify_date 字串 → since 也用台北時間
 # 帳密不放這裡：從新版 .env 的 LEGACY_DB_*（lu2026_legacy，舊站只能讀＋回寫那幾欄）臨時產生 600 的設定檔，跑完刪掉
-# 退出碼：0 成功；1 失敗；2 用法；3 回寫有 failed
+# 退出碼：0 成功；1 失敗（含回寫鎖檔開不了：push-outbox 回 4）；2 用法；3 回寫有 failed
 set -uo pipefail
 MODE=${1:-}
 APP=${LU_APP:-/home/ubuntu/loveuno-2026}
@@ -38,6 +38,16 @@ if ! (cd "$APP" && php -r '
   log "🔴 $MODE：讀不到舊站連線設定（.env 的 LEGACY_DB_USERNAME／PASSWORD）"; exit 1
 fi
 
+# push-outbox 的結束碼：0 正常（含「另一支正在跑，跳過」）；1 有出錯／轉人工的筆（會重試，failed 筆數下面另外查、exit 3）；
+# 4 鎖檔開不了（一筆都沒送）→ 🔴 exit 1，不能每 15 分鐘印 ✅ 卻什麼都沒送（小布 12/23 複審）；其他非 0 也當失敗
+check_push() {
+  case "$1" in
+    0|1) ;;
+    4) log "🔴 $MODE：回寫鎖檔開不了（storage/framework/legacy-push-outbox.lock 是不是被 sudo 跑成 root 擁有？），回寫一筆都沒送"; exit 1 ;;
+    *) log "🔴 $MODE：回寫結束碼 $1"; exit 1 ;;
+  esac
+}
+
 run() { # run <說明> <指令...>：失敗印最後幾行、exit 1
   local what=$1; shift
   if ! "$@" > "$out/run.log" 2>&1; then
@@ -47,7 +57,9 @@ run() { # run <說明> <指令...>：失敗印最後幾行、exit 1
 }
 
 (cd "$APP" && php artisan legacy:push-outbox) > "$out/push0.log" 2>&1
+push_rc=$?
 log "   先回寫：$(grep -vE '^\s*$' "$out/push0.log" | tail -1)"
+check_push "$push_rc"
 
 if [ "$MODE" = inc ]; then
   now=$(TZ=Asia/Taipei date '+%F %T')
@@ -72,7 +84,9 @@ fi
 
 # 回寫：新版 → 舊站。出錯的那筆會自己重試（5 次後 failed）
 (cd "$APP" && php artisan legacy:push-outbox) > "$out/push.log" 2>&1
+push_rc=$?
 log "   回寫：$(grep -vE '^\s*$' "$out/push.log" | tail -1)"
+check_push "$push_rc"
 failed=$(cd "$APP" && php -r '
     require "vendor/autoload.php"; $app = require "bootstrap/app.php";
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();

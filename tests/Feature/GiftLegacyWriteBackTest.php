@@ -334,6 +334,33 @@ class GiftLegacyWriteBackTest extends TestCase
     }
 
     // 自己不算「已被綁走」：另一支先寫好、存回編號後，這支（手上還是舊快照）核對到的是自己綁的那筆 → 沿用，不報假的轉人工
+    // 鎖檔開不了（例：sudo 跑過變 root 擁有）→ 印 🔴、結束碼 4、什麼都不寫（小布 12/23 複審；beta-sync.sh 看到 4 就 exit 1）
+    public function test_lock_file_unopenable_exits_4_and_writes_nothing(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            $this->markTestSkipped('root 跑測試時 chmod 000 擋不住');
+        }
+        $a = $this->member(2000105);
+        $b = $this->member(2000106);
+        DB::table('legacy_outbox')->delete();
+        $g = $this->send($a, $b, 6, '鎖檔');
+        $path = PushLegacyOutbox::lockPath();
+        touch($path);
+        $mode = fileperms($path) & 0777;
+        chmod($path, 0000);
+        try {
+            $this->artisan('legacy:push-outbox')->expectsOutputToContain('開不了鎖檔')->assertExitCode(PushLegacyOutbox::EXIT_LOCK_UNAVAILABLE);
+        } finally {
+            chmod($path, $mode);
+        }
+        $this->assertSame(4, PushLegacyOutbox::EXIT_LOCK_UNAVAILABLE);
+        $this->assertSame(0, DB::connection('legacy')->table('gift')->count(), '舊站沒寫');
+        $this->assertNull(DB::table('gifts')->where('id', $g->id)->value('legacy_id'));
+        $this->assertSame('pending', $this->outbox()->status);
+        $this->push(); // 權限改回來就恢復
+        $this->assertSame(1, DB::connection('legacy')->table('gift')->count());
+    }
+
     public function test_own_binding_not_counted_as_taken(): void
     {
         $a = $this->member(2000103);

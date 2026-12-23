@@ -89,3 +89,6 @@ WHERE id = <outbox id> AND status = 'failed';
 同一份禮物後面若還有排著的 outbox，改完下一輪就會放行。每處理一筆，在 Asana 1221048056233496 留言（outbox id、哪一種、怎麼處理）。
 
 **同時只跑一支**：指令自己有鎖（`storage/framework/legacy-push-outbox.lock`，flock）。手動下指令時剛好排程在跑，會印「另一支 legacy:push-outbox 正在跑，這次跳過」、回 0，等一下再下就好。
+
+- **連續好幾輪都看到「跳過」**（sync.log 裡每 15 分鐘都是），就是有一支卡住一直拿著鎖：`fuser -v storage/framework/legacy-push-outbox.lock`（或 `lsof` 這個檔）查是哪個程序、跑多久了，確認是卡住的再停掉它
+- **不要用 sudo 跑** `php artisan legacy:push-outbox`（或任何 artisan 指令）：鎖檔會變成 root 擁有，之後排程用 ubuntu 跑時開不了鎖檔。這時指令印 🔴、結束碼 4，beta-sync.sh 印 🔴、exit 1；修法是把鎖檔刪掉或改回 ubuntu 擁有（`sudo chown ubuntu: storage/framework/legacy-push-outbox.lock`），下一輪就恢復

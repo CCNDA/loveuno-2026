@@ -26,6 +26,7 @@ use Throwable;
 //   不然下一輪重送舊的那筆會把新內容蓋回去（小布 11/21 審查 🟠3）；failed 的要人處理後才會放行
 // - 同一時間只跑一支（storage/framework/legacy-push-outbox.lock 的 flock；拿不到就印一行、回 0）：
 //   兩支同時跑會都查到「舊站沒有」各寫一份（小布 12/23 審查在 bruno-lab 重現）；--dry-run 不寫，不拿鎖
+//   鎖檔開不了 → 印 🔴、結束碼 4（EXIT_LOCK_UNAVAILABLE），不能安靜停掉
 // - 日記新增重送時先找舊站有沒有一模一樣的一篇（上次 insert 成功、存回編號之前出錯），有就沿用（🟠4）
 // - 送禮（Asana 1221048056233496）：只回寫新送出的一筆 INSERT gift，要 lu2026_legacy 對 gift 表的 INSERT 權限。
 //   · giftid：舊站 1–12 是「送女生」那組、13–24 是「送男生」那組（docs/legacy-migration.md；gift.php 依收禮人性別列出），
@@ -47,6 +48,9 @@ class PushLegacyOutbox extends Command
     protected $description = '公測回寫：把 legacy_outbox 待送的寫進舊站（只印編號與筆數）';
 
     private const MAX_ATTEMPTS = 5;
+
+    // 鎖檔開不了（例：有人 sudo 手動跑過、鎖檔變 root 擁有）專用的結束碼：beta-sync.sh 看到就 🔴、exit 1（小布 12/23 複審）
+    public const EXIT_LOCK_UNAVAILABLE = 4;
 
     public static function fit(?string $s): string
     {
@@ -109,9 +113,9 @@ class PushLegacyOutbox extends Command
         }
         $fh = @fopen(self::lockPath(), 'c');
         if ($fh === false) {
-            $this->error('回寫：開不了鎖檔 ' . self::lockPath());
+            $this->error('🔴 回寫：開不了鎖檔 ' . self::lockPath() . '（是不是用 sudo 跑過、變成 root 擁有？）這次一筆都沒送');
 
-            return self::FAILURE;
+            return self::EXIT_LOCK_UNAVAILABLE;
         }
         if (! flock($fh, LOCK_EX | LOCK_NB)) {
             fclose($fh);
