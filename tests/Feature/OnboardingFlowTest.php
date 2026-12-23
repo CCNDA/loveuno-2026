@@ -388,7 +388,8 @@ class OnboardingFlowTest extends TestCase
         $this->get('/me')->assertRedirect(route('center.preferences'));
         $this->get(route('center.preferences'))->assertOk()
             ->assertSee('最後一步：設定交友條件就開通了')->assertSee('完成，開通帳號')->assertSee('aria-current="step"', false)
-            ->assertDontSee('class="center-tabs"', false);
+            ->assertDontSee('class="center-tabs"', false)
+            ->assertSee('data-autosave-keep-submit', false); // 自動存檔表單平常藏存檔鈕，開通流程要留著（截圖抓到）
         $this->put(route('center.preferences.update'), ['pref_age_min' => 30])->assertRedirect(route('members.show', $u));
         $this->assertNotNull($u->fresh()->profile_completed_at);
         $logout();
@@ -407,6 +408,6 @@ class OnboardingFlowTest extends TestCase
             ->assertRedirect(route('members.show', ['user' => $old, 'tab' => 'intro']));
         $this->put(route('profile.update'), $this->fullProfileForm($old, $this->validOptions()))->assertRedirect(route('members.show', $old));
         $this->patchJson(route('profile.intro.patch'), ['headline' => '再改一次'])->assertOk()->assertJsonMissingPath('redirect');
-        $this->get(route('center.preferences'))->assertOk()->assertSee('class="center-tabs"', false)->assertDontSee('完成，開通帳號');
+        $this->get(route('center.preferences'))->assertOk()->assertSee('class="center-tabs"', false)->assertDontSee('完成，開通帳號')->assertDontSee('data-autosave-keep-submit', false);
     }
 }

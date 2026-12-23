@@ -20,7 +20,8 @@
     @if ($opposite)想認識的對象：依您個人資料的性別，列出<strong>{{ $opposite }}</strong>。@else請先到<a href="{{ route('profile.edit') }}">個人資料</a>填性別，才知道要幫您列出弟兄還是姊妹。@endif</p>
 
 <form method="POST" action="{{ route('center.preferences.update') }}" class="form form-grid pref-form" novalidate
-      data-autosave="{{ route('center.preferences.patch') }}" data-autosave-whole>
+      data-autosave="{{ route('center.preferences.patch') }}" data-autosave-whole @if ($onboarding) data-autosave-keep-submit @endif>
+    {{-- 開通流程中要留著「完成，開通帳號」鈕（自動存檔的表單平常會把存檔鈕藏起來；按了才開通） --}}
     @csrf
     @method('PUT')
     @include('partials.errors', ['title' => '交友條件還沒存好'])
