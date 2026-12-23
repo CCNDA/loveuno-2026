@@ -784,6 +784,28 @@ html.fs-large { font-size: 118.75%; }
 .profile-list dt { color: var(--muted); }
 .profile-list dd { margin: 0; max-width: 48em; line-height: 1.8; overflow-wrap: anywhere; }
 .profile-subtitle { margin: 28px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 1.05rem; font-weight: 400; color: var(--plum); } /* 小鹿 11/11：小標不要比卡片主標題（400）重 */
+
+/* ===== 會員檔案「乙」版面（熊叔叔 2026-12-19 選「乙＋合一頁」，票 1221054502905594）
+   圖示：members/partials/profile-icon.blade.php，圓底 #A86F55 白線（跟 images/brand/*-badge.svg 同一款）；裝飾用，旁邊都有文字 */
+.pi-icon { flex: none; width: 28px; height: 28px; color: #fff; }
+.pi-icon-bg { fill: #A86F55; }
+/* 速覽膠囊：卡片最上面一排重點 */
+.pf-quick { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; padding: 0; list-style: none; }
+.pf-pill { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); font-size: .95rem; line-height: 1.4; }
+/* 三小組：每組標題「圖示＋組名＋細線」 */
+.pf-groups { display: grid; gap: 18px; }
+.pf-group-title { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 1rem; font-weight: 400; line-height: 1.4; color: var(--plum); }
+.pf-group-title::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+/* 經句框：自我介紹卡最上面 */
+.verse-card { max-width: 48em; margin: 0 0 20px; padding: 14px 20px; border-block: 3px double var(--line); background: color-mix(in srgb, var(--line) 25%, #fff); }
+.verse-card-title { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--plum); }
+.verse-card blockquote { margin: 0; line-height: 1.9; }
+.verse-card figcaption { margin-top: 6px; text-align: right; color: var(--plum); font-size: .95rem; }
+.verse-card blockquote + figcaption::before { content: "—— "; }
+@media (max-width: 640px) {
+    .pf-quick { margin-bottom: 14px; }
+    .verse-card { padding: 12px 14px; }
+}
 .profile-list-qa { grid-template-columns: 14rem minmax(0, 1fr); }
 @media (max-width: 640px) {
     /* 11/11 小鹿：左欄照短標題（四個字）寬度，簡介拿到主要閱讀寬度；長標題（期待認識的人…）改上下排 */

@@ -135,6 +135,56 @@ class Profile extends Model
         ], fn ($v) => $v !== null && $v !== '');
     }
 
+    // 會員檔案「個人資料」分三小組、每組一個圖示（熊叔叔 2026-12-19 選「乙＋合一頁」，票 1221054502905594）。
+    // 組名 => [圖示名稱, 欄位標籤…]；標籤要跟 detailRows() 的 key 一樣。圖示見 members/partials/profile-icon.blade.php
+    public const DETAIL_GROUPS = [
+        '基本資料' => ['basic', '性別', '年齡', '居住地', '婚姻狀況', '子女人數', '身高', '體重', '血型'],
+        '信仰與工作' => ['faith', '信仰', '教會', '教育程度', '職業'],
+        '生活習慣' => ['life', '是否喝酒', '是否抽菸', '計劃生育'],
+    ];
+
+    // 速覽膠囊：卡片最上面一排，一眼看到的重點（只放有填的）
+    public const QUICK_FACTS = ['年齡', '居住地', '信仰', '婚姻狀況'];
+
+    // detailRows() 照 DETAIL_GROUPS 分組：[組名 => ['icon' => 圖示, 'rows' => [標籤 => 內容]]]。
+    // 沒填的欄位、整組都沒填的組不列；detailRows() 以後加了欄位、這裡忘了分組，也不會漏：放進最後一組
+    public function detailGroups(): array
+    {
+        $rows = $this->detailRows();
+        $groups = [];
+        foreach (self::DETAIL_GROUPS as $group => $spec) {
+            $icon = array_shift($spec);
+            foreach ($spec as $label) {
+                if (array_key_exists($label, $rows)) {
+                    $groups[$group]['icon'] = $icon;
+                    $groups[$group]['rows'][$label] = $rows[$label];
+                    unset($rows[$label]);
+                }
+            }
+        }
+        if (! empty($rows)) {
+            $last = array_key_last(self::DETAIL_GROUPS);
+            $groups[$last]['icon'] = self::DETAIL_GROUPS[$last][0];
+            $groups[$last]['rows'] = ($groups[$last]['rows'] ?? []) + $rows;
+        }
+
+        return $groups;
+    }
+
+    // 速覽膠囊的內容：[標籤 => 內容]，順序照 QUICK_FACTS
+    public function quickFacts(): array
+    {
+        $rows = $this->detailRows();
+        $facts = [];
+        foreach (self::QUICK_FACTS as $label) {
+            if (array_key_exists($label, $rows)) {
+                $facts[$label] = $rows[$label];
+            }
+        }
+
+        return $facts;
+    }
+
     // 「自我介紹」分頁有沒有東西可以看
     public function hasIntroduction(): bool
     {
