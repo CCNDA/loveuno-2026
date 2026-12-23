@@ -12,6 +12,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // 公測站整站 noindex（SEO_NOINDEX=true）：放全域最外層（prepend），404、/up、轉址、維護模式 503、413 也帶 X-Robots-Tag
+        // （小雙、小布 12/22 審：append 會排在維護模式、POST 大小檢查之後，那兩種提早回應就沒有標頭）
+        $middleware->prepend(\App\Http\Middleware\NoIndex::class);
+
         // 對不上任何路由、又沒帶 session cookie 的請求：直接 404，不開 session（要在 StartSession 之前，所以用 prepend）
         $middleware->web(prepend: [\App\Http\Middleware\SkipSessionForUnknownRoutes::class]);
 
