@@ -410,4 +410,31 @@ class OnboardingFlowTest extends TestCase
         $this->patchJson(route('profile.intro.patch'), ['headline' => '再改一次'])->assertOk()->assertJsonMissingPath('redirect');
         $this->get(route('center.preferences'))->assertOk()->assertSee('class="center-tabs"', false)->assertDontSee('完成，開通帳號')->assertDontSee('data-autosave-keep-submit', false);
     }
+
+    // 小布 12/23 審查 1：舊站匯入的已開通會員，交友條件有填但沒有存檔時間（匯入不補 preferences_saved_at）→ 不提醒交友條件，跟認識朋友的判斷一樣
+    public function test_imported_member_with_legacy_preferences_gets_no_preferences_nudge(): void
+    {
+        $old = User::factory()->create();
+        Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980, 'pref_place' => '台北市'] + $this->validOptions() + $this->introForm());
+        $this->assertNull($old->profile->preferences_saved_at);
+        $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old)->get('/notes')->assertOk()->getContent());
+        // 認識朋友也認定設過了（同一個判斷）
+        $this->actingAs($old)->get(route('members.index'))->assertOk()->assertDontSee('設定交友條件');
+        $this->assertTrue($old->profile->hasSetPreferences());
+        // 對照：條件也沒填的才提醒
+        $old->profile->update(['pref_place' => '']);
+        $this->assertStringContainsString('您的檔案還缺：交友條件。', $this->actingAs($old->fresh())->get('/notes')->getContent());
+    }
+
+    // 小布 12/23 審查 3：開通中按「完成，開通帳號」驗證失敗 → 回交友條件頁、帶錯誤、不開通
+    public function test_onboarding_preferences_validation_error_stays_and_does_not_open(): void
+    {
+        $u = $this->newMember($this->validOptions() + $this->introForm());
+        $this->actingAs($u)->from(route('center.preferences'))
+            ->put(route('center.preferences.update'), ['pref_age_min' => 40, 'pref_age_max' => 30])
+            ->assertRedirect(route('center.preferences'))->assertSessionHasErrors('pref_age_max');
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->assertNull($u->fresh()->profile->preferences_saved_at);
+        $this->actingAs($u->fresh())->get(route('center.preferences'))->assertOk()->assertSee('完成，開通帳號');
+    }
 }

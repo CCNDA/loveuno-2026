@@ -94,7 +94,7 @@ class Onboarding
             && mb_strlen(trim((string) $profile->intro)) >= 30;
     }
 
-    // 交友條件存過沒（按過存檔或自動存過都算；四項都「不限」也算，跟認識朋友的判斷一樣）
+    // 開通流程用：交友條件存過沒（按過存檔或自動存過都算；四項都「不限」也算）。提醒條另用 Profile::hasSetPreferences（含舊站匯入的條件）
     public static function preferencesSaved(?Profile $profile): bool
     {
         return $profile !== null && $profile->preferences_saved_at !== null;
@@ -127,7 +127,8 @@ class Onboarding
             $introMissing[] = '自我介紹（30 字以上）';
         }
         // 熊叔叔 12/23：開通多了交友條件一步，提醒條也照著多一項
-        $prefsMissing = self::preferencesSaved($p) ? [] : ['交友條件'];
+        // 判斷跟「認識朋友」一樣：存過、或舊站匯入的條件有填都算設過（小布 12/23：只看存檔時間，舊站設過的人每次登入都被提醒）
+        $prefsMissing = $p?->hasSetPreferences() ? [] : ['交友條件'];
         if (! $profileMissing && ! $introMissing && ! $prefsMissing) {
             return null;
         }
