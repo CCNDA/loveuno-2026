@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -387,7 +388,7 @@ final class PhotoStore
         }
     }
 
-    // 照片換掉／刪掉／退回時，連 R2 上的縮圖一起刪（舊站的照片也是：縮圖是新版做的），之前發出去的網址就打不開了。
+    // 照片換掉／刪掉／退回時，連 R2 上的縮圖（和本機快取）一起刪（舊站的照片也是：縮圖是新版做的），之前發出去的網址就打不開了。
     // 三種尺寸：頭像 320、相簿 480、日記附圖 960（不裁）
     public const THUMB_VARIANTS = [[320, true], [480, true], [960, false]];
 
@@ -401,11 +402,55 @@ final class PhotoStore
             $key = self::thumbKey($path, $size, $crop);
             try {
                 Storage::disk('avatars')->delete($key);
-                Storage::disk('local')->delete(self::thumbMarker($key));
+                // 本機那張也刪：留著的話 thumbs:push-r2 可能又把它推上去（小布 12/24 審查）
+                Storage::disk('local')->delete([self::thumbMarker($key), $key]);
             } catch (Throwable) {
                 // 刪不掉：記號檔留著，網址照給（權限檢查已經擋住看不到的人）
             }
         }
+    }
+
+    // 現在還用得到的縮圖 key（小布 PR #18 審查第 5 點）：資料表裡每一張還在的照片路徑 × 三種尺寸。
+    // 縮圖檔名是雜湊、反推不回原圖路徑，所以反過來從資料庫算「該有哪些」，不在這份名單裡的就是原圖已刪
+    // （會員換照片／刪照片／退回／註銷清資料）留下來的孤兒。thumbs:push-r2 用它跳過孤兒。
+    // 照片路徑出處：個人檔案大頭照與封面、相簿、日記附圖、見證（見證目前沒做縮圖，列進來只是保險）
+    public const PHOTO_PATH_COLUMNS = [
+        ['profiles', 'photo_path'],
+        ['profiles', 'cover_path'],
+        ['album_photos', 'path'],
+        ['diaries', 'image_path'],
+        ['love_stories', 'photo_path'],
+    ];
+
+    // 名單只存 sha1 的 20 bytes（不存整個 key 字串），十萬列照片 × 3 種尺寸也只佔二十幾 MB（小布 12/24 審查）。
+    // 查某個 key 在不在名單裡用 isLiveThumb()
+    /** @return array<string, true> */
+    public static function liveThumbKeys(): array
+    {
+        $keys = [];
+        foreach (self::PHOTO_PATH_COLUMNS as [$table, $col]) {
+            foreach (DB::table($table)->whereNotNull($col)->where($col, "!=", "")->select($col)->cursor() as $row) {
+                foreach (self::THUMB_VARIANTS as [$size, $crop]) {
+                    $keys[(string) self::thumbHash(self::thumbKey((string) $row->{$col}, $size, $crop))] = true;
+                }
+            }
+        }
+
+        return $keys;
+    }
+
+    /** @param array<string, true> $live */
+    public static function isLiveThumb(array $live, string $key): bool
+    {
+        $h = self::thumbHash($key);
+
+        return $h !== null && isset($live[$h]);
+    }
+
+    // thumbs/ab/<40 位 sha1>.jpg → 20 bytes；不是這個形狀就回 null（當成不在名單裡）
+    private static function thumbHash(string $key): ?string
+    {
+        return preg_match('#^thumbs/[0-9a-f]{2}/([0-9a-f]{40})\.jpg$#', $key, $m) ? hex2bin($m[1]) : null;
     }
 
     // 舊站照片的公開網址（PhotoUrl 直接給瀏覽器用）
