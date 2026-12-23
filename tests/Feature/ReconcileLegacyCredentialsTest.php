@@ -7,118 +7,194 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
-// 切換前對帳（只讀）：公測期間在舊站改過密碼、email 的會員（Asana 1221265817500786；小布 12/23 審切換手冊 §五-5）
-// 舊站 basic 在測試庫裡另建一份（跟 PushLegacyOutboxTest 一樣），legacy 連線指到同一個測試庫
+// 切換前對帳（只讀）：公測期間在舊站改過密碼、email 的會員（Asana 1221265817500786；小布 12/23、12/24 審查）
+// 舊站 basic 在測試庫裡另建一份；tools/legacy_verify_credentials.php 用臨時 cnf 連同一個測試庫（--db），跟 vm10 上一樣走 PDO
 class ReconcileLegacyCredentialsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private string $tmp;
+
     protected function setUp(): void
     {
         parent::setUp();
-        config(['loveuno.beta_audit' => true]);
+        config(['loveuno.beta_audit' => true, 'loveuno.beta_invite_only' => false]);
         $base = config('database.connections.' . config('database.default'));
         config(['database.connections.legacy' => array_merge($base, ['charset' => 'utf8mb3', 'collation' => 'utf8mb3_general_ci', 'strict' => false])]);
         DB::purge('legacy');
         DB::connection('legacy')->statement('DROP TABLE IF EXISTS `basic`');
         DB::connection('legacy')->statement('CREATE TABLE basic (id INT PRIMARY KEY, email VARCHAR(50), password VARCHAR(50), nickname VARCHAR(20), status INT, modify_date TIMESTAMP NULL) CHARSET utf8mb3');
+        $this->tmp = sys_get_temp_dir() . '/reconcile-test-' . bin2hex(random_bytes(4));
+        mkdir($this->tmp, 0700);
+        file_put_contents("{$this->tmp}/cnf", sprintf("[client]\nuser=\"%s\"\npassword=\"%s\"\nhost=%s\nport=%s\n", $base['username'], $base['password'], $base['host'], $base['port']));
     }
 
     protected function tearDown(): void
     {
         DB::connection('legacy')->statement('DROP TABLE IF EXISTS `basic`');
+        array_map('unlink', glob("{$this->tmp}/*"));
+        rmdir($this->tmp);
         parent::tearDown();
     }
 
-    // 搬過來時兩邊一樣：新版雜湊＝舊站明文
+    // 搬過來時兩邊一樣：新版雜湊＝舊站明文（舊站匯出用 PHP 預設強度 10）
     private function member(int $lid, string $plain = 'OldPass-1', ?string $email = null): User
     {
         $email ??= "m{$lid}@example.org";
         $u = User::factory()->create(['legacy_id' => $lid, 'email' => $email]);
-        DB::table('users')->where('id', $u->id)->update(['password' => Hash::make($plain)]);
+        DB::table('users')->where('id', $u->id)->update(['password' => password_hash($plain, PASSWORD_BCRYPT, ['cost' => 10])]);
         DB::connection('legacy')->table('basic')->insert(['id' => $lid, 'email' => $email, 'password' => $plain, 'nickname' => '舊名', 'status' => 2]);
 
         return $u->fresh();
     }
 
-    private function run_(array $opts = []): string
+    // 測試跑在 CLI，沒登入的寫入 actor 會記成 console；網頁上是 guest。模擬網頁請求時把它關掉
+    private function asWebRequest(bool $on): void
     {
-        $this->assertSame(0, Artisan::call('legacy:reconcile-credentials', $opts));
+        $p = new \ReflectionProperty($this->app, 'isRunningInConsole');
+        $p->setValue($this->app, ! $on);
+        // 不在 console 時 CSRF 不會自動略過；這裡測的不是 CSRF
+        $this->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\PreventRequestForgery::class);
+    }
 
-        return Artisan::output();
+    private function legacy(int $lid, array $set): void
+    {
+        DB::connection('legacy')->table('basic')->where('id', $lid)->update($set);
+    }
+
+    // 照 tools/reconcile-credentials.sh 三段跑；回傳 [第 3 段輸出, 第 2 段結果檔內容]
+    private function reconcile(bool $ids = true): array
+    {
+        $this->assertSame(0, Artisan::call('legacy:reconcile-credentials', ['--export' => "{$this->tmp}/hashes.tsv"]));
+        $this->assertSame('0600', substr(sprintf('%o', fileperms("{$this->tmp}/hashes.tsv")), -4), '匯出檔要 600');
+        $p = new Process(['php', base_path('tools/legacy_verify_credentials.php'), "--cnf={$this->tmp}/cnf", '--db=' . config('database.connections.legacy.database'), "--in={$this->tmp}/hashes.tsv"]);
+        $p->mustRun();
+        $this->assertSame('', $p->getErrorOutput());
+        file_put_contents("{$this->tmp}/result.tsv", $p->getOutput());
+        unlink("{$this->tmp}/hashes.tsv");
+        $this->assertSame(0, Artisan::call('legacy:reconcile-credentials', ['--result' => "{$this->tmp}/result.tsv"] + ($ids ? ['--ids' => true] : [])));
+
+        return [Artisan::output(), $p->getOutput()];
     }
 
     public function test_counts_each_case_and_marks_legacy_side_changes(): void
     {
-        foreach (range(1000001, 1000009) as $lid) {
+        foreach (range(1000001, 1000011) as $lid) {
             $u[$lid] = $this->member($lid);
         }
+        DB::table('users')->where('id', $u[1000011]->id)->update(['email_verified_at' => null]);
         DB::table('beta_audits')->delete(); // 建資料時記的不算
-        $this->travel(5)->seconds(); // 同一秒內 updated_at 不會變，只改密碼就連 updated_at 的紀錄都沒有
+        $this->travel(5)->seconds(); // 同一秒內 updated_at 不會變
+
         // 1000001 兩邊一樣
-        DB::connection('legacy')->table('basic')->where('id', 1000002)->update(['password' => 'NewOnLegacy-2']);   // 舊站改密碼
-        $this->actingAs($u[1000003]);                                                                               // 新版本人改密碼
+        $this->legacy(1000002, ['password' => 'NewOnLegacy-2']);                         // 舊站改密碼
+        $this->actingAs($u[1000003]);                                                   // 新版會員中心改密碼
         $u[1000003]->forceFill(['password' => Hash::make('NewOnBeta-3')])->save();
-        DB::connection('legacy')->table('basic')->where('id', 1000004)->update(['email' => 'changed4@example.org']); // 舊站改 email
-        $this->actingAs($u[1000005]);                                                                               // 新版本人改 email
+        $this->legacy(1000004, ['email' => 'changed4@example.org']);                     // 舊站改 email
+        $this->actingAs($u[1000005]);                                                   // 新版本人改 email
         $u[1000005]->forceFill(['email' => 'beta5@example.org'])->save();
         auth()->logout();
-        DB::connection('legacy')->table('basic')->where('id', 1000006)->update(['email' => 'm1000001@example.org']); // 舊站改成新版別人的 email
-        DB::connection('legacy')->table('basic')->where('id', 1000007)->update(['email' => ' M1000007@Example.org ']); // 大小寫、空白不同不算
-        DB::table('users')->where('id', $u[1000008]->id)->update(['deleted_at' => now()]);                          // 新版註銷：不算
-        DB::connection('legacy')->table('basic')->where('id', 1000009)->delete();                                   // 舊站已經沒有
+        $this->legacy(1000006, ['email' => 'm1000001@example.org']);                     // 舊站改成新版別人的 email
+        $this->legacy(1000007, ['email' => ' M1000007@Example.org ']);                   // 大小寫、空白不同不算
+        DB::table('users')->where('id', $u[1000008]->id)->update(['deleted_at' => now()]); // 新版註銷：不算
+        DB::connection('legacy')->table('basic')->where('id', 1000009)->delete();        // 舊站已經沒有
+        $this->legacy(1000010, ['email' => '']);                                        // 舊站 email 空
+        DB::table('users')->where('id', $u[1000010]->id)->update(['password' => 'not-a-bcrypt-hash']); // 新版雜湊壞掉
 
-        $out = $this->run_(['--ids' => true]);
-        $this->assertStringContainsString('新版舊站會員 8 位', $out);
+        [$out] = $this->reconcile();
+        $this->assertStringContainsString('對帳（只讀）：10 位', $out);
         $this->assertMatchesRegularExpression('/舊站已經沒有這個編號：1\n    1000009\n/u', $out);
-        $this->assertMatchesRegularExpression('/密碼：兩邊一樣：5\n/u', $out);
-        $this->assertMatchesRegularExpression('/新版可能改過（有只改 updated_at 的紀錄）：1\n    1000003\n/u', $out);
-        $this->assertMatchesRegularExpression('/舊站改過（要處理）：1\n    1000002\n/u', $out);
-        $this->assertMatchesRegularExpression('/email：兩邊一樣：4\n/u', $out);
-        $this->assertMatchesRegularExpression('/email：新版本人改過：1\n    1000005\n/u', $out);
-        $this->assertMatchesRegularExpression('/email：舊站改過、新版沒跟上（要處理）：1\n    1000004\n/u', $out);
+        $this->assertMatchesRegularExpression('/密碼：兩邊一樣：6\n/u', $out);
+        $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：1\n/u', $out);
+        $this->assertMatchesRegularExpression('/新版沒改過＝舊站改過：1\n    1000002\n/u', $out);
+        $this->assertMatchesRegularExpression('/新版雜湊格式不對：1\n    1000010\n/u', $out);
+        $this->assertMatchesRegularExpression('/email：兩邊一樣：5\n/u', $out);
+        $this->assertMatchesRegularExpression('/email：新版本人改過：1\n/u', $out);
+        $this->assertMatchesRegularExpression('/舊站是空的（不能照空值蓋）：1\n    1000010\n/u', $out);
+        $this->assertMatchesRegularExpression('/舊站改過、新版沒跟上：1\n    1000004\n/u', $out);
         $this->assertMatchesRegularExpression('/新版別的帳號（不能直接蓋）：1\n    1000006\n/u', $out);
         $this->assertStringNotContainsString('1000008', $out, '註銷的不算');
+        $this->assertStringNotContainsString('1000001', $out, '--ids 只印要處理的類別，不印兩邊一樣的');
+    }
+
+    // 小布 12/24 第 1 項：強度 10 的雜湊經帳密登入，框架重算雜湊（guest、只有 updated_at），之後舊站改密碼 → 還是要落 🔴
+    public function test_login_rehash_is_not_counted_as_beta_password_change(): void
+    {
+        $u = $this->member(1000021, 'LoginPass-21');
+        DB::table('beta_audits')->delete();
+        $this->travel(5)->seconds();
+        $this->asWebRequest(true);
+        $this->post('/login', ['email' => $u->email, 'password' => 'LoginPass-21'])->assertRedirect();
+        $this->asWebRequest(false);
+        $this->assertAuthenticatedAs($u);
+        $this->assertFalse(str_starts_with((string) DB::table('users')->where('id', $u->id)->value('password'), '$2y$10$'), '登入後雜湊被重算（前提）');
+        $this->assertTrue(DB::table('beta_audits')->where('record_id', (string) $u->id)->where('actor', 'guest')->exists(), '重算留 guest 紀錄（前提）');
+        auth()->logout();
+        $this->legacy(1000021, ['password' => 'ChangedOnLegacy-21']);
+
+        [$out] = $this->reconcile();
+        $this->assertMatchesRegularExpression('/新版只有登入重算雜湊＝舊站改過：1\n    1000021\n/u', $out);
+        $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：0\n/u', $out);
+    }
+
+    // 小布 12/24 第 1 項：沒驗證 email 的人走忘記密碼重設，紀錄多一個 email_verified_at → 還是算新版改過，不能照舊站蓋回
+    public function test_password_reset_by_unverified_member_counts_as_beta_change(): void
+    {
+        $u = $this->member(1000031);
+        DB::table('users')->where('id', $u->id)->update(['email_verified_at' => null]);
+        DB::table('beta_audits')->delete();
+        $this->travel(5)->seconds();
+        $token = Password::createToken($u->fresh());
+        $this->asWebRequest(true);
+        $this->post('/reset-password', ['token' => $token, 'email' => $u->email, 'password' => 'BrandNewPass-31', 'password_confirmation' => 'BrandNewPass-31'])
+            ->assertRedirect(route('login'));
+        $this->asWebRequest(false);
+        $this->assertNotNull(DB::table('users')->where('id', $u->id)->value('email_verified_at'), '重設時順便驗證 email（前提）');
+
+        [$out] = $this->reconcile();
+        $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：1\n/u', $out);
+        $this->assertMatchesRegularExpression('/＝舊站改過：0\n/u', $out);
     }
 
     public function test_read_only_and_never_prints_passwords_or_emails(): void
     {
-        $this->member(1000011);
-        $this->member(1000012);
-        DB::connection('legacy')->table('basic')->where('id', 1000012)->update(['password' => 'Secret-On-Legacy', 'email' => 'secret12@example.org']);
-        $before = [
+        $this->member(1000041);
+        $this->member(1000042);
+        $this->legacy(1000042, ['password' => 'Secret-On-Legacy', 'email' => 'secret42@example.org']);
+        $snap = fn () => [
             DB::table('users')->orderBy('id')->get(['id', 'email', 'password', 'updated_at'])->toJson(),
             DB::connection('legacy')->table('basic')->orderBy('id')->get()->toJson(),
             DB::table('beta_audits')->count(),
             DB::table('legacy_outbox')->count(),
         ];
+        $before = $snap();
 
-        $out = $this->run_(['--ids' => true]);
+        [$out, $result] = $this->reconcile();
 
-        foreach (['OldPass-1', 'Secret-On-Legacy', 'secret12@', 'm1000011@', 'm1000012@', '$2y$'] as $s) {
+        foreach (['OldPass-1', 'Secret-On-Legacy', 'secret42@', 'm1000041@', 'm1000042@', '$2y$'] as $s) {
             $this->assertStringNotContainsString($s, $out);
+            $this->assertStringNotContainsString($s, $result, '舊站那端帶回來的只有編號與代碼');
         }
-        $this->assertSame($before, [
-            DB::table('users')->orderBy('id')->get(['id', 'email', 'password', 'updated_at'])->toJson(),
-            DB::connection('legacy')->table('basic')->orderBy('id')->get()->toJson(),
-            DB::table('beta_audits')->count(),
-            DB::table('legacy_outbox')->count(),
-        ], '新版、舊站、audit、outbox 都不能動');
+        $this->assertMatchesRegularExpression('/^(\d+\t(same|diff|legacy_empty|bad_hash|legacy_missing)\t(same|diff|legacy_empty|-)\t([0-9a-f]{64}|-)\n)+$/', $result);
+        $this->assertSame($before, $snap(), '新版、舊站、audit、outbox 都不能動');
     }
 
     public function test_without_ids_prints_counts_only_and_limit_works(): void
     {
-        $this->member(1000021);
-        $this->member(1000022);
-        DB::connection('legacy')->table('basic')->where('id', 1000022)->update(['password' => 'x']);
+        $this->member(1000051);
+        $this->member(1000052);
+        $this->legacy(1000052, ['password' => 'x']);
 
-        $out = $this->run_();
-        $this->assertMatchesRegularExpression('/舊站改過（要處理）：1\n/u', $out);
-        $this->assertStringNotContainsString('1000022', $out);
+        [$out] = $this->reconcile(false);
+        $this->assertMatchesRegularExpression('/新版沒改過＝舊站改過：1\n/u', $out);
+        $this->assertStringNotContainsString('1000052', $out);
 
-        $out = $this->run_(['--limit' => 1]);
-        $this->assertStringContainsString('新版舊站會員 1 位（--limit=1）', $out);
+        $this->assertSame(0, Artisan::call('legacy:reconcile-credentials', ['--export' => "{$this->tmp}/one.tsv", '--limit' => 1]));
+        $this->assertCount(1, file("{$this->tmp}/one.tsv"));
+        $this->assertSame(1, Artisan::call('legacy:reconcile-credentials', ['--export' => "{$this->tmp}/one.tsv"]), '已有內容的匯出檔不覆蓋');
     }
 }

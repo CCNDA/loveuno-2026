@@ -4,78 +4,151 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
-// 正式切換前對帳：公測期間在舊站改過密碼、email 的會員（Asana 1221265817500786；小布 12/23 審切換手冊 §五-5）。
+// 正式切換前對帳（只讀）：公測期間在舊站改過密碼、email 的會員（Asana 1221265817500786；小布 12/23 審切換手冊 §五-5）。
 // 起因：legacy:import-export --update-from-legacy 增量不動 email、密碼（ImportLegacyExport.php 241 行），
 // 已搬過的會員之後在舊站改的密碼、email 都不會到新版，1/1 用現在的密碼登不進去。
 //
-// 這支只讀、只數：不寫新版、不寫舊站。只印筆數（--ids 才印舊站編號），不印 email、密碼。
-// - 密碼：舊站 basic.password 是明文 → Hash::check(舊站明文, 新版雜湊)。對不上有兩種：
-//   新版改過（重設密碼、會員中心改密碼）或舊站改過。新版改密碼 audit 不留內容（BetaChangeRecorder SECRET），
-//   但會留一筆 users 表、after 只有 updated_at 的紀錄（本人或 guest＝忘記密碼重設）→ 有這筆就算「新版可能改過」，沒有就算「舊站改過」。
-//   bcrypt 一位約 0.2 秒：先用 --limit=200 量時間。
-// - email：大小寫、前後空白不算不同。對不上時，beta_audits 有本人（actor user:…）改 email 的紀錄 → 新版改過；
-//   沒有 → 舊站改過；舊站的新 email 已經被新版別的帳號用了，另外數（不能直接照舊站蓋）。
-// - 在新版註銷的（deleted_at）不算；舊站已經沒有這個編號的另外數。
+// 舊站明文不進這一端（小布 12/24 審 9e46698 第 2 項）：分兩段，整段由 tools/reconcile-credentials.sh 串起來
+//   1. --export=檔：匯出「舊站編號、新版雜湊、sha256(新版 email)」（檔案 600）
+//   2. tools/legacy_verify_credentials.php 在舊站那一端 password_verify，只帶回編號與結果代碼
+//   3. --result=檔：讀結果，用 beta_audits 分辨「新版改過」還是「舊站改過」，只印筆數（--ids 才印要處理那幾類的舊站編號）
+// 不寫新版、不寫舊站；不印 email、密碼、雜湊。
+//
+// 密碼對不上時怎麼分（小布 12/24 第 1 項）：BetaChangeRecorder 把 password 濾掉，只換密碼的存檔 audit 只剩 updated_at
+// （忘記密碼重設、原本沒驗證 email 的會多 email_verified_at）。只有這幾個欄位的紀錄：
+// - actor user:本人 → 會員中心改密碼（CenterController）→ 新版改過
+// - actor guest，2 秒內緊接 user:本人 帶 last_login_at（User::markLoggedIn）→ 登入時框架重算雜湊（舊站匯出強度 10、這裡 12），不算改密碼
+// - 其他 guest → 忘記密碼重設 → 新版改過
+// users 有 password_changed_at 欄（另一支分支）且有值 → 新版改過。
+// 前提：beta_audits 公測整段都在（BETA_AUDIT 一直開著、BETA_AUDIT_KEEP_DAYS 沒改小）；對帳跑完才能清 beta_audits。
 class ReconcileLegacyCredentials extends Command
 {
-    protected $signature = 'legacy:reconcile-credentials {--limit=0 : 只看前幾位（量時間用；0＝全部）} {--ids : 各類印出舊站編號（不印 email、密碼）}';
+    protected $signature = 'legacy:reconcile-credentials
+        {--export= : 第 1 段：匯出舊站編號、新版雜湊、email sha256 到這個檔（600）}
+        {--result= : 第 3 段：讀 legacy_verify_credentials.php 的輸出，分類計數}
+        {--limit=0 : 只匯出前幾位（量時間用；0＝全部）}
+        {--ids : 印出要處理那幾類的舊站編號（不印 email、密碼）}';
 
     protected $description = '切換前對帳（只讀）：數出公測期間在舊站改過密碼、email、新版沒跟上的會員';
 
+    private const PW_ONLY_KEYS = ['updated_at', 'email_verified_at'];
+
+    // 要處理／要人看的類別才印編號（小布 12/24 建議 5）
+    private const LABELS = [
+        'pw_same' => [false, '密碼：兩邊一樣'],
+        'pw_legacy_empty' => [false, '密碼：舊站是空的（不比）'],
+        'pw_new_changed' => [false, '密碼：對不上、新版本人改過（會員中心或忘記密碼）'],
+        'pw_legacy_changed' => [true, '🔴 密碼：對不上、新版沒改過＝舊站改過'],
+        'pw_legacy_changed_rehashed' => [true, '🔴 密碼：對不上、新版只有登入重算雜湊＝舊站改過'],
+        'pw_bad_hash' => [true, '⚠️ 密碼：新版雜湊格式不對'],
+        'legacy_missing' => [true, '⚠️ 舊站已經沒有這個編號'],
+        'mail_same' => [false, 'email：兩邊一樣'],
+        'mail_new_changed' => [false, 'email：新版本人改過'],
+        'mail_legacy_empty' => [true, '⚠️ email：舊站是空的（不能照空值蓋）'],
+        'mail_legacy_changed' => [true, '🔴 email：舊站改過、新版沒跟上'],
+        'mail_legacy_taken' => [true, '🔴 email：舊站改過，但新的 email 已經是新版別的帳號（不能直接蓋）'],
+    ];
+
     public function handle(): int
     {
-        $started = microtime(true);
-        $limit = max(0, (int) $this->option('limit'));
-        $q = DB::table('users')->whereNotNull('legacy_id')->whereNull('deleted_at')->orderBy('id')->select('id', 'legacy_id', 'email', 'password');
-        if ($limit > 0) {
-            $q->limit($limit);
+        if ((bool) $this->option('export') === (bool) $this->option('result')) {
+            $this->error('要給 --export=檔 或 --result=檔 其中一個（整段用 tools/reconcile-credentials.sh 跑）。');
+
+            return self::FAILURE;
         }
-        $users = $q->get();
 
-        $buckets = array_fill_keys([
-            'legacy_missing', 'pw_same', 'pw_legacy_empty', 'pw_new_changed', 'pw_legacy_changed',
-            'mail_same', 'mail_new_changed', 'mail_legacy_changed', 'mail_legacy_taken',
-        ], []);
+        return $this->option('export') ? $this->export((string) $this->option('export')) : $this->classify((string) $this->option('result'));
+    }
 
-        foreach ($users->chunk(500) as $chunk) {
-            $legacy = DB::connection('legacy')->table('basic')->whereIn('id', $chunk->pluck('legacy_id')->all())
-                ->select('id', 'email', 'password')->get()->keyBy('id');
-            $ids = $chunk->pluck('id')->map(fn ($v) => (string) $v)->all();
-            // 新版這些會員在 beta_audits 留的 users 表紀錄（本人或 guest）：改過哪些欄位
-            $audits = DB::table('beta_audits')->where('table_name', 'users')->whereIn('record_id', $ids)
-                ->where(fn ($w) => $w->where('actor', 'like', 'user:%')->orWhere('actor', 'guest'))
-                ->get(['record_id', 'actor', 'after'])->groupBy('record_id');
+    private function export(string $path): int
+    {
+        if (file_exists($path) && filesize($path) > 0) {
+            $this->error('匯出檔已經存在而且不是空的，不覆蓋。');
 
-            foreach ($chunk as $u) {
-                $lid = (int) $u->legacy_id;
-                $old = $legacy->get($lid);
-                if ($old === null) {
+            return self::FAILURE;
+        }
+        touch($path);
+        chmod($path, 0600);
+        $fh = fopen($path, 'w');
+        $limit = max(0, (int) $this->option('limit'));
+        $n = 0;
+        $q = DB::table('users')->whereNotNull('legacy_id')->whereNull('deleted_at')->select('id', 'legacy_id', 'email', 'password');
+        foreach ($q->lazyById(500) as $u) {
+            if ($limit > 0 && $n >= $limit) {
+                break;
+            }
+            fwrite($fh, sprintf("%d\t%s\t%s\n", $u->legacy_id, str_replace(["\t", "\n"], '', (string) $u->password), hash('sha256', mb_strtolower(trim((string) $u->email)))));
+            $n++;
+        }
+        fclose($fh);
+        $this->info("已匯出 {$n} 位（檔案權限 600，用完請刪）");
+
+        return self::SUCCESS;
+    }
+
+    private function classify(string $path): int
+    {
+        $lines = @file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if ($lines === false) {
+            $this->error('讀不到結果檔。');
+
+            return self::FAILURE;
+        }
+        $rows = [];
+        foreach ($lines as $line) {
+            $f = explode("\t", $line);
+            if (count($f) !== 4 || ! ctype_digit($f[0])) {
+                $this->error('結果檔格式不對。');
+
+                return self::FAILURE;
+            }
+            $rows[(int) $f[0]] = $f;
+        }
+
+        $buckets = array_fill_keys(array_keys(self::LABELS), []);
+        // 新版所有 email 的 sha256 → 使用者編號（判斷舊站的新 email 有沒有被別的帳號占用）
+        $mailOwner = [];
+        foreach (DB::table('users')->select('id', 'email')->lazyById(1000) as $u) {
+            $mailOwner[hash('sha256', mb_strtolower(trim((string) $u->email)))] = (int) $u->id;
+        }
+        $hasChangedAt = Schema::hasColumn('users', 'password_changed_at');
+
+        foreach (array_chunk(array_keys($rows), 500) as $lids) {
+            $users = DB::table('users')->whereIn('legacy_id', $lids)->whereNull('deleted_at')
+                ->select(array_merge(['id', 'legacy_id'], $hasChangedAt ? ['password_changed_at'] : []))->get()->keyBy('legacy_id');
+            $audits = DB::table('beta_audits')->where('table_name', 'users')
+                ->whereIn('record_id', $users->pluck('id')->map(fn ($v) => (string) $v)->all())
+                ->orderBy('created_at')->orderBy('id')
+                ->get(['record_id', 'actor', 'after', 'created_at'])->groupBy('record_id');
+
+            foreach ($lids as $lid) {
+                [, $pw, $mail, $mailSha] = $rows[$lid];
+                $u = $users->get($lid);
+                if ($u === null) {
+                    continue; // 匯出後才註銷的
+                }
+                $mine = $audits->get((string) $u->id, collect());
+                if ($pw === 'legacy_missing') {
                     $buckets['legacy_missing'][] = $lid;
 
                     continue;
                 }
-                $rows = $audits->get((string) $u->id, collect());
-                $keys = fn ($r) => array_keys(json_decode((string) $r->after, true) ?: []);
+                $buckets[match ($pw) {
+                    'same' => 'pw_same',
+                    'legacy_empty' => 'pw_legacy_empty',
+                    'bad_hash' => 'pw_bad_hash',
+                    default => $this->passwordChange($u, $mine, $hasChangedAt),
+                }][] = $lid;
 
-                $plain = (string) $old->password;
-                if ($plain === '') {
-                    $buckets['pw_legacy_empty'][] = $lid;
-                } elseif (Hash::check($plain, (string) $u->password)) {
-                    $buckets['pw_same'][] = $lid;
-                } else {
-                    $newChanged = $rows->contains(fn ($r) => $keys($r) === ['updated_at']);
-                    $buckets[$newChanged ? 'pw_new_changed' : 'pw_legacy_changed'][] = $lid;
-                }
-                unset($plain);
-
-                $oldMail = mb_strtolower(trim((string) $old->email));
-                if ($oldMail === mb_strtolower(trim((string) $u->email))) {
+                if ($mail === 'same') {
                     $buckets['mail_same'][] = $lid;
-                } elseif ($rows->contains(fn ($r) => str_starts_with((string) $r->actor, 'user:') && in_array('email', $keys($r), true))) {
+                } elseif ($mail === 'legacy_empty') {
+                    $buckets['mail_legacy_empty'][] = $lid;
+                } elseif ($mine->contains(fn ($r) => $r->actor === "user:{$u->id}" && in_array('email', self::keys($r), true))) {
                     $buckets['mail_new_changed'][] = $lid;
-                } elseif ($oldMail !== '' && DB::table('users')->where('email', $oldMail)->where('id', '<>', $u->id)->exists()) {
+                } elseif (isset($mailOwner[$mailSha]) && $mailOwner[$mailSha] !== (int) $u->id) {
                     $buckets['mail_legacy_taken'][] = $lid;
                 } else {
                     $buckets['mail_legacy_changed'][] = $lid;
@@ -83,27 +156,51 @@ class ReconcileLegacyCredentials extends Command
             }
         }
 
-        $labels = [
-            'legacy_missing' => '舊站已經沒有這個編號',
-            'pw_same' => '密碼：兩邊一樣',
-            'pw_legacy_empty' => '密碼：舊站是空的（不比）',
-            'pw_new_changed' => '密碼：對不上、新版可能改過（有只改 updated_at 的紀錄）',
-            'pw_legacy_changed' => '🔴 密碼：對不上、新版沒改過＝舊站改過（要處理）',
-            'mail_same' => 'email：兩邊一樣',
-            'mail_new_changed' => 'email：新版本人改過',
-            'mail_legacy_changed' => '🔴 email：舊站改過、新版沒跟上（要處理）',
-            'mail_legacy_taken' => '🔴 email：舊站改過，但新的 email 已經是新版別的帳號（不能直接蓋）',
-        ];
-        $this->info(sprintf('對帳（只讀）：新版舊站會員 %d 位%s', $users->count(), $limit > 0 ? "（--limit={$limit}）" : ''));
-        foreach ($labels as $k => $label) {
+        $this->info(sprintf('對帳（只讀）：%d 位', count($rows)));
+        foreach (self::LABELS as $k => [$showIds, $label]) {
             $n = count($buckets[$k]);
             $this->line(sprintf('  %s：%d', $label, $n));
-            if ($this->option('ids') && $n > 0) {
+            if ($showIds && $this->option('ids') && $n > 0) {
                 $this->line('    ' . implode(', ', $buckets[$k]));
             }
         }
-        $this->line(sprintf('費時 %.1f 秒', microtime(true) - $started));
 
         return self::SUCCESS;
+    }
+
+    private static function keys(object $r): array
+    {
+        return array_keys(json_decode((string) $r->after, true) ?: []);
+    }
+
+    // 密碼對不上：新版改過 → pw_new_changed；只有登入重算 → pw_legacy_changed_rehashed；什麼都沒有 → pw_legacy_changed
+    private function passwordChange(object $u, \Illuminate\Support\Collection $mine, bool $hasChangedAt): string
+    {
+        if ($hasChangedAt && $u->password_changed_at !== null) {
+            return 'pw_new_changed';
+        }
+        $self = "user:{$u->id}";
+        $rehashed = false;
+        foreach ($mine as $r) {
+            $keys = self::keys($r);
+            if (! in_array('updated_at', $keys, true) || array_diff($keys, self::PW_ONLY_KEYS)) {
+                continue; // 不是「只換密碼」的存檔
+            }
+            if ($r->actor === $self) {
+                return 'pw_new_changed'; // 會員中心改密碼
+            }
+            if ($r->actor !== 'guest') {
+                continue;
+            }
+            $at = strtotime((string) $r->created_at);
+            $login = $mine->contains(fn ($x) => $x->actor === $self && in_array('last_login_at', self::keys($x), true)
+                && ($t = strtotime((string) $x->created_at)) >= $at && $t - $at <= 2);
+            if (! $login) {
+                return 'pw_new_changed'; // 忘記密碼重設
+            }
+            $rehashed = true;
+        }
+
+        return $rehashed ? 'pw_legacy_changed_rehashed' : 'pw_legacy_changed';
     }
 }
