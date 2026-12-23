@@ -32,6 +32,19 @@ class MaintUntilTest extends TestCase
         $this->assertNull(MaintUntil::label(null, $this->now()));
     }
 
+    public function test_config_reads_env_key(): void
+    {
+        $_ENV['LOVEUNO_MAINT_UNTIL'] = $_SERVER['LOVEUNO_MAINT_UNTIL'] = '2099-01-01T15:00:00+08:00';
+        try {
+            $cfg = require base_path('config/loveuno.php');
+            $this->assertSame('2099-01-01T15:00:00+08:00', $cfg['maint_until'] ?? null);
+        } finally {
+            unset($_ENV['LOVEUNO_MAINT_UNTIL'], $_SERVER['LOVEUNO_MAINT_UNTIL']);
+        }
+        $cfg = require base_path('config/loveuno.php');
+        $this->assertNull($cfg['maint_until'] ?? null);
+    }
+
     public function test_page_shows_time_and_keeps_marker(): void
     {
         config(['loveuno.maint_until' => '2099-01-01T15:00:00+08:00']);
