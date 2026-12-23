@@ -60,9 +60,20 @@ final class LuEmoji
     /** 紙條內文顯示：先跳脫、換行，再把認得的代碼換成小圖（代碼只有 [a-z_:-]，跳脫前後一樣） */
     public static function html(?string $text): HtmlString
     {
-        $html = nl2br(e((string) $text));
+        return new HtmlString(self::images(nl2br(e((string) $text))));
+    }
 
-        return new HtmlString(preg_replace_callback(self::PATTERN, function ($m) {
+    /** 日記內文、日記留言（熊叔叔 12/23 TG「甲 表情也加到日記和留言」）：先跳脫＋網址變連結（Linkify），再換表情小圖。
+     *  Linkify 會在 [lu: 前把網址斷開，所以代碼不會被吃進連結裡；回傳已跳脫的 HTML 字串，呼叫端照原本用 {!! !!}／nl2br。 */
+    public static function rich(?string $text): string
+    {
+        return self::images(Linkify::html($text));
+    }
+
+    /** 在「已經跳脫過」的 HTML 上，把認得的代碼換成小圖；不認得的照原字留著 */
+    public static function images(string $escapedHtml): string
+    {
+        return preg_replace_callback(self::PATTERN, function ($m) {
             $label = self::label($m[1], $m[2]);
             if ($label === null) {
                 return $m[0];
@@ -70,7 +81,13 @@ final class LuEmoji
 
             return '<img class="lu-emoji" src="' . e(self::src($m[1], $m[2])) . '" alt="' . e($label) . '" title="' . e($label)
                 . '" width="28" height="28" loading="lazy" decoding="async">';
-        }, $html));
+        }, $escapedHtml);
+    }
+
+    /** 字數：一個代碼算 1 字（前端 js/emoji-picker.js 的 luLen 同規則；App\Rules\LuMax 用這個） */
+    public static function length(?string $text): int
+    {
+        return mb_strlen(preg_replace(self::PATTERN, '★', (string) $text));
     }
 
     /** 純文字場合（清單摘要、標題）：代碼換成〔中文名〕 */

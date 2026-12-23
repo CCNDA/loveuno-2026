@@ -77,7 +77,7 @@ class DiaryInteractionController extends Controller
         }
         // 心情日記牆一頁有 10 張卡片、10 個留言框：錯誤放在這一篇自己的 error bag，才知道是哪一張
         $v = Validator::make($request->all(), [
-            'body' => ['required', 'string', 'max:500'],
+            'body' => ['required', 'string', new \App\Rules\LuMax(500)],
         ], [], ['body' => '留言']);
         if ($v->fails()) {
             $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comments-title';

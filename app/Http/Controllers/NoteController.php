@@ -136,7 +136,7 @@ class NoteController extends Controller
 
         // 熊叔叔 12/1「紙條回覆就不一定要打標題，新紙條才要」；12/2 新主題和回覆切開 → 回覆不再有標題欄
         $data = $request->validate(
-            ['title' => [$root ? 'nullable' : 'required', 'string', 'max:20'], 'body' => ['required', 'string', 'max:1000']],
+            ['title' => [$root ? 'nullable' : 'required', 'string', 'max:20'], 'body' => ['required', 'string', new \App\Rules\LuMax(1000)]],
             ['body.max' => '內文長度不可超過 1000 個字。', 'body.required' => '請輸入內容。', 'title.max' => '標題最多 20 個字。',
                 'title.required' => '新紙條請寫個標題。'],
             ['body' => '內容', 'title' => '標題'],

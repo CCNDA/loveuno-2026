@@ -1797,13 +1797,19 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .member-closed { color: var(--text); }
 .member-closed-note { margin-left: 2px; color: var(--muted, #7a6f6a); font-size: .82em; font-weight: 400; }
 
-/* 愛諾園表情（Asana 1221412822361407）：內文小圖＋選擇器面板（原生 popover，置中；手機也好按） */
+/* 愛諾園表情（Asana 1221412822361407）：內文小圖＋選擇器面板。12/23 改：面板排在輸入框下面、不蓋住；輸入框直接顯示圖（.lu-editor） */
 .lu-emoji { display: inline-block; width: 1.75em; height: 1.75em; vertical-align: -0.45em; margin: 0 .05em; }
 .emoji-picker { margin: 6px 0 0; }
 .emoji-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--brand-dark); font: inherit; cursor: pointer; }
 .emoji-toggle:hover { background: var(--banner); }
-.emoji-panel { width: min(92vw, 440px); max-height: min(70vh, 520px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); box-shadow: 0 10px 30px rgba(61, 42, 34, .25); overflow: auto; }
-.emoji-panel::backdrop { background: rgba(43, 33, 29, .25); }
+.emoji-panel { margin-top: 8px; max-height: min(45vh, 360px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); overflow: auto; overscroll-behavior: contain; }
+.emoji-panel[hidden] { display: none; }
+.emoji-toggle[aria-expanded="true"] { background: var(--banner); }
+.lu-editor { width: 100%; min-height: 48px; padding: 8px 12px; box-sizing: border-box; font: inherit; font-size: 1rem; line-height: 1.7; border: 2px solid #8c857b; border-radius: 8px; background: #fff; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.lu-editor:focus-visible { outline: 3px solid var(--focus, #1a5fb4); outline-offset: 2px; }
+.lu-editor[aria-invalid="true"] { border-color: var(--error); }
+.lu-editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.lu-editor .lu-emoji { vertical-align: -0.45em; }
 .emoji-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 8px; background: var(--header); }
 .emoji-tabs [role=tab] { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--header-text); font: inherit; cursor: pointer; }
 .emoji-tabs [role=tab][aria-selected=true] { background: var(--surface); font-weight: 700; }
