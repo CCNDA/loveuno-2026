@@ -7,6 +7,8 @@
 
 @include('center.settings')
 
+@include('center.taiwanbible-link')
+
 <h2 id="blocked-title">封鎖名單</h2>
 @if ($blocked->isEmpty())
     <p class="hint">您沒有封鎖任何人。</p>

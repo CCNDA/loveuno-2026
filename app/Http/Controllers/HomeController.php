@@ -16,6 +16,10 @@ class HomeController extends Controller
 {
     public function __invoke(Request $request): View|RedirectResponse|\Illuminate\Http\Response
     {
+        // 台灣聖經網單一登入（D-10）：GET /?tbt=…（過渡期；正式走 POST）。一定導走，不往下跑
+        if ($request->query->has('tbt')) {
+            return app(\App\Http\Controllers\Auth\TaiwanBibleController::class)->entry($request);
+        }
         $me = $request->user();
         if (! $me || ! $me->hasVerifiedEmail()) {
             return view('home', [ // 歡迎頁（設計稿 PageWelcome）：最新 4 篇愛的見證

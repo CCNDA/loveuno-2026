@@ -31,6 +31,14 @@ use Illuminate\Support\Facades\Route;
 
 // 沒登入：介紹頁；登入後：日記牆（好友推薦＋日記卡片）
 Route::get('/', HomeController::class)->name('home');
+
+// 台灣聖經網單一登入（D-10）：中間頁 POST 到 https://loveuno.com/index.php（Laravel 看到的是 /），舊站同一個入口，
+// 1/1 換新版後台灣聖經網不用改網址。GET ?tbt= 在 HomeController 接（過渡期，跟舊站一樣）。
+Route::post('/', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'entry'])->middleware('throttle:30,1,tbt-entry')->name('taiwanbible.entry.root');
+Route::match(['get', 'post'], '/auth/taiwanbible', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'entry'])->middleware('throttle:30,1,tbt-entry')->name('taiwanbible.entry');
+Route::get('/auth/taiwanbible/bind', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'bind'])->name('taiwanbible.bind');
+Route::post('/center/account/taiwanbible/unlink', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'unlink'])->middleware(['auth', 'throttle:10,1,tbt-unlink'])->name('taiwanbible.unlink');
+
 Route::view('/rules', 'rules')->name('rules');
 // sitemap.xml、robots.txt（小秘 12/21 SEO 檢查）：照 APP_URL 指網域，所以用程式產生、不放 public/ 靜態檔
 Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'sitemap'])->name('sitemap');
