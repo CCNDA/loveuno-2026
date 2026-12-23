@@ -5,8 +5,8 @@
 @section('content')
 @if (! \App\Support\Onboarding::done(auth()->user()))
     {{-- 還沒開通：不顯示會員中心分頁，改顯示開通三步（熊叔叔 12/21） --}}
-    <h1>最後一步：寫好自我介紹就開通了</h1>
-    @include('partials.onboarding-steps', ['step' => 3])
+    <h1>下一步：寫好自我介紹</h1>
+    @include('partials.onboarding-steps', ['step' => 3, 'sub' => 2])
 @else
 @include('center.tabs', ['current' => 'profile', 'sub' => 'intro'])
 @endif

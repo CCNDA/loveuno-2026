@@ -792,6 +792,46 @@ html.fs-large { font-size: 118.75%; }
 .profile-list dt { color: var(--muted); }
 .profile-list dd { margin: 0; max-width: 48em; line-height: 1.8; overflow-wrap: anywhere; }
 .profile-subtitle { margin: 28px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 1.05rem; font-weight: 400; color: var(--plum); } /* 小鹿 11/11：小標不要比卡片主標題（400）重 */
+
+/* ===== 會員檔案「乙」版面（熊叔叔 2026-12-19 選「乙＋合一頁」，票 1221054502905594；12/23「排版需要更舒適的呈現方式」重排）
+   顏色只用 ccnda-design-guide 第一節的愛諾園 token：棕 #8a4a32（--brand）、淺底粉 #EDBEB2，加上本檔既有的文字／線色變數。
+   圖示：members/partials/profile-icon.blade.php，圓底 #A86F55 白線（跟 images/brand/*-badge.svg 同一款）；裝飾用，旁邊都有文字 */
+.pi-icon { flex: none; width: 28px; height: 28px; color: #fff; }
+.pi-icon-bg { fill: #A86F55; }
+/* 速覽膠囊：卡片標題下一排重點，稍大、跟標題和下面小卡都留距 */
+.pf-quick { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 22px; padding: 0; list-style: none; }
+.pf-pill { display: inline-flex; align-items: center; min-height: 38px; padding: 0 18px; border: 1px solid #EDBEB2; border-radius: 999px; background: #fff; color: var(--brand); font-size: 1rem; font-weight: 600; line-height: 1.4; }
+/* 三小組：每組一張淡底圓角小卡 */
+.pf-groups { display: grid; gap: 16px; }
+.pf-group { padding: 18px 20px; border-radius: var(--radius); background: #fbefeb; background: color-mix(in srgb, #EDBEB2 22%, #fff); }
+.pf-group-title { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; line-height: 1.4; color: var(--brand); }
+/* 卡內格子：小灰標籤在上、值在下（大一級、深色）；桌機 3 欄、平板與手機 2 欄，長值跨兩欄 */
+.pf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; margin: 0; }
+.pf-item.is-wide { grid-column: span 2; }
+.pf-item dt { margin: 0 0 2px; color: var(--muted); font-size: .85rem; line-height: 1.6; }
+.pf-item dd { margin: 0; color: var(--text); font-size: 1.05rem; font-weight: 500; line-height: 1.65; overflow-wrap: anywhere; }
+/* 經句框：滿寬，跟下面段落對齊 */
+.verse-card { margin: 0 0 24px; padding: 16px 20px; border-radius: var(--radius); border-left: 4px solid #EDBEB2; background: #fbefeb; background: color-mix(in srgb, #EDBEB2 22%, #fff); }
+.verse-card-title { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--brand); font-weight: 600; }
+.verse-card blockquote { margin: 0; font-size: 1.05rem; line-height: 1.9; }
+.verse-card figcaption { margin-top: 6px; text-align: right; color: var(--muted); font-size: .95rem; }
+.verse-card blockquote + figcaption::before { content: "—— "; }
+/* 自我介紹：小標在上、段落在下；語言／興趣／運動並排小膠囊 */
+.intro-blocks { display: grid; gap: 22px; }
+.intro-label { margin: 0 0 6px; color: var(--muted); font-size: .9rem; font-weight: 400; line-height: 1.6; }
+.intro-block .prose { margin: 0; max-width: 46em; font-size: 1.05rem; line-height: 1.75; overflow-wrap: anywhere; }
+.intro-tags { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 18px 24px; }
+.pf-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pf-tag { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; background: #f8e5e0; background: color-mix(in srgb, #EDBEB2 35%, #fff); color: var(--text); font-size: .95rem; line-height: 1.4; }
+@media (max-width: 64rem) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+    .pf-quick { gap: 8px; margin-bottom: 18px; }
+    .pf-pill { min-height: 36px; padding: 0 14px; }
+    .pf-group { padding: 16px; }
+    .pf-grid { gap: 14px 16px; }
+    .verse-card { padding: 14px 16px; }
+    .intro-blocks { gap: 20px; }
+}
 .profile-list-qa { grid-template-columns: 14rem minmax(0, 1fr); }
 @media (max-width: 640px) {
     /* 11/11 小鹿：左欄照短標題（四個字）寬度，簡介拿到主要閱讀寬度；長標題（期待認識的人…）改上下排 */
