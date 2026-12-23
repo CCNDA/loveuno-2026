@@ -70,6 +70,11 @@ class DiaryEmojiTest extends TestCase
         $wall = $this->actingAs($me)->get('/')->assertOk()->getContent();
         $this->assertStringContainsString('alt="平安"', $wall, '首頁日記牆內文');
 
+        // 刪除鈕給讀屏軟體的留言摘要念中文名、不念代碼（小布 12/23 複審第 3 項）
+        $mine = $this->actingAs($me)->get(route('diaries.show', $d))->getContent();
+        $this->assertStringContainsString('（看的人：加油〔加油〕）', $mine);
+        $this->assertStringNotContainsString('：加油[lu:char-cheer]', $mine);
+
         $this->assertSame('平安[lu:char-peace]大家', DB::table('diaries')->where('id', $d->id)->value('body'));
         $this->assertSame('加油[lu:char-cheer]', DB::table('diary_comments')->where('id', $c->id)->value('body'));
     }
@@ -109,6 +114,7 @@ class DiaryEmojiTest extends TestCase
 
         $create = $this->actingAs($me)->get(route('diaries.create'))->assertOk()->getContent();
         $this->assertSame(1, substr_count($create, 'data-emoji-for="body"'), '寫日記頁');
+        $this->assertStringContainsString('data-max-bytes="' . \App\Rules\LuMax::MAX_BYTES . '"', $create, '計數器知道位元組上限（小布複審第 4 項）');
         $this->assertStringContainsString('js/emoji-picker.js', $create);
 
         $edit = $this->actingAs($other)->get(route('diaries.edit', $d1))->assertOk()->getContent();
