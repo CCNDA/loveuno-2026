@@ -91,3 +91,11 @@ Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部}', fu
 // 久未登入三段（App\Console\Commands\InactiveStages）：設定沒開（LOVEUNO_INACTIVE_STAGES_ENABLED）就什麼都不做。時間照舊站 check_login_status 04:30
 // withoutOverlapping：前一天那次還沒跑完（例如寄信很慢）就不再開第二支（小鹿 12/20 跨模型審查）；真的同時跑，apply() 的條件 UPDATE 也只讓一支寄
 Schedule::command('members:inactive-stages')->dailyAt('04:30')->withoutOverlapping(120);
+
+// 愛諾園現況統計（熊叔叔 2026-12-20；Asana 1221684498503589）：整套查詢約 15 秒，每天算一次存檔，前台 /stats、後台 /admin/stats 只讀檔。
+// 05:20：在舊站全量同步（台北 03:37）之後
+Artisan::command('stats:snapshot', function () {
+    $s = \App\Services\SiteStats::snapshot();
+    $this->info('現況統計已更新：活躍交友會員 ' . $s['members']['total'] . ' 人');
+})->purpose('算一次愛諾園現況統計（前台 /stats、後台 /admin/stats 用）');
+Schedule::command('stats:snapshot')->dailyAt('05:20')->withoutOverlapping(30);
