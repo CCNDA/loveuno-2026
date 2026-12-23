@@ -31,6 +31,11 @@ class NoteController extends Controller
             // 協會帳號設成暫停（不進交友名單）也要能回會員（小布 12/21 複審）
             return ! $me->is($user) && ($me->is_active || \App\Support\Onboarding::isWelcomeSender($me)) && $user->deleted_at === null && ! $me->blockedEitherWay($user); // 註銷的不寫（小雙 12/21）
         }
+        // 管理員（特權帳號）：管理員寫給會員、會員回寫過紙條給他的管理員，比照協會帳號
+        // （管理員可能沒手機認證、沒個人檔案；回報的會員也可能還沒填完資料）
+        if (self::staffLine($me, $user)) {
+            return ! $me->is($user) && ($me->is_active || $me->is_admin) && $user->deleted_at === null && ! $me->blockedEitherWay($user);
+        }
 
         // 雙方都要是啟用中的（暫停的人也不能主動傳，不然對方回不了）
         return ! $me->is($user) && $user->hasVerifiedEmail() && $user->hasValidPhone() && $user->isOpened() && $user->isVisibleToOthers() && $me->is_active
@@ -41,14 +46,42 @@ class NoteController extends Controller
     public static function canSendNote(User $me, User $user): bool
     {
         return self::canNote($me, $user) && (\App\Support\Onboarding::isWelcomeSender($user) || \App\Support\Onboarding::isWelcomeSender($me)
+            || self::staffLine($me, $user) // 管理員寫給會員、會員回覆管理員：不用先互送禮物（熊叔叔 12/23）
             || $me->friendLevelWith($user) >= 1); // 回覆協會帳號不用先互送禮物
+    }
+
+    // 熊叔叔 2026-12-23 TG 三題都選甲：特權帳號＝所有管理員；會員回覆特權帳號的紙條不受「要互送禮物」限制。
+    // 會員那一邊只在「這位管理員寫過紙條給我」時才放行，不會變成任何會員都能直接寫給任何管理員。
+    public static function staffLine(User $me, User $user): bool
+    {
+        if ($me->is($user)) {
+            return false;
+        }
+
+        return (bool) $me->is_admin
+            || ($user->is_admin && Note::where('sender_id', $user->id)->where('recipient_id', $me->id)->exists());
+    }
+
+    // 寄出一張紙條之後的通知（推播＋Email 通知），寫紙條和後台回覆回報共用
+    public static function announce(User $me, User $user, Note $note, bool $isReply): void
+    {
+        Friendship::raiseByNotes($me, $user); // 互傳紙條夠多：普通好友 → 聊天好友
+        defer(fn () => WebPush::notify($user, [ // 有開推播的裝置；不放紙條內容
+            'title' => $me->name . ($isReply ? ' 回覆了您的紙條' : ' 傳了一張紙條給您'),
+            'body' => '',
+            'url' => route('notes.thread', $note->thread_id ?? $note->id) . '#note-' . $note->id,
+            'counted' => true,
+        ]));
+        if ($user->notify_email) { // 帳號設定「Email 通知」；回應送出後才寄，不拖慢送出
+            defer(fn () => $user->notify(new NewActivity('一張新紙條', route('notes.index'))));
+        }
     }
 
     // 我封鎖對方、或對方暫停／註銷了：還能唯讀看以前的紙條（被騷擾時要留證據），不能再寄
     private static function readOnly(User $me, User $user): bool
     {
         return ! $me->is($user) && ($me->hasBlocked($user)
-            || (! \App\Support\Onboarding::isWelcomeSender($user) && ! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
+            || (! \App\Support\Onboarding::isWelcomeSender($user) && ! self::staffLine($me, $user) && ! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
     }
 
     // 和某一位的紙條：兩人之間的主題清單＋寫新紙條（新主題）
@@ -112,16 +145,7 @@ class NoteController extends Controller
         $note->recipient_id = $user->id;
         $note->thread_id = $root?->id; // 新主題：存好以後由 Note 自己把 thread_id 補成自己的 id
         $note->save();
-        Friendship::raiseByNotes($me, $user); // 互傳紙條夠多：普通好友 → 聊天好友
-        defer(fn () => WebPush::notify($user, [ // 有開推播的裝置；不放紙條內容
-            'title' => $me->name . ($root ? ' 回覆了您的紙條' : ' 傳了一張紙條給您'),
-            'body' => '',
-            'url' => route('notes.thread', $note->thread_id ?? $note->id) . '#note-' . $note->id,
-            'counted' => true,
-        ]));
-        if ($user->notify_email) { // 帳號設定「Email 通知」；回應送出後才寄，不拖慢送出
-            defer(fn () => $user->notify(new NewActivity('一張新紙條', route('notes.index'))));
-        }
+        self::announce($me, $user, $note, $root !== null);
 
         return redirect(route('notes.thread', $note->thread_id) . '#note-' . $note->id)->with('status', $root ? '回覆送出了。' : '紙條送出了。')
             ->with('sent_note', $note->id); // 紙條串裡剛送出的這張落下貼上（熊叔叔 12/1）

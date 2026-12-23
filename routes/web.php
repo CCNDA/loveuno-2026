@@ -268,6 +268,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
         Route::get('/feedback/export', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'export'])->name('admin.feedback.export');
         Route::post('/feedback/{feedback}/status', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'status'])->whereNumber('feedback')->name('admin.feedback.status');
         Route::get('/feedback/{feedback}/screenshot', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'screenshot'])->whereNumber('feedback')->name('admin.feedback.screenshot');
+        Route::post('/feedback/{feedback}/reply', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'reply'])->whereNumber('feedback')->middleware('throttle:60,60')->name('admin.feedback.reply');
         Route::get('/reports', [ReportReviewController::class, 'index'])->name('admin.reports');
         Route::post('/reports/{report}/close', [ReportReviewController::class, 'close'])->whereNumber('report')->name('admin.reports.close');
         Route::get('/reports/{report}/screenshot', [ReportReviewController::class, 'screenshot'])->whereNumber('report')->name('admin.reports.screenshot');

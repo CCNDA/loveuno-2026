@@ -59,6 +59,23 @@
             {{-- 先顯示縮圖，點了在同一頁放大（zoom.js 的 data-zoom；熊叔叔 2026-12-02：不要另開視窗跳出去） --}}
             <p class="shot-thumb-wrap"><img data-zoom class="shot-thumb" src="{{ route('admin.feedback.screenshot', $f) }}" alt="第 {{ $f->id }} 則回報附的截圖（點了放大）" loading="lazy" width="160" height="120"></p>
         @endif
+        @if ($f->replied_at)
+            <div class="feedback-reply">
+                <p class="meta">{{ $f->replier?->name ?? '（已移除的管理員）' }} 在 {{ $f->replied_at->shown()->format('Y/n/j H:i') }} 用{{ \App\Models\Feedback::REPLY_VIA[$f->replied_via] ?? $f->replied_via }}回覆了：</p>
+                <p class="prose">{!! nl2br(e($f->reply_body)) !!}</p>
+            </div>
+        @endif
+        @php($channel = $f->replyChannel())
+        @if ($channel)
+            <form method="POST" action="{{ route('admin.feedback.reply', $f) }}" class="feedback-reply-form">
+                @csrf
+                <label for="reply-{{ $f->id }}">{{ $f->replied_at ? '再回覆一次' : '回覆' }}（{{ $channel === 'note' ? '用您的帳號寄紙條給這位會員，他可以直接回' : '寄 Email 到 ' . $f->email }}）</label>
+                <textarea id="reply-{{ $f->id }}" name="reply" rows="3" maxlength="1000" required></textarea>
+                <button type="submit" class="button button-secondary">送出回覆<span class="visually-hidden">（第 {{ $f->id }} 則）</span></button>
+            </form>
+        @else
+            <p class="meta">沒有登入也沒有留 Email，沒辦法回覆。</p>
+        @endif
         <form method="POST" action="{{ route('admin.feedback.status', $f) }}" class="review-actions">
             @csrf
             @foreach (\App\Models\Feedback::STATUSES as $v => $label)

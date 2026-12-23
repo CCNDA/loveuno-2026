@@ -3,7 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\NoteController;
 use App\Models\Feedback;
+use App\Models\Note;
+use App\Notifications\FeedbackReplied;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +26,7 @@ class FeedbackAdminController extends Controller
         $f = $this->filters($request);
 
         return view('admin.feedback', [
-            'items' => $this->query($f)->with(['user', 'handler'])
+            'items' => $this->query($f)->with(['user', 'handler', 'replier'])
                 ->orderByRaw("FIELD(status, 'open', 'doing', 'done')")->orderByDesc('created_at')
                 ->paginate(30)->withQueryString(),
             'filters' => $f,
@@ -57,6 +62,52 @@ class FeedbackAdminController extends Controller
         ])->save();
 
         return back()->with('status', sprintf('第 %d 則改成「%s」了。', $feedback->id, Feedback::STATUSES[$data['status']]));
+    }
+
+    // 回覆回報（熊叔叔 12/16 TG；12/23 三題都選甲）：有會員 → 用管理員自己的帳號寄紙條（會員可以直接回，不用先互送禮物）；
+    // 沒登入但留了 Email → 寄信。回覆的內容、方式、誰、什麼時候都記在這一則上；還沒處理的改成處理中。
+    public function reply(Request $request, Feedback $feedback): RedirectResponse
+    {
+        $data = $request->validate(
+            ['reply' => ['required', 'string', 'max:1000']],
+            ['reply.required' => '請輸入回覆的內容。', 'reply.max' => '回覆最多 1000 個字。'],
+        );
+        $admin = $request->user();
+        $body = trim($data['reply']);
+        if ($body === '') {
+            return back()->withErrors(['reply' => '請輸入回覆的內容。'])->withInput();
+        }
+
+        $via = $feedback->replyChannel();
+        if ($via === 'note') {
+            $member = $feedback->user;
+            if (! NoteController::canSendNote($admin, $member)) { // 封鎖了、註銷了
+                return back()->with('status', sprintf('第 %d 則的會員現在收不到紙條（封鎖或已註銷），沒有寄出。', $feedback->id));
+            }
+            $note = new Note(['title' => '回覆您的回報（第 ' . $feedback->id . ' 則）', 'body' => $body]);
+            $note->sender_id = $admin->id;
+            $note->recipient_id = $member->id;
+            $note->save();
+            NoteController::announce($admin, $member, $note, false);
+        } elseif ($via === 'email') {
+            try {
+                Notification::route('mail', $feedback->email)->notify(new FeedbackReplied($feedback, $body));
+            } catch (\Throwable $e) {
+                Log::warning('回報回覆信寄不出去', ['feedback' => $feedback->id, 'error' => $e->getMessage()]);
+
+                return back()->with('status', sprintf('第 %d 則的回覆信寄不出去，請稍後再試。', $feedback->id))->withInput();
+            }
+        } else {
+            return back()->with('status', sprintf('第 %d 則沒有登入也沒有留 Email，沒辦法回覆。', $feedback->id));
+        }
+
+        $feedback->forceFill(['reply_body' => $body, 'replied_via' => $via, 'replied_by' => $admin->id, 'replied_at' => now()]);
+        if ($feedback->status === 'open') {
+            $feedback->forceFill(['status' => 'doing', 'handled_by' => $admin->id, 'handled_at' => now()]);
+        }
+        $feedback->save();
+
+        return back()->with('status', sprintf('第 %d 則已經用%s回覆了。', $feedback->id, Feedback::REPLY_VIA[$via]));
     }
 
     public function screenshot(Feedback $feedback): Response
