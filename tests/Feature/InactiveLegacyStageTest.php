@@ -151,6 +151,27 @@ class InactiveLegacyStageTest extends TestCase
         $this->assertNull($this->u(1000351)->inactive_stage_at);
     }
 
+    // 只有 check_status、沒有信：最後登入沒超過那一段的天數＝回來過，不帶（小布 12/23 審 15bbab6）
+    public function test_check_status_only_with_recent_login_is_not_marked(): void
+    {
+        $this->import([
+            $this->row(1000401, ['login_date' => $this->ago(5), 'check_status' => 3]),
+            $this->row(1000402, ['login_date' => $this->ago(100), 'check_status' => 1]),
+            $this->row(1000403, ['login_date' => $this->ago(800), 'check_status' => 3]), // 對照：真的兩年多沒登入
+        ]);
+        $this->assertSame(0, (int) $this->u(1000401)->inactive_stage);
+        $this->assertSame(0, (int) $this->u(1000402)->inactive_stage);
+        $this->assertSame(2, (int) $this->u(1000403)->inactive_stage);
+    }
+
+    // check_status 3、最近登入、最後一封是很久以前的半年信：信之後登入過，不帶
+    public function test_old_mail_then_recent_login_is_not_marked(): void
+    {
+        $this->import([$this->row(1000411, ['login_date' => $this->ago(5), 'check_status' => 3, 'inactive_mail_class' => 1, 'inactive_mail_queued_at' => $this->ago(900), 'inactive_mail_sent_at' => $this->ago(900)])]);
+        $this->assertSame(0, (int) $this->u(1000411)->inactive_stage);
+        $this->assertNull($this->u(1000411)->inactive_stage_at);
+    }
+
     // 新版自己走到比較高的段：不往下改
     public function test_never_lowers_a_higher_new_site_stage(): void
     {

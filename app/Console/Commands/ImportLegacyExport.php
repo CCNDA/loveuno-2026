@@ -628,8 +628,20 @@ class ImportLegacyExport extends Command
             return null;
         }
         $login = self::legacyTime($m['login_date'] ?? null);
+        // 最後一封信之後舊站登入過＝回來了，不帶（不管段數是從信還是 check_status 來的）
+        if ($mailAt !== null && $login !== null && $login->gt($mailAt)) {
+            return null;
+        }
+        if ($fromMail !== $stage) {
+            // 只靠 check_status（沒有對得上的信）：時間只能用舊站最後登入，上面的「寄後登入」比不出來，
+            // 改成看最後登入真的已經超過那一段的天數（小布 12/23 審 15bbab6：check_status 3＋最近登入會被誤帶）
+            $min = [1 => 180, 2 => 365, 3 => 730][$cs] ?? null;
+            if ($login === null || $min === null || $login->gt(now()->subDays($min))) {
+                return null;
+            }
+        }
         $at = $fromMail === $stage ? $mailAt : $login;
-        if ($at === null || ($login !== null && $login->gt($at)) || $at->gt(now()->addHour())) {
+        if ($at === null || $at->gt(now()->addHour())) {
             return null;
         }
 
