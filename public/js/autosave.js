@@ -139,7 +139,9 @@
                 if (filled > 0 && filled < names.length) { return; }
             }
             var key = names.join(' '), sent = JSON.stringify(body);
-            if (lastSaved[key] === sent) { return; } // 停手存過、離開欄位又觸發一次：內容一樣就不再送
+            // 停手存過、離開欄位又觸發一次：內容一樣就不再送。
+            // 改錯跳紅字後又改回已存好的值，也會走到這裡：伺服器上就是這個值，紅字要清掉（小雙 12/23 PR #34 附記）
+            if (lastSaved[key] === sent) { names.forEach(function (n) { setError(n, ''); }); return; }
             busy[key] = true;
             function next() {
                 busy[key] = false;

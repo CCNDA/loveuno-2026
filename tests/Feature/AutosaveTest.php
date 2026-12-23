@@ -55,6 +55,14 @@ class AutosaveTest extends TestCase
         $this->actingAs($u)->patchJson(route('profile.intro.patch'), ['intro' => '太短'])->assertStatus(422);
     }
 
+    // 改錯跳紅字、再改回已存好的值：內容跟上次存好的一樣不會再送，但紅字要清掉（小雙 12/23 PR #34 附記）。
+    // 專案沒有 JS 測試環境，這裡鎖住「略過送出」那一行要清錯誤；行為用 node 假 DOM 實跑過（見 PR 說明）
+    public function test_autosave_clears_stale_error_when_value_returns_to_saved(): void
+    {
+        $js = file_get_contents(public_path('js/autosave.js'));
+        $this->assertStringContainsString("if (lastSaved[key] === sent) { names.forEach(function (n) { setError(n, ''); }); return; }", $js);
+    }
+
     public function test_pages_have_autosave_hooks_and_guest_cannot_patch(): void
     {
         $u = $this->me();

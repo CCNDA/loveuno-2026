@@ -81,6 +81,27 @@ class FeedbackTest extends TestCase
         $this->post('/feedback', ['kind' => 'idea', 'body' => '沒登入亂填 email', 'email' => 'not-an-email'])->assertSessionHasErrors('email');
     }
 
+    // 欄位送成陣列（page[]=a）不能 500（小布 12/21 審 PR #27）：頁面自己填的 page、screen 當空的照收；
+    // 使用者填的欄位回驗證錯誤；website[] 是機器人，裝作收到但不存
+    public function test_array_inputs_are_not_500(): void
+    {
+        $m = $this->member();
+        $this->actingAs($m)->post('/feedback', ['kind' => 'problem', 'body' => '陣列的頁面欄位', 'page' => ['/members'], 'screen' => ['390x844']])
+            ->assertRedirect(route('home'))->assertSessionHasNoErrors();
+        $f = Feedback::where('body', '陣列的頁面欄位')->firstOrFail();
+        $this->assertSame('', $f->page);
+        $this->assertSame('', $f->screen);
+
+        $this->actingAs($m)->post('/feedback', ['kind' => ['problem'], 'body' => ['陣列的內容欄位'], 'email' => ['a@b.c'], 'page' => '/members'])
+            ->assertRedirect()->assertSessionHasErrors(['kind', 'body', 'email']);
+        $this->actingAs($m)->postJson('/feedback', ['kind' => ['problem'], 'body' => ['陣列的內容欄位'], 'page' => ['/x'], 'screen' => ['1x1']])
+            ->assertStatus(422)->assertJsonValidationErrors(['kind', 'body']);
+
+        $this->post('/feedback', ['kind' => 'problem', 'body' => '機器人送陣列', 'website' => ['http://spam.example']])
+            ->assertRedirect(route('home'))->assertSessionHasNoErrors();
+        $this->assertSame(1, Feedback::count());
+    }
+
     public function test_admin_filters_counts_export_status_and_screenshot(): void
     {
         Storage::fake('avatars');
