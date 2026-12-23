@@ -19,6 +19,9 @@ class AdminAction extends Model
         'role' => '改管理員權限',
         'phone_verify' => '手動通過手機認證',
         'delete' => '代為註銷',
+        'content_hide' => '隱藏內容',
+        'content_unhide' => '恢復內容',
+        'content_delete' => '刪除內容',
     ];
 
     public const ROLE_CHANGES = [

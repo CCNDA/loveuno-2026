@@ -21,6 +21,7 @@ class Diary extends Model
     protected function casts(): array
     {
         return [
+            'hidden_at' => 'datetime',
             'published_on' => 'date',
             'user_id' => 'integer',
             'is_prayer' => 'boolean',
@@ -59,7 +60,7 @@ class Diary extends Model
 
     private static function interactionCounts(User $viewer): array
     {
-        return ['prayers', 'comments' => fn (Builder $q) => $q->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active()),
+        return ['prayers', 'comments' => fn (Builder $q) => $q->shownTo($viewer)->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active()),
             // 作者在自己的日記上看到的人數：跟「誰按了」的名單同一個算法，兩邊數字才對得上（小布 2026-12-05）。別人看的照舊是 prayers_count
             'prayers as amens_count' => fn (Builder $q) => self::amensSeenBy($q, $viewer)];
     }
@@ -77,16 +78,23 @@ class Diary extends Model
     }
 
     // 看得到的日記：公開的，加上自己的（含不公開）
+    // D-03：被管理者隱藏的，只有作者自己看得到（畫面有標示）；別人當作不存在
     public function scopeVisibleTo(Builder $query, User $viewer): Builder
     {
         return $query->where(function (Builder $q) use ($viewer) {
-            $q->where('visibility', 'public')->orWhere('user_id', $viewer->id);
+            $q->where(fn (Builder $p) => $p->where('visibility', 'public')->whereNull('hidden_at'))
+                ->orWhere('user_id', $viewer->id);
         });
     }
 
     public function isVisibleTo(User $viewer): bool
     {
-        return $this->visibility === 'public' || $this->isOwnedBy($viewer);
+        return ($this->visibility === 'public' && $this->hidden_at === null) || $this->isOwnedBy($viewer);
+    }
+
+    public function isHidden(): bool
+    {
+        return $this->hidden_at !== null;
     }
 
     // 看得到、也沒有封鎖關係：才能看內容、禱告、留言
