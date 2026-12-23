@@ -37,8 +37,9 @@ class Notifications
                 'text' => $n->sender->name . ' 傳了紙條給你。', 'action' => '查看紙條', 'url' => route('notes.thread', $n->thread_id ?? $n->id) . '#note-' . $n->id];
         }
         // 留言和阿們的人如果現在別人看不到（暫停、久未登入關閉、交友檔案關閉），通知鈴也不列（小布 12/12 審查提醒 2）
+        // 管理員隱藏的留言不列（日記作者也看不到別人被隱藏的留言；小雙 12/23 PR #37 審查）
         foreach (DiaryComment::with('user', 'diary')->whereHas('diary', fn ($q) => $q->where('user_id', $me->id))
-            ->where('user_id', '!=', $me->id)->whereNotIn('user_id', $blocked)
+            ->where('user_id', '!=', $me->id)->shownTo($me)->whereNotIn('user_id', $blocked)
             ->whereHas('user', fn ($q) => $q->active())
             ->where('created_at', '>=', $since)->latest()->limit(5)->get() as $c) {
             $items[] = ['kind' => 'comment', 'at' => $c->created_at, 'unread' => false, 'user' => $c->user,

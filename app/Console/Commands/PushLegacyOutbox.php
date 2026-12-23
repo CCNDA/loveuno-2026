@@ -165,7 +165,8 @@ class PushLegacyOutbox extends Command
                     return 'skip：這篇已經在新版刪掉了';   // 新增還沒送就被刪：不要在舊站留一篇刪不掉的
                 }
                 $lid = ($old && $old->legacy_source === 'diary') ? (int) $old->legacy_id : (($p['legacy_source'] ?? null) === 'diary' ? (int) $p['legacy_id'] : null);
-                $status = ($p['visibility'] ?? 'public') === 'public' ? 0 : -1;
+                // 管理員隱藏的日記舊站也不公開，恢復後回公開（小布 12/23 PR #37 審查 1）
+                $status = ($p['visibility'] ?? 'public') === 'public' && empty($p['hidden_at']) ? 0 : -1;
                 if ($r->action === 'deleted') {
                     if ($lid === null) {
                         return 'skip：舊站本來就沒有這篇';

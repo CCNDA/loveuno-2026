@@ -24,6 +24,7 @@
                 <time datetime="{{ $diary->published_on->toDateString() }}">{{ $diary->published_on->format('Y 年 n 月 j 日') }}</time>
                 ・<span class="tag {{ $diary->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $diary->is_prayer ? '代禱事項' : '心情日記' }}</span>
                 @if ($diary->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif
+                @if ($diary->isHidden())・<span class="tag tag-hidden">管理員已隱藏，別人看不到</span>@endif
             </p>
         </div>
         @if ($diary->isOwnedBy(auth()->user()))
@@ -110,6 +111,7 @@
                         <p class="comment-head">
                             @include('partials.member-name', ['u' => $c->user])
                             <time class="meta" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
+                            @if ($c->isHidden())<span class="tag tag-hidden">管理員已隱藏，別人看不到</span>@endif
                         </p>
                         <p class="comment-body">{!! nl2br(\App\Support\LuEmoji::rich($c->body)) !!}</p>
                         @if ($c->deletableBy(auth()->user()))
