@@ -314,18 +314,52 @@ class TaiwanBibleLoginTest extends TestCase
         $this->assertSame(0, DB::table('taiwanbible_links')->count());
     }
 
-    public function test_login_sets_script_and_switching_account_clears_old_session(): void
+    public function test_login_sets_script(): void
     {
-        // 小雙審 ②：跟 LoginController::store 一樣記顯示語言；原本登入別人要整個登出再換
+        // 小雙審 ②：跟 LoginController::store 一樣記顯示語言
         $u = $this->member();
         $u->forceFill(['script' => 'hans'])->save();
         $this->link($u);
-        $other = $this->member('o@example.com');
-        $this->actingAs($other)->withSession(['other_stuff' => 'old-session-data']);
         $this->post('/', ['tbt' => $this->token()])->assertRedirect(route('home'));
         $this->assertAuthenticatedAs($u);
         $this->assertSame('hans', session('script'));
-        $this->assertNull(session('other_stuff'));
+    }
+
+    public function test_signed_in_other_user_is_not_switched(): void
+    {
+        // 小布複審 73f3ed2 第 1 點：登入 A、token 綁的是 B → 還是 A、看到提示、session 不動、remember_token 不變
+        $b = $this->member('b@example.com');
+        $this->link($b);
+        $a = $this->member('a@example.com');
+        $a->forceFill(['name' => '會員甲', 'remember_token' => 'remember-A-token'])->save();
+        $this->actingAs($a)->withSession(['other_stuff' => 'keep-me']);
+        foreach (['post' => fn () => $this->post('/', ['tbt' => $this->token()]), 'get' => fn () => $this->get('/?tbt=' . $this->token())] as $how => $send) {
+            $send()->assertOk()->assertSee('綁定的是另一個愛諾園帳號')->assertSee('會員甲')->assertSee('要切換的話，請先登出')
+                ->assertSee(route('logout'), false)->assertDontSee('b@example.com');
+            $this->assertAuthenticatedAs($a);
+            $this->assertSame('keep-me', session('other_stuff'), $how); // invalidate 會清掉
+        }
+        $this->assertSame('remember-A-token', $a->fresh()->remember_token);
+        $this->assertNull(DB::table('taiwanbible_links')->where('u', 'tbUser')->value('last_login_at')); // 沒登入就不記
+    }
+
+    public function test_signed_in_same_user_just_goes_home(): void
+    {
+        $u = $this->member();
+        $this->link($u);
+        $this->actingAs($u)->post('/', ['tbt' => $this->token()])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($u);
+    }
+
+    public function test_linked_mail_escapes_markdown_in_u(): void
+    {
+        // 小布複審 73f3ed2 第 2 點：信件每行走 Markdown，u 不能變成連結
+        $u = $this->member();
+        $evil = '[點這裡](https://evil.example/x)';
+        $html = (string) (new TaiwanBibleLinked('會員', $evil))->toMail($u)->render();
+        $this->assertStringNotContainsString('href="https://evil.example', $html);
+        $this->assertStringContainsString('[點這裡](https://evil.example/x)', html_entity_decode($html));
+        $this->assertStringContainsString('href="' . route('center.account'), $html); // 正常的按鈕還在
     }
 
     public function test_beta_readonly_does_not_write_link(): void

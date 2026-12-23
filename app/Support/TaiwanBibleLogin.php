@@ -210,10 +210,7 @@ class TaiwanBibleLogin
 
                     return ['home' => true];
                 }
-                DB::table('taiwanbible_links')->where('u', $u)->update(['last_login_at' => now()]);
-                self::log('login user#' . (int) $user->id);
-
-                return ['login' => $user];
+                return ['login' => $user, 'u' => $u]; // 真的登入時 controller 才 markLogin（已登入別人時不登入、不記）
             }
             session()->put(self::SESSION_KEY, ['u' => $u, 'exp' => $now + self::PENDING_TTL, 'k' => bin2hex(random_bytes(16))]);
             self::log('pending_bind');
@@ -224,6 +221,13 @@ class TaiwanBibleLogin
 
             return ['home' => true];
         }
+    }
+
+    /** 用台灣聖經網登入成功：記最後登入時間＋log */
+    public static function markLogin(string $u, User $user): void
+    {
+        DB::table('taiwanbible_links')->where('u', $u)->update(['last_login_at' => now()]);
+        self::log('login user#' . (int) $user->id);
     }
 
     /** session 裡還有效的待綁定資料（過期的順手清掉） */

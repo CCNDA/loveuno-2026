@@ -21,7 +21,7 @@ class HomeController extends Controller
         if ($request->query->has('tbt')) {
             return app(\Illuminate\Routing\Middleware\ThrottleRequests::class)->handle(
                 $request,
-                fn ($r) => app(\App\Http\Controllers\Auth\TaiwanBibleController::class)->entry($r),
+                fn ($r) => \Illuminate\Routing\Router::toResponse($r, app(\App\Http\Controllers\Auth\TaiwanBibleController::class)->entry($r)), // entry 可能回 View
                 30, 1, 'tbt-entry',
             );
         }

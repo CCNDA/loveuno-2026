@@ -17,7 +17,7 @@ class TaiwanBibleController extends Controller
      * 不是過渡期；小布審 1b200e4 ②），新站看到的是 GET /?tbt=（HomeController 轉來，同名限流 tbt-entry）。
      * 也收 POST / 與 /auth/taiwanbible（欄位 tbt）。CSRF 例外在 bootstrap/app.php。
      */
-    public function entry(Request $request): RedirectResponse
+    public function entry(Request $request): RedirectResponse|View
     {
         if ($request->isMethod('HEAD')) { // 連結預覽、檢查網址的機器人：直接導首頁，不驗、不用掉一次性 token
             return self::go('home');
@@ -28,11 +28,18 @@ class TaiwanBibleController extends Controller
         }
         $r = TaiwanBibleLogin::process($token);
         if (isset($r['login'])) {
-            if (Auth::check() && Auth::id() !== $r['login']->id) { // 原本登入別人：先整個登出，不帶舊 session 的東西過去（小雙審 1b200e4 ②）
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
+            $me = $request->user();
+            if ($me && (int) $me->id !== (int) $r['login']->id) {
+                // 原本登入別人：不自動切換（小布複審 73f3ed2 第 1 點：登入 CSRF，攻擊者用自己綁好的連結就能把受害者換成攻擊者帳號；
+                // 登出還會換掉受害者的 remember_token）。不動 session、不登出，只說目前登入誰；要換就自己按登出（登出那一步才清 session）
+                TaiwanBibleLogin::log('login_other_user_signed_in');
+
+                return view('auth.taiwanbible-signed-in', ['tbtU' => $r['u'], 'me' => $me, 'mode' => 'switch']);
             }
+            if ($me) { // 已經是這個人：不用再登入
+                return self::go('home');
+            }
+            TaiwanBibleLogin::markLogin($r['u'], $r['login']);
             Auth::login($r['login']);
             $request->session()->regenerate();
             $request->session()->forget(TaiwanBibleLogin::SESSION_KEY);
@@ -62,7 +69,7 @@ class TaiwanBibleController extends Controller
             return redirect()->route('home');
         }
         if ($me = $request->user()) { // 不替他登出：說清楚目前登入誰，要綁就自己登出、再從台灣聖經網連過來
-            return view('auth.taiwanbible-signed-in', ['tbtU' => $p['u'], 'me' => $me]);
+            return view('auth.taiwanbible-signed-in', ['tbtU' => $p['u'], 'me' => $me, 'mode' => 'bind']);
         }
 
         return view('auth.taiwanbible-bind', ['tbtU' => $p['u'], 'tbtK' => $p['k']]);
