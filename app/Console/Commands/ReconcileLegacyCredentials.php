@@ -16,14 +16,17 @@ use Illuminate\Support\Facades\Schema;
 //   3. --result=檔：讀結果，用 beta_audits 分辨「新版改過」還是「舊站改過」，只印筆數（--ids 才印要處理那幾類的舊站編號）
 // 不寫新版、不寫舊站；不印 email、密碼、雜湊。
 //
-// 密碼對不上時怎麼分（小布 12/24 第 1 項）：BetaChangeRecorder 把 password 濾掉，只換密碼的存檔 audit 只剩 updated_at
-// （忘記密碼重設、原本沒驗證 email 的會多 email_verified_at）。只有這幾個欄位的紀錄：
-// - actor user:本人 → 會員中心改密碼（CenterController）→ 新版改過
-// - actor guest，2 秒內緊接 user:本人 帶 last_login_at（User::markLoggedIn）→ 登入時框架重算雜湊（舊站匯出強度 10、這裡 12），不算改密碼
-// - 其他 guest → 忘記密碼重設 → 新版改過
-// - guest 沒有緊接登入、而且這個人當時不在公測邀請名單（beta_invited_at 空或比紀錄晚、不是管理員）→ 分不出來：
-//   名單外的人帳密對也會被框架重算雜湊，接著被 LogoutNotInvited 登出、markLoggedIn 不存檔，跟忘記密碼重設長得一樣 → ⚠️ 待人工
-// users 有 password_changed_at 欄（另一支分支）且有值 → 新版改過。
+// 密碼對不上時怎麼分（小布 12/24 兩輪審查）：
+// 0. users 有 password_changed_at 且有值、或任何一筆紀錄帶 password_changed_at 欄 → 新版改過（欄位回滾後也認得）
+// 1. 新版雜湊還是強度 10（$2y$10$）＝匯入後沒重算也沒改過（會員中心、重設、登入重算產生的都是 12）→ 🔴 舊站改過，不看紀錄
+//    （也堵住 11/20～11/21 沒有 beta_audits 的兩天）
+// 2. 不是 10 的才看 beta_audits。BetaChangeRecorder 把 password 濾掉，只換密碼的存檔紀錄只剩 updated_at：
+//    - user:本人、欄位剛好 ['updated_at'] → 會員中心改密碼 → 新版改過
+//    - 「第一筆」guest ['updated_at']、而且下一筆 users 紀錄是本人帶 last_login_at → 登入時框架重算（10→12，之後不會再重算）→ 不算改密碼
+//    - 其他 guest ['updated_at']：當時在公測名單（或管理員）→ 忘記密碼重設 → 新版改過；
+//      不在名單 → ⚠️ 分不出（名單外的人帳密對也會重算、接著被 LogoutNotInvited 登出，沒有登入紀錄）
+//    - guest 帶 email_verified_at → ⚠️ 分不出忘記密碼（原本沒驗證的會順便驗證）還是點驗證信（不要求登入）
+//    - 都沒有：只有登入重算 → 🔴；連重算都查不到 → ⚠️ 已是新強度但查不到原因
 // 前提：beta_audits 公測整段都在（BETA_AUDIT 一直開著、BETA_AUDIT_KEEP_DAYS 沒改小）；對帳跑完才能清 beta_audits。
 class ReconcileLegacyCredentials extends Command
 {
@@ -37,7 +40,6 @@ class ReconcileLegacyCredentials extends Command
 
     protected $description = '切換前對帳（只讀）：數出公測期間在舊站改過密碼、email、新版沒跟上的會員';
 
-    private const PW_ONLY_KEYS = ['updated_at', 'email_verified_at'];
 
     // 要處理／要人看的類別才印編號（小布 12/24 建議 5）
     private const LABELS = [
@@ -47,6 +49,8 @@ class ReconcileLegacyCredentials extends Command
         'pw_legacy_changed' => [true, '🔴 密碼：對不上、新版沒改過＝舊站改過'],
         'pw_legacy_changed_rehashed' => [true, '🔴 密碼：對不上、新版只有登入重算雜湊＝舊站改過'],
         'pw_ambiguous' => [true, '⚠️ 密碼：對不上、分不出是重設還是名單外登入重算（待人工）'],
+        'pw_ambiguous_verify' => [true, '⚠️ 密碼：對不上、分不出是忘記密碼還是點驗證信（待人工）'],
+        'pw_unexplained' => [true, '⚠️ 密碼：對不上、已是新強度但查不到原因（待人工）'],
         'pw_bad_hash' => [true, '⚠️ 密碼：新版雜湊格式不對'],
         'legacy_missing' => [true, '⚠️ 舊站已經沒有這個編號'],
         'mail_same' => [false, 'email：兩邊一樣'],
@@ -135,7 +139,7 @@ class ReconcileLegacyCredentials extends Command
 
         foreach (array_chunk(array_keys($rows), 500) as $lids) {
             $users = DB::table('users')->whereIn('legacy_id', $lids)->whereNull('deleted_at')
-                ->select(array_merge(['id', 'legacy_id', 'beta_invited_at', 'is_admin'], $hasChangedAt ? ['password_changed_at'] : []))->get()->keyBy('legacy_id');
+                ->select(array_merge(['id', 'legacy_id', 'beta_invited_at', 'is_admin', DB::raw('LEFT(password, 7) AS hash_prefix')], $hasChangedAt ? ['password_changed_at'] : []))->get()->keyBy('legacy_id');
             $audits = DB::table('beta_audits')->where('table_name', 'users')
                 ->whereIn('record_id', $users->pluck('id')->map(fn ($v) => (string) $v)->all())
                 ->orderBy('created_at')->orderBy('id')
@@ -208,42 +212,57 @@ class ReconcileLegacyCredentials extends Command
         return array_keys(json_decode((string) $r->after, true) ?: []);
     }
 
-    // 密碼對不上：新版改過 → pw_new_changed；只有登入重算 → pw_legacy_changed_rehashed；什麼都沒有 → pw_legacy_changed
+    // 密碼對不上：新版改過 → pw_new_changed；🔴 → pw_legacy_changed(_rehashed)；分不出 → ⚠️ 那幾類（規則見檔頭）
     private function passwordChange(object $u, \Illuminate\Support\Collection $mine, bool $hasChangedAt): string
     {
-        if ($hasChangedAt && $u->password_changed_at !== null) {
+        if (($hasChangedAt && $u->password_changed_at !== null) || $mine->contains(fn ($r) => in_array('password_changed_at', self::keys($r), true))) {
             return 'pw_new_changed';
         }
+        if ($u->hash_prefix === '$2y$10$') {
+            return 'pw_legacy_changed';
+        }
         $self = "user:{$u->id}";
-        $rehashed = false;
-        $ambiguous = false;
-        foreach ($mine as $r) {
+        $rows = $mine->values();
+        $firstGuest = true;
+        $rehashed = $ambiguous = $ambiguousVerify = false;
+        foreach ($rows as $i => $r) {
             $keys = self::keys($r);
-            if (! in_array('updated_at', $keys, true) || array_diff($keys, self::PW_ONLY_KEYS)) {
-                continue; // 不是「只換密碼」的存檔
-            }
-            if ($r->actor === $self) {
+            sort($keys);
+            if ($r->actor === $self && $keys === ['updated_at']) {
                 return 'pw_new_changed'; // 會員中心改密碼
             }
             if ($r->actor !== 'guest') {
                 continue;
             }
-            $at = strtotime((string) $r->created_at);
-            $login = $mine->contains(fn ($x) => $x->actor === $self && in_array('last_login_at', self::keys($x), true)
-                && ($t = strtotime((string) $x->created_at)) >= $at && $t - $at <= 2);
-            if ($login) {
-                $rehashed = true;
+            if ($keys === ['email_verified_at', 'updated_at']) {
+                $ambiguousVerify = true;
 
                 continue;
             }
-            // 沒有緊接登入：名單內的人＝忘記密碼重設；當時不在名單的人分不出來
+            if ($keys !== ['updated_at']) {
+                continue;
+            }
+            $next = $rows[$i + 1] ?? null;
+            if ($firstGuest && $next !== null && $next->actor === $self && in_array('last_login_at', self::keys($next), true)) {
+                $rehashed = true;
+                $firstGuest = false;
+
+                continue;
+            }
+            $firstGuest = false;
+            $at = strtotime((string) $r->created_at);
             $invited = ! empty($u->is_admin) || ($u->beta_invited_at !== null && strtotime((string) $u->beta_invited_at) <= $at);
             if ($invited) {
-                return 'pw_new_changed';
+                return 'pw_new_changed'; // 忘記密碼重設
             }
             $ambiguous = true;
         }
 
-        return $ambiguous ? 'pw_ambiguous' : ($rehashed ? 'pw_legacy_changed_rehashed' : 'pw_legacy_changed');
+        return match (true) {
+            $ambiguousVerify => 'pw_ambiguous_verify',
+            $ambiguous => 'pw_ambiguous',
+            $rehashed => 'pw_legacy_changed_rehashed',
+            default => 'pw_unexplained',
+        };
     }
 }

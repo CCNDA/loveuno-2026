@@ -49,7 +49,7 @@ php artisan view:clear && php artisan route:clear
 | `BETA_READONLY=true` | 停寫：會改資料的請求都擋（含驗證信連結、每日登入給點），只能瀏覽 |
 | `SEO_NOINDEX=true` | 整站不給搜尋引擎收錄：每個回應帶 `X-Robots-Tag: noindex, nofollow`（正式站不設）；public/ 靜態檔走 nginx 不經 PHP，不帶 |
 | `BETA_AUDIT=true` | 每筆寫入記進 `beta_audits`，要回寫舊站的排進 `legacy_outbox`（`php artisan legacy:push-outbox` 送出） |
-| `BETA_AUDIT_KEEP_DAYS=60` | `beta_audits` 存整筆欄位（含 email、手機），每天 03:40 `php artisan beta:prune-audits` 只留這麼多天；公測結束後整張清掉 |
+| `BETA_AUDIT_KEEP_DAYS=60` | `beta_audits` 存整筆欄位（含 email、手機），每天 03:40 `php artisan beta:prune-audits` 只留這麼多天；公測結束後整張清掉（**切換前對帳 `legacy:reconcile-credentials` 跑完、Q10 處理完才能清**，也不能把天數改小、不能關 BETA_AUDIT）|
 
 回寫的已知限制（小布 11/21 審查提醒）：
 - `legacy_outbox` 某一筆變成 `failed` 後，同一筆後面的會一直「等前一筆」；要人看過 `last_error`、處理完把它改成 `skipped` 才會放行。排程包裝會在 failed 筆數大於 0 時通知。

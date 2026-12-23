@@ -24,7 +24,11 @@ ini_set('display_errors', 'stderr');
 
 $opts = getopt('', ['cnf:', 'in:', 'db::', 'emit']);
 $emit = isset($opts['emit']);
-$db = preg_match('/^[A-Za-z0-9_]+$/', (string) ($opts['db'] ?? '')) ? (string) $opts['db'] : 'austwoon_unomember'; // 只有測試時才指定別的庫
+$db = isset($opts['db']) ? (string) $opts['db'] : 'austwoon_unomember'; // 只有測試時才指定別的庫
+if (! preg_match('/^[A-Za-z0-9_]+$/', $db)) {
+    fwrite(STDERR, "--db 只能是英數與底線\n"); // 不合規不要安靜退回正式庫名（小布 12/24）
+    exit(2);
+}
 if (empty($opts['cnf']) || empty($opts['in']) || ! is_readable((string) $opts['cnf']) || ! is_readable((string) $opts['in'])) {
     fwrite(STDERR, "用法：php legacy_verify_credentials.php --cnf=<唯讀設定檔> --in=<TSV> [--db=庫]\n");
     exit(2);
