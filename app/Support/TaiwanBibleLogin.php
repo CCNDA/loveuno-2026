@@ -4,9 +4,11 @@ namespace App\Support;
 
 use App\Http\Middleware\LogoutNotInvited;
 use App\Models\User;
+use App\Notifications\TaiwanBibleLinked;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -17,16 +19,17 @@ use Illuminate\Support\Facades\Schema;
  * payload（JSON）= {"v":1,"aud":"loveuno","u":"台灣聖經網 Username","e":"email","t":unix 秒,"n":"32 個小寫十六進位字"}
  *
  * 檢查順序（任何一步不過：不登入、導首頁，log 只記錯誤種類，不記 token、不記 u、不記 email）：
- *   ① 功能開關：沒設密鑰（LOVEUNO_TBT_KEY）或格式不對 → 關閉
+ *   ① 功能開關：沒設密鑰（LOVEUNO_TBT_KEY）或格式不對 → 關閉（資料表沒建好也關，但要簽章對了才查表：小布審 1b200e4 ②）
  *   ② 格式：字串、≤ 2048 字、正好一個點、兩段都是 base64url（不收補位）
  *   ③ 簽章：hash_equals
  *   ④ v === 1、aud === "loveuno"
  *   ⑤ |現在 − t| ≤ 120 秒
  *   ⑥ n 沒用過（taiwanbible_nonces，記 10 分鐘）
  *   ⑦ 才看 u：
- *      - 已綁定 → 直接登入綁定的會員（停權、刪除、公測名單外不登入），完全不看 e
+ *      - 已綁定 → 直接登入綁定的會員（停權、刪除、公測名單外、管理員不登入），完全不看 e
  *      - 未綁定 → 不登入；u 放 session（5 分鐘＋一次性綁定碼 k），導綁定頁；
- *        會員在綁定頁勾確認、用愛諾園帳密登入成功那一刻（LoginController 帶同一個 k）才綁，其他地方登入不綁（防登入 CSRF）
+ *        會員在綁定頁勾確認、用愛諾園帳密登入成功那一刻（LoginController 帶同一個 k）才綁，其他地方登入不綁（防登入 CSRF）；
+ *        綁好寄信到愛諾園信箱（附解除方式）。e 不存、不預填（小布審 1b200e4 ①：e 是台灣聖經網的信箱，不一定是愛諾園的）
  */
 class TaiwanBibleLogin
 {
@@ -147,10 +150,14 @@ class TaiwanBibleLogin
         return true;
     }
 
-    /** 可以用台灣聖經網登入／綁定的會員：沒停權、沒刪除、公測名單內（跟 LoginController 同一套） */
+    /**
+     * 可以用台灣聖經網登入／綁定的會員：沒停權、沒刪除、公測名單內（跟 LoginController 同一套）。
+     * 管理員先排除（小布審 1b200e4 ⑤ 保守預設：台灣聖經網帳號被盜不會變成愛諾園後台；待熊叔叔確認，Asana 1221669085945998）
+     */
     public static function userOk(?User $user): bool
     {
-        return $user !== null && $user->suspended_at === null && $user->deleted_at === null && ! LogoutNotInvited::blocks($user);
+        return $user !== null && $user->suspended_at === null && $user->deleted_at === null
+            && ! $user->is_admin && ! $user->is_super_admin && ! LogoutNotInvited::blocks($user);
     }
 
     /**
@@ -167,14 +174,14 @@ class TaiwanBibleLogin
 
                 return ['home' => true];
             }
-            if (! self::tablesReady()) {
-                self::log('disabled_no_table');
-
-                return ['home' => true];
-            }
             $v = self::verify($token, $key, $now);
             if (! $v['ok']) {
                 self::log('reject_' . $v['err']);
+
+                return ['home' => true];
+            }
+            if (! self::tablesReady()) { // 驗過簽章才查表：亂送的請求不會打到資料庫（小布審 1b200e4 ②）
+                self::log('disabled_no_table');
 
                 return ['home' => true];
             }
@@ -208,9 +215,7 @@ class TaiwanBibleLogin
 
                 return ['login' => $user];
             }
-            $e = $p['e'] ?? '';
-            $e = (is_string($e) && strlen($e) <= 254 && filter_var($e, FILTER_VALIDATE_EMAIL) !== false) ? $e : '';
-            session()->put(self::SESSION_KEY, ['u' => $u, 'e' => $e, 'exp' => $now + self::PENDING_TTL, 'k' => bin2hex(random_bytes(16))]);
+            session()->put(self::SESSION_KEY, ['u' => $u, 'exp' => $now + self::PENDING_TTL, 'k' => bin2hex(random_bytes(16))]);
             self::log('pending_bind');
 
             return ['pending' => true];
@@ -290,8 +295,13 @@ class TaiwanBibleLogin
                 throw $e;
             }
             self::log('bind user#' . (int) $user->id);
+            try { // 寄到愛諾園信箱：萬一不是本人綁的，本人才知道、可以解除（小布審 1b200e4 ①）。寄不出去不影響綁定
+                Notification::route('mail', $user->email)->notify(new TaiwanBibleLinked((string) $user->name, (string) $p['u']));
+            } catch (\Throwable $ex) {
+                self::log('bind_mail_error ' . get_class($ex));
+            }
 
-            return '已綁定台灣聖經網帳號，下次從台灣聖經網連過來會直接登入。';
+            return '已綁定台灣聖經網帳號，下次從台灣聖經網連過來會直接登入。確認信已寄到您的愛諾園信箱。';
         } catch (\Throwable $ex) {
             self::log('bind_internal_error ' . get_class($ex));
 

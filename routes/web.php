@@ -33,7 +33,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', HomeController::class)->name('home');
 
 // 台灣聖經網單一登入（D-10）：中間頁 POST 到 https://loveuno.com/index.php（Laravel 看到的是 /），舊站同一個入口，
-// 1/1 換新版後台灣聖經網不用改網址。GET ?tbt= 在 HomeController 接（過渡期，跟舊站一樣）。
+// 1/1 換新版後台灣聖經網不用改網址。GET ?tbt= 在 HomeController 接（正式主路：vm05 loveuno.jsp 用 GET 302；同名限流 tbt-entry）。
 Route::post('/', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'entry'])->middleware('throttle:30,1,tbt-entry')->name('taiwanbible.entry.root');
 Route::match(['get', 'post'], '/auth/taiwanbible', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'entry'])->middleware('throttle:30,1,tbt-entry')->name('taiwanbible.entry');
 Route::get('/auth/taiwanbible/bind', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'bind'])->name('taiwanbible.bind');

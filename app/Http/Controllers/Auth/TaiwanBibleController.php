@@ -13,11 +13,15 @@ use Illuminate\View\View;
 class TaiwanBibleController extends Controller
 {
     /**
-     * 台灣聖經網中間頁 POST 到 https://loveuno.com/index.php（新站看到的是 POST /）或 /auth/taiwanbible，欄位 tbt。
-     * 過渡期也收 GET ?tbt=（舊站 1.3.32 同樣做法，log 記 via_get）。CSRF 例外在 bootstrap/app.php。
+     * 台灣聖經網的入口：vm05 loveuno.jsp 用 GET 302 導到 https://www.loveuno.com/index.php?tbt=…（這是正式主路，
+     * 不是過渡期；小布審 1b200e4 ②），新站看到的是 GET /?tbt=（HomeController 轉來，同名限流 tbt-entry）。
+     * 也收 POST / 與 /auth/taiwanbible（欄位 tbt）。CSRF 例外在 bootstrap/app.php。
      */
     public function entry(Request $request): RedirectResponse
     {
+        if ($request->isMethod('HEAD')) { // 連結預覽、檢查網址的機器人：直接導首頁，不驗、不用掉一次性 token
+            return self::go('home');
+        }
         $token = $request->isMethod('POST') ? $request->post('tbt') : $request->query('tbt'); // 不用 ->request->get()：送陣列會 400
         if (! $request->isMethod('POST')) {
             TaiwanBibleLogin::log('via_get');
@@ -31,14 +35,7 @@ class TaiwanBibleController extends Controller
             return self::go('home');
         }
         if (isset($r['pending'])) {
-            if (Auth::check()) { // 已經登入別的帳號：先登出，綁定一定要在綁定頁重新輸入帳密
-                $pending = $request->session()->get(TaiwanBibleLogin::SESSION_KEY);
-                Auth::logout();
-                $request->session()->invalidate();
-                $request->session()->regenerateToken();
-                $request->session()->put(TaiwanBibleLogin::SESSION_KEY, $pending);
-            }
-
+            // 已經登入、這個 u 還沒綁：不登出（小布審 1b200e4 ③），綁定頁會說「您目前登入 X，要綁定請先登出」
             return self::go('taiwanbible.bind');
         }
 
@@ -55,11 +52,14 @@ class TaiwanBibleController extends Controller
     public function bind(Request $request): View|RedirectResponse
     {
         $p = TaiwanBibleLogin::pending();
-        if ($p === null || Auth::check()) {
+        if ($p === null) {
             return redirect()->route('home');
         }
+        if ($me = $request->user()) { // 不替他登出：說清楚目前登入誰，要綁就自己登出、再從台灣聖經網連過來
+            return view('auth.taiwanbible-signed-in', ['tbtU' => $p['u'], 'me' => $me]);
+        }
 
-        return view('auth.taiwanbible-bind', ['tbtU' => $p['u'], 'tbtE' => $p['e'] ?? '', 'tbtK' => $p['k']]);
+        return view('auth.taiwanbible-bind', ['tbtU' => $p['u'], 'tbtK' => $p['k']]);
     }
 
     public function unlink(Request $request): RedirectResponse

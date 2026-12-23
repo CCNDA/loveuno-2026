@@ -5,8 +5,14 @@ namespace Tests\Feature;
 use App\Models\Profile;
 use App\Models\User;
 use App\Support\TaiwanBibleLogin;
+use App\Notifications\TaiwanBibleLinked;
+use App\Support\AccountDeleter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -161,15 +167,30 @@ class TaiwanBibleLoginTest extends TestCase
 
     public function test_unbound_goes_to_bind_page_and_binds_after_confirmed_login(): void
     {
-        $u = $this->member();
-        $this->post('/', ['tbt' => $this->token()])->assertRedirect(route('taiwanbible.bind'));
+        Notification::fake();
+        $u = $this->member('love@example.com');
+        $this->post('/', ['tbt' => $this->token(['e' => 'tb-mail@example.com'])])->assertRedirect(route('taiwanbible.bind'));
         $this->assertGuest();
         $k = session(TaiwanBibleLogin::SESSION_KEY)['k'];
-        $this->get(route('taiwanbible.bind'))->assertOk()->assertSee('tbUser')->assertSee('m@example.com', false)->assertSee($k);
+        $this->assertArrayNotHasKey('e', session(TaiwanBibleLogin::SESSION_KEY)); // 台灣聖經網的信箱不存
+        $this->get(route('taiwanbible.bind'))->assertOk()->assertSee('tbUser')->assertSee($k)
+            ->assertDontSee('tb-mail@example.com', false) // 小布審 ①：Email 不預填
+            ->assertSee('value="1">', false)->assertDontSee('value="1" checked', false) // 確認框預設不勾
+            ->assertSee('只有 tbUser 是您自己的台灣聖經網帳號才勾')
+            ->assertSee('不是台灣聖經網的密碼');
+        Notification::assertNothingSent();
 
         $this->post(route('login.store'), ['email' => $u->email, 'password' => 'secret-pass-1', 'tbt_k' => $k, 'tbt_confirm' => '1'])
-            ->assertRedirect(route('home'))->assertSessionHas('status', '已綁定台灣聖經網帳號，下次從台灣聖經網連過來會直接登入。');
+            ->assertRedirect(route('home'))->assertSessionHas('status', '已綁定台灣聖經網帳號，下次從台灣聖經網連過來會直接登入。確認信已寄到您的愛諾園信箱。');
         $this->assertSame($u->id, (int) DB::table('taiwanbible_links')->where('u', 'tbUser')->value('user_id'));
+        // 綁定成功寄到愛諾園信箱（不是 token 裡的信箱），信裡有解除方式
+        Notification::assertSentOnDemand(TaiwanBibleLinked::class, function ($n, $ch, AnonymousNotifiable $to) {
+            $mail = $n->toMail($to);
+
+            return $to->routes['mail'] === 'love@example.com' && str_contains(implode("\n", $mail->introLines), '解除綁定')
+                && str_contains(implode("\n", $mail->introLines), 'tbUser');
+        });
+        Notification::assertSentOnDemandTimes(TaiwanBibleLinked::class, 1);
 
         auth()->logout();
         $this->flushSession();
@@ -252,13 +273,82 @@ class TaiwanBibleLoginTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_logged_in_other_account_is_logged_out_before_bind(): void
+    public function test_logged_in_other_account_is_not_logged_out_and_told_to_logout(): void
     {
         $other = $this->member('o@example.com');
+        $other->forceFill(['name' => '別的會員'])->save();
         $this->actingAs($other);
-        $this->post('/', ['tbt' => $this->token()])->assertRedirect(route('taiwanbible.bind'));
+        $this->get('/?tbt=' . $this->token())->assertRedirect(route('taiwanbible.bind'));
+        $this->assertAuthenticatedAs($other); // 小布審 ③：不登出
+        $this->get(route('taiwanbible.bind'))->assertOk()->assertSee('您目前登入的是愛諾園帳號')->assertSee('別的會員')
+            ->assertSee('請先登出')->assertSee(route('logout'), false)->assertDontSee('name="tbt_k"', false);
+        $this->assertAuthenticatedAs($other);
+        $this->assertSame(0, DB::table('taiwanbible_links')->count());
+    }
+
+    public function test_bind_page_no_account_copy_follows_registration_switch(): void
+    {
+        $this->post('/', ['tbt' => $this->token()]);
+        config(['loveuno.registration_open' => true]);
+        $this->get(route('taiwanbible.bind'))->assertOk()->assertSee('還沒有愛諾園帳號？')->assertSee(route('register'), false)
+            ->assertSee('回台灣聖經網再點一次');
+        config(['loveuno.registration_open' => false, 'loveuno.contact_email' => 'help@example.com']);
+        $this->get(route('taiwanbible.bind'))->assertOk()->assertSee('目前沒有開放註冊')->assertSee('help@example.com')
+            ->assertDontSee(route('register'), false);
+    }
+
+    public function test_admin_cannot_log_in_or_bind_via_taiwanbible(): void
+    {
+        // 小布審 ⑤ 保守預設：管理員排除（待熊叔叔確認）
+        $admin = $this->member();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->link($admin);
+        $this->post('/', ['tbt' => $this->token()]);
         $this->assertGuest();
-        $this->assertNotNull(session(TaiwanBibleLogin::SESSION_KEY));
+
+        DB::table('taiwanbible_links')->delete();
+        $this->post('/', ['tbt' => $this->token()]);
+        $k = session(TaiwanBibleLogin::SESSION_KEY)['k'];
+        $this->post(route('login.store'), ['email' => $admin->email, 'password' => 'secret-pass-1', 'tbt_k' => $k, 'tbt_confirm' => '1']);
+        $this->assertAuthenticatedAs($admin); // 一般登入照常
+        $this->assertSame(0, DB::table('taiwanbible_links')->count());
+    }
+
+    public function test_get_entry_shares_tbt_entry_throttle_with_post(): void
+    {
+        $u = $this->member();
+        $this->link($u);
+        for ($i = 0; $i < 30; $i++) {
+            $this->post('/', ['tbt' => 'x.y'])->assertRedirect(route('home'));
+        }
+        $this->get('/?tbt=' . $this->token())->assertStatus(429); // 同一個 tbt-entry 計數
+        $this->assertGuest();
+        $this->get('/')->assertOk(); // 沒帶 tbt 的首頁不受影響
+    }
+
+    public function test_head_does_not_consume_token(): void
+    {
+        $u = $this->member();
+        $this->link($u);
+        $tok = $this->token();
+        $this->call('HEAD', '/?tbt=' . $tok)->assertRedirect(route('home'));
+        $this->call('HEAD', '/auth/taiwanbible?tbt=' . $tok)->assertRedirect(route('home'));
+        $this->assertGuest();
+        $this->assertSame(0, DB::table('taiwanbible_nonces')->count());
+        $this->get('/?tbt=' . $tok)->assertRedirect(route('home')); // 之後真的點進來還能用
+        $this->assertAuthenticatedAs($u);
+    }
+
+    public function test_tables_checked_only_after_signature(): void
+    {
+        Schema::drop('taiwanbible_nonces');
+        Log::spy();
+        $this->post('/', ['tbt' => $this->token([], random_bytes(32))]);
+        Log::shouldHaveReceived('info')->with('[tbt] reject_sig')->once();
+        Log::shouldNotHaveReceived('info', ['[tbt] disabled_no_table']);
+        $this->post('/', ['tbt' => $this->token()]);
+        Log::shouldHaveReceived('info')->with('[tbt] disabled_no_table')->once();
+        $this->assertGuest();
     }
 
     public function test_account_page_shows_link_and_unlink(): void
@@ -280,6 +370,22 @@ class TaiwanBibleLoginTest extends TestCase
     public function test_bind_page_without_pending_goes_home(): void
     {
         $this->get(route('taiwanbible.bind'))->assertRedirect(route('home'));
+    }
+
+    public function test_account_deleter_removes_link(): void
+    {
+        // 小布審 ④：註銷只清資料、帳號列留著，外鍵 cascade 不會動，要 AccountDeleter 自己刪
+        Notification::fake();
+        $u = $this->member();
+        $keep = $this->member('k@example.com');
+        $this->link($u);
+        $this->link($keep, 'keepTb');
+        $this->assertTrue(AccountDeleter::delete($u, '測試註銷', $u));
+        $this->assertSame(0, DB::table('taiwanbible_links')->where('user_id', $u->id)->count());
+        $this->assertSame(1, DB::table('taiwanbible_links')->where('user_id', $keep->id)->count());
+        $this->assertNotNull(DB::table('users')->where('id', $u->id)->value('deleted_at'));
+        $this->post('/', ['tbt' => $this->token()])->assertRedirect(route('taiwanbible.bind')); // 之後同一個 u 變回未綁定
+        $this->assertGuest();
     }
 
     public function test_deleting_user_removes_link(): void
