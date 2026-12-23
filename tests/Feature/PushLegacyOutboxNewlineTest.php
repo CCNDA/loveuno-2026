@@ -91,6 +91,10 @@ class PushLegacyOutboxNewlineTest extends TestCase
         // 反向：舊站 → 匯出（legacy_text）→ 匯入（ImportLegacyContent 只 trim）＝原文（換行統一成 \n）
         $back = trim(self::legacyText($stored));
         $this->assertSame(str_replace("\r\n", "\n", $body), $back, '來回一趟不加倍');
+        // 會員在舊站 member/edit_diary.php 打開再存：294 行 <br> → CRLF 放進 textarea（瀏覽器送回 CRLF），81 行 CRLF → <br>；
+        // 只存 <br> 才不會每編一次多一行（小布 12/24 emoji 審查 1a2a3c023ae30501）
+        $editedOnOld = str_replace("\r\n", '<br>', str_replace("\n", "\r\n", str_replace("\r\n", "\n", str_replace('<br>', "\r\n", $stored))));
+        $this->assertSame($stored, $editedOnOld, '舊站編輯再存一次不變');
         // 再來回一次也一樣（同步每輪不會越來越多）
         $d->update(['body' => $back]);
         $this->artisan('legacy:push-outbox')->assertSuccessful();
