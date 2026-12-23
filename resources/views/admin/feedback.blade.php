@@ -70,6 +70,7 @@
             <form method="POST" action="{{ route('admin.feedback.reply', $f) }}" class="feedback-reply-form">
                 @csrf
                 <input type="hidden" name="reply_for" value="{{ $f->id }}">
+                <input type="hidden" name="seen" value="{{ $f->getRawOriginal('replied_at') }}">{{-- 開頁時看到的上一次回覆；別人先回了就不送（防重複回覆） --}}
                 <label for="reply-{{ $f->id }}">{{ $f->replied_at ? '再回覆一次' : '回覆' }}（{{ $channel === 'note' ? '用您的帳號寄紙條給這位會員，他可以直接回' : '寄 Email 到 ' . $f->email }}）</label>
                 <textarea id="reply-{{ $f->id }}" name="reply" rows="3" maxlength="1000" required>{{ (string) old('reply_for') === (string) $f->id && is_string(old('reply')) ? old('reply') : '' }}</textarea>
                 <button type="submit" class="button button-secondary">送出回覆<span class="visually-hidden">（第 {{ $f->id }} 則）</span></button>
