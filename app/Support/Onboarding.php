@@ -9,19 +9,27 @@ use App\Models\User;
 // 新會員開通流程（熊叔叔 2026-12-21 TG，小秘信 R-mira 1a298aa39e6c3d15）：
 //   註冊 → Email 驗證 → 手機認證 → 填個人資料 → 寫自我介紹 → 開通。沒填完不算開通，每次登入都先導到還沒填的那頁。
 //   熊叔叔 12/21 21:3x（小秘轉）：「未設定個人資料和自我介紹，應該也要引導到設定個人資料和自我介紹」→ 自我介紹的必填也要填。
+//   熊叔叔 12/23 21:0x～21:1x TG：自我介紹完還要設定交友條件、「直接導引到下一步到交友條件都設定完」、
+//   「沒有設定完就是登入後就又回到設定的位置」→ 個人資料 → 自我介紹 → 交友條件（center.preferences），交友條件按存檔才開通。
 // 開通＝users.profile_completed_at 有值。上線前已經有的帳號（含舊站匯入）migration 一律補上，不受影響。
 class Onboarding
 {
     // 個人資料頁的必填（跟 ProfileController::profileRules 的 required 一致；性別、出生年註冊時就填了）
     public const REQUIRED_PROFILE = ['gender', 'birth_year', 'faith', 'marital', 'children', 'education', 'blood_type', 'smoking', 'drinking'];
 
-    public const TO_INTRO_STATUS = '個人資料好了！最後一步：寫好自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。';
+    public const TO_INTRO_STATUS = '個人資料好了！下一步：寫好自我介紹（標「必填」的都要填，會自動存檔）。';
+
+    // 自我介紹剛寫好、帶去交友條件時
+    public const TO_PREFS_STATUS = '自我介紹好了！最後一步：設定交友條件（沒選的就是不拘），按「完成，開通帳號」就開通了。';
+
+    // 前兩步都好了、交友條件還沒按存檔：登入或打別的會員頁被帶回來時
+    public const PREFS_PENDING_STATUS = '還差最後一步：設定交友條件（沒選的就是不拘），按「完成，開通帳號」就開通了。';
 
     public const WELCOME_STATUS = '帳號開通了，歡迎來到愛諾園！';
 
     public const WELCOME_NOTE_STATUS = '帳號開通了，歡迎來到愛諾園！我們傳了一張歡迎紙條給您，可以到「傳紙條」看看。';
 
-    public const TO_PROFILE_STATUS = '還差一步：請填好個人資料和自我介紹（標「必填」的都要填），帳號就開通了（會自動存檔）。';
+    public const TO_PROFILE_STATUS = '帳號還沒開通：請依序填好個人資料、自我介紹（標「必填」的都要填，會自動存檔），再設定交友條件，帳號就開通了。';
 
     // 沒開通也能進的會員頁（其他會員頁都導到個人資料頁）
     public const ALLOWED_ROUTES = [
@@ -30,6 +38,7 @@ class Onboarding
         'photo.edit', 'photo.update', 'photo.destroy', 'cover.preset', 'cover.preset.patch', // 個人資料頁上的大頭照區塊
         'logout', 'center.account', 'center.password', 'settings.patch', 'settings.update', 'settings.delete', 'settings.destroy',
         'settings.network', 'push.subscribe', 'push.unsubscribe', // 帳號設定頁上的網路檢測、推播開關（小雙 12/21）
+        'center.preferences', 'center.preferences.update', 'center.preferences.patch', // 開通第三步：交友條件（熊叔叔 12/23）
     ];
 
     public static function done(User $user): bool
@@ -40,9 +49,11 @@ class Onboarding
     // 沒開通的人被擋下來時導去哪（中介層、首頁共用）
     public static function redirectFor(User $user): \Illuminate\Http\RedirectResponse
     {
-        return self::nextRoute($user) === 'profile.edit'
-            ? redirect()->route('profile.edit')->with('status', self::TO_PROFILE_STATUS)
-            : redirect()->route('profile.intro')->with('status', self::TO_INTRO_STATUS);
+        return match (self::nextRoute($user)) {
+            'profile.edit' => redirect()->route('profile.edit')->with('status', self::TO_PROFILE_STATUS),
+            'profile.intro' => redirect()->route('profile.intro')->with('status', self::TO_INTRO_STATUS),
+            default => redirect()->route('center.preferences')->with('status', self::PREFS_PENDING_STATUS),
+        };
     }
 
     // 沒開通也能打的請求：放行清單，加上看自己的照片（剛上傳還沒推上 R2 時，大頭照走站內 photos.show；小布、小雙 12/21）
@@ -83,6 +94,12 @@ class Onboarding
             && mb_strlen(trim((string) $profile->intro)) >= 30;
     }
 
+    // 交友條件存過沒（按過存檔或自動存過都算；四項都「不限」也算，跟認識朋友的判斷一樣）
+    public static function preferencesSaved(?Profile $profile): bool
+    {
+        return $profile !== null && $profile->preferences_saved_at !== null;
+    }
+
     // 舊帳號（已開通、但檔案沒填齊）的溫和提醒（熊叔叔 12/21 按甲：不擋，登入後上方提醒、可以關、填齊就不再出現）
     // 回傳 ['labels' => [缺的欄位名稱...], 'route' => 先去哪一頁]；都填齊回 null
     private const PROFILE_LABELS = ['faith' => '信仰', 'marital' => '婚姻狀況', 'children' => '子女', 'education' => '學歷', 'blood_type' => '血型', 'smoking' => '抽菸', 'drinking' => '喝酒'];
@@ -109,17 +126,31 @@ class Onboarding
         if (! $p || mb_strlen(trim((string) $p->intro)) < 30) {
             $introMissing[] = '自我介紹（30 字以上）';
         }
-        if (! $profileMissing && ! $introMissing) {
+        // 熊叔叔 12/23：開通多了交友條件一步，提醒條也照著多一項
+        $prefsMissing = self::preferencesSaved($p) ? [] : ['交友條件'];
+        if (! $profileMissing && ! $introMissing && ! $prefsMissing) {
             return null;
         }
 
-        return ['labels' => [...$profileMissing, ...$introMissing], 'route' => $profileMissing ? 'profile.edit' : 'profile.intro'];
+        return ['labels' => [...$profileMissing, ...$introMissing, ...$prefsMissing],
+            'route' => $profileMissing ? 'profile.edit' : ($introMissing ? 'profile.intro' : 'center.preferences')];
     }
 
-    // 還沒開通的人該去哪一頁：個人資料沒填完 → 個人資料；填完了 → 自我介紹
+    // 還沒開通的人該去哪一頁：個人資料沒填完 → 個人資料；自我介紹沒寫完 → 自我介紹；都好了 → 交友條件（按存檔才開通）
     public static function nextRoute(User $user): string
     {
-        return self::profileFilled($user) ? 'profile.intro' : 'profile.edit';
+        $profile = Profile::where('user_id', $user->id)->first();
+        if (! self::profileFilled($user, $profile)) {
+            return 'profile.edit';
+        }
+
+        return self::introFilled($profile) ? 'center.preferences' : 'profile.intro';
+    }
+
+    // 前兩步（個人資料、自我介紹）都好了沒：好了就該帶去交友條件
+    public static function readyForPreferences(User $user): bool
+    {
+        return self::nextRoute($user) === 'center.preferences';
     }
 
     public static function profileFilled(User $user, ?Profile $profile = null): bool
@@ -137,15 +168,16 @@ class Onboarding
         return true;
     }
 
-    // 個人資料存檔（整頁存或自動存）後叫：必填都有了、還沒開通 → 開通＋傳歡迎紙條。
+    // 開通流程最後一步：交友條件「按存檔」（不是自動存檔）後叫。個人資料、自我介紹必填都有了、交友條件存過、還沒開通 → 開通＋傳歡迎紙條。
+    // 自動存檔不開通：交友條件每改一欄就自動存，改第一欄就開通、彈走，就設不完其他條件了（熊叔叔 12/23「到交友條件都設定完」）。
     // 這次剛開通 → 回傳要給會員看的歡迎訊息（有真的傳出紙條才提紙條；小雙 12/21）；其他回 null
-    public static function completeIfFilled(User $user): ?string
+    public static function completeAfterPreferences(User $user): ?string
     {
         if (self::done($user)) {
             return null;
         }
         $profile = Profile::where('user_id', $user->id)->first();
-        if (! self::profileFilled($user, $profile) || ! self::introFilled($profile)) {
+        if (! self::profileFilled($user, $profile) || ! self::introFilled($profile) || ! self::preferencesSaved($profile)) {
             return null;
         }
         // 兩個請求同時存檔只開通一次

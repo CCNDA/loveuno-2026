@@ -10,7 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 // 新會員開通流程（熊叔叔 2026-12-21 TG；小秘信 1a298aa39e6c3d15）：
-// 註冊 → Email → 手機 → 填個人資料才開通；沒開通每次登入都導到個人資料頁；開通時協會帳號傳歡迎紙條。
+// 註冊 → Email → 手機 → 填個人資料 → 自我介紹 → 交友條件（熊叔叔 12/23 加）才開通；沒開通每次登入都導到還沒完成的那步；開通時協會帳號傳歡迎紙條。
 class OnboardingFlowTest extends TestCase
 {
     use RefreshDatabase;
@@ -50,7 +50,7 @@ class OnboardingFlowTest extends TestCase
             $this->actingAs($u)->get($path)->assertRedirect(route('profile.edit'));
         }
         // 個人資料頁本身、帳號設定、登出要能進
-        $this->actingAs($u)->get(route('profile.edit'))->assertOk()->assertSee('填好個人資料和自我介紹就開通了')->assertSee('aria-current="step"', false);
+        $this->actingAs($u)->get(route('profile.edit'))->assertOk()->assertSee('填好個人資料、自我介紹，設定交友條件就開通了')->assertSee('aria-current="step"', false);
         $this->actingAs($u)->get(route('center.account'))->assertOk();
     }
 
@@ -79,13 +79,21 @@ class OnboardingFlowTest extends TestCase
             ->assertRedirect(route('profile.intro'));
         $this->assertNull($u->fresh()->profile_completed_at);
         $this->actingAs($u->fresh())->get('/notes')->assertRedirect(route('profile.intro'));
-        $this->actingAs($u->fresh())->get(route('profile.intro'))->assertOk()->assertSee('寫好自我介紹就開通了');
+        $this->actingAs($u->fresh())->get(route('profile.intro'))->assertOk()->assertSee('下一步：寫好自我介紹');
         // 自我介紹太短不能開通
         $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm(['intro' => '太短']))->assertSessionHasErrors('intro');
         $this->assertNull($u->fresh()->profile_completed_at);
+        // 自我介紹寫好還不算開通（熊叔叔 12/23）→ 帶去交友條件
         $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm())
-            ->assertRedirect(route('home'))->assertSessionHas('status');
+            ->assertRedirect(route('center.preferences'))->assertSessionHas('status', Onboarding::TO_PREFS_STATUS);
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->assertSame(0, Note::where('recipient_id', $u->id)->count());
+        $this->actingAs($u->fresh())->get('/notes')->assertRedirect(route('center.preferences'));
+        // 交友條件按存檔 → 開通，帶到自己的會員頁、有歡迎提示
+        $this->actingAs($u->fresh())->put(route('center.preferences.update'), ['pref_age_min' => 25, 'pref_age_max' => 40])
+            ->assertRedirect(route('members.show', $u))->assertSessionHas('status', Onboarding::WELCOME_NOTE_STATUS);
         $this->assertNotNull($u->fresh()->profile_completed_at);
+        $this->assertSame(25, (int) $u->fresh()->profile->pref_age_min);
         $this->actingAs($u->fresh())->get('/me')->assertStatus(302)->assertRedirectContains('/members/');
 
         $notes = Note::where('recipient_id', $u->id)->get();
@@ -122,7 +130,18 @@ class OnboardingFlowTest extends TestCase
                 $res->assertJsonMissingPath('redirect');
             }
         }
-        $res->assertJsonPath('redirect', route('home'));
+        // 自我介紹最後一欄 → 轉交友條件（還沒開通）
+        $res->assertJsonPath('redirect', route('center.preferences'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        // 交友條件自動存檔：只存、不開通、不彈走（不然改第一欄就設不完；熊叔叔 12/23「到交友條件都設定完」）
+        foreach (['pref_age_min' => 25, 'pref_age_max' => 40, 'pref_faith' => \App\Support\ProfileOptions::FAITH[0]] as $k => $v) {
+            $this->actingAs($u->fresh())->patchJson(route('center.preferences.patch'), [$k => $v])->assertOk()->assertJsonMissingPath('redirect');
+            $this->assertNull($u->fresh()->profile_completed_at, "交友條件自動存 $k 不能開通");
+        }
+        $this->actingAs($u->fresh())->get('/notes')->assertRedirect(route('center.preferences'));
+        // 按「完成，開通帳號」才開通（自動存過的條件留著）
+        $this->actingAs($u->fresh())->put(route('center.preferences.update'), ['pref_age_min' => 25, 'pref_age_max' => 40, 'pref_faith' => \App\Support\ProfileOptions::FAITH[0]])
+            ->assertRedirect(route('members.show', $u))->assertSessionHas('status', Onboarding::WELCOME_STATUS);
         $this->assertNotNull($u->fresh()->profile_completed_at);
         $this->actingAs($u->fresh())->get('/notes')->assertOk();
     }
@@ -132,7 +151,12 @@ class OnboardingFlowTest extends TestCase
         $u = $this->newMember();
         $this->actingAs($u)->put(route('profile.intro.update'), $this->introForm())->assertRedirect(route('profile.edit'));
         $this->assertNull($u->fresh()->profile_completed_at);
-        $this->actingAs($u->fresh())->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('home'));
+        // 交友條件比前兩步早送：不開通，帶回還沒好的那步
+        $this->actingAs($u->fresh())->put(route('center.preferences.update'), [])->assertRedirect(route('profile.edit'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('center.preferences'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        $this->actingAs($u->fresh())->put(route('center.preferences.update'), [])->assertRedirect(route('members.show', $u));
         $this->assertNotNull($u->fresh()->profile_completed_at);
     }
 
@@ -141,7 +165,8 @@ class OnboardingFlowTest extends TestCase
         config(['loveuno.welcome_sender_id' => 0]);
         $u = $this->newMember();
         $this->actingAs($u)->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('profile.intro'));
-        $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm())->assertRedirect(route('home'));
+        $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm())->assertRedirect(route('center.preferences'));
+        $this->actingAs($u->fresh())->put(route('center.preferences.update'), [])->assertRedirect(route('members.show', $u));
         $this->assertNotNull($u->fresh()->profile_completed_at);
         $this->assertSame(0, Note::where('recipient_id', $u->id)->count());
     }
@@ -192,7 +217,7 @@ class OnboardingFlowTest extends TestCase
         Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980] + $this->validOptions()); // 個人資料齊、自我介紹沒寫（像舊站匯入）
         $html = $this->actingAs($old)->get('/notes')->assertOk()->getContent();
         $this->assertStringContainsString('class="profile-nudge"', $html);
-        $this->assertStringContainsString('您的檔案還缺：個人標題、慣用語言、興趣、自我介紹（30 字以上）', $html);
+        $this->assertStringContainsString('您的檔案還缺：個人標題、慣用語言、興趣、自我介紹（30 字以上）、交友條件', $html);
         $this->assertStringContainsString('href="' . route('profile.intro') . '"', $html);
         // 自我介紹頁本身不顯示
         $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old)->get(route('profile.intro'))->getContent());
@@ -202,8 +227,15 @@ class OnboardingFlowTest extends TestCase
         // 下次登入（新 session）又出現
         $this->flushSession();
         $this->assertStringContainsString('class="profile-nudge"', $this->actingAs($old)->get('/notes')->getContent());
-        // 填齊就不再出現
+        // 自我介紹填齊、交友條件沒存過：只剩交友條件，「去填」到交友條件頁（熊叔叔 12/23 開通多一步，提醒也多一步）
         $old->profile->update($this->introForm());
+        $html = $this->actingAs($old->fresh())->get('/notes')->getContent();
+        $this->assertStringContainsString('您的檔案還缺：交友條件。', $html);
+        $this->assertStringContainsString('href="' . route('center.preferences') . '"', $html);
+        $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old->fresh())->get(route('center.preferences'))->getContent());
+        // 已開通的舊會員在交友條件按存檔：照舊回交友條件頁，不被帶走
+        $this->actingAs($old->fresh())->put(route('center.preferences.update'), [])->assertRedirect(route('center.preferences'));
+        // 填齊就不再出現
         $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old->fresh())->get('/notes')->getContent());
     }
 
@@ -227,7 +259,9 @@ class OnboardingFlowTest extends TestCase
         config(['loveuno.welcome_sender_id' => $sender->id]);
         $u = $this->newMember($this->validOptions() + $this->introFilledValues());
         $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()))
-            ->assertRedirect(route('home'))->assertSessionHas('status', Onboarding::WELCOME_NOTE_STATUS);
+            ->assertRedirect(route('center.preferences'));
+        $this->actingAs($u)->put(route('center.preferences.update'), [])
+            ->assertRedirect(route('members.show', $u))->assertSessionHas('status', Onboarding::WELCOME_NOTE_STATUS);
         $note = Note::where('recipient_id', $u->id)->firstOrFail();
 
         $page = $this->actingAs($u)->get(route('notes.thread', $note))->assertOk();
@@ -246,7 +280,8 @@ class OnboardingFlowTest extends TestCase
     {
         config(['loveuno.welcome_sender_id' => 0]);
         $u = $this->newMember($this->validOptions() + $this->introFilledValues());
-        $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()))
+        $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()));
+        $this->actingAs($u)->put(route('center.preferences.update'), [])
             ->assertSessionHas('status', Onboarding::WELCOME_STATUS);
     }
 
@@ -322,5 +357,56 @@ class OnboardingFlowTest extends TestCase
         $other = User::factory()->create();
         Profile::create(['user_id' => $other->id, 'gender' => '女', 'birth_year' => 1990] + $this->validOptions());
         $this->actingAs($m)->get(route('gifts.create', $other))->assertOk();
+    }
+
+    // 熊叔叔 12/23 21:1x TG「沒有設定完就是登入後就又回到設定的位置」：每次登入都導回還沒完成的那一步，登出再登入也一樣
+    public function test_login_returns_to_unfinished_step_each_time(): void
+    {
+        config(['loveuno.welcome_sender_id' => 0]);
+        $u = $this->newMember();
+        $login = function () use ($u) {
+            $this->flushSession();
+            $this->post(route('login.store'), ['email' => $u->email, 'password' => 'secret-pass-1']);
+
+            return $this->get(route('home'));
+        };
+        $logout = fn () => $this->post(route('logout'));
+
+        // 第 1 步沒好 → 個人資料
+        $login()->assertRedirect(route('profile.edit'))->assertSessionHas('status', Onboarding::TO_PROFILE_STATUS);
+        $this->put(route('profile.update'), ['name' => $u->name] + $this->validOptions())->assertRedirect(route('profile.intro'));
+        $logout();
+        // 第 2 步沒好 → 自我介紹（登出再登入也一樣）
+        $login()->assertRedirect(route('profile.intro'))->assertSessionHas('status', Onboarding::TO_INTRO_STATUS);
+        $logout();
+        $login()->assertRedirect(route('profile.intro'));
+        $this->put(route('profile.intro.update'), $this->introForm())->assertRedirect(route('center.preferences'));
+        // 交友條件只自動存了一欄、沒按完成就登出 → 再登入回到交友條件
+        $this->patchJson(route('center.preferences.patch'), ['pref_age_min' => 30])->assertOk()->assertJsonMissingPath('redirect');
+        $logout();
+        $login()->assertRedirect(route('center.preferences'))->assertSessionHas('status', Onboarding::PREFS_PENDING_STATUS);
+        $this->get('/me')->assertRedirect(route('center.preferences'));
+        $this->get(route('center.preferences'))->assertOk()
+            ->assertSee('最後一步：設定交友條件就開通了')->assertSee('完成，開通帳號')->assertSee('aria-current="step"', false)
+            ->assertDontSee('class="center-tabs"', false);
+        $this->put(route('center.preferences.update'), ['pref_age_min' => 30])->assertRedirect(route('members.show', $u));
+        $this->assertNotNull($u->fresh()->profile_completed_at);
+        $logout();
+        // 走完了：登入就是首頁
+        $login()->assertOk();
+    }
+
+    // 三步都完成的舊會員：登入、改自我介紹、改個人資料都照舊，不會被帶去交友條件
+    public function test_opened_member_is_not_pulled_into_onboarding(): void
+    {
+        $old = User::factory()->create(['password' => 'secret-pass-1']);
+        Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980] + $this->validOptions() + $this->introForm());
+        $this->post(route('login.store'), ['email' => $old->email, 'password' => 'secret-pass-1']);
+        $this->get(route('home'))->assertOk(); // 交友條件沒存過也不擋（只有提醒條）
+        $this->put(route('profile.intro.update'), $this->introForm(['headline' => '改一下標題']))
+            ->assertRedirect(route('members.show', ['user' => $old, 'tab' => 'intro']));
+        $this->put(route('profile.update'), $this->fullProfileForm($old, $this->validOptions()))->assertRedirect(route('members.show', $old));
+        $this->patchJson(route('profile.intro.patch'), ['headline' => '再改一次'])->assertOk()->assertJsonMissingPath('redirect');
+        $this->get(route('center.preferences'))->assertOk()->assertSee('class="center-tabs"', false)->assertDontSee('完成，開通帳號');
     }
 }
