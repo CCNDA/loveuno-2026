@@ -94,6 +94,7 @@ Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部} {--l
     }
     // 算完名單到推完之間，原圖被刪（PhotoStore::delete 先刪了 R2，這裡又推上去、記號檔也寫回去）：
     // 推完再算一次名單，這一輪推的裡面已經不在名單的，照 forgetThumbs 收回（R2 那張＋記號檔）（小布 12/24 審查）
+    unset($live); // 第一份名單用完了，先放掉再算第二份，峰值記憶體減半（小雙 12/24 審查建議）
     $recalled = 0;
     if ($pushedKeys !== []) {
         $liveNow = \App\Support\PhotoStore::liveThumbKeys();
