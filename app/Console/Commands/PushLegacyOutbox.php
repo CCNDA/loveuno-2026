@@ -33,6 +33,7 @@ class PushLegacyOutbox extends Command
     private const MAX_ATTEMPTS = 5;
 
     public const LEGACY_TEXT_MAX = 65535; // 舊站 TEXT 欄位的位元組上限
+    public const BOXED_NOTE = '（emoji 編碼後放不下舊站 TEXT，這篇 emoji 退回 □）';
 
     public static function fit(?string $s): string
     {
@@ -57,12 +58,19 @@ class PushLegacyOutbox extends Command
         }, (string) $s);
     }
 
-    // 舊站 diary.content：emoji 照舊站編碼（每個 12 位元組）；編碼後放不下 TEXT 就退回 □（3 位元組），還放不下才由下面的長度檢查擋
-    public static function legacyContent(?string $body): string
+    // 舊站 diary.content：emoji 照舊站編碼（每個 12 位元組）；編碼後放不下 TEXT 就退回 □（3 位元組），還放不下才由下面的長度檢查擋。
+    // 順序一定是 e() → 反斜線換成 &#92; → emoji 編碼 → nl2br：舊站 emoji_decode 會把內文裡所有 \uXXXX 解回字、
+    // 再刪「緊接非 ASCII 字前的反斜線」，會員自己打的 \u4e2d、C:\資料、\😀 會被改掉；舊站 main 沒有 79e391b 熱修時，
+    // 字面 \u003c 還會解成真的 <。先把會員的反斜線變成 &#92;（舊站直接輸出／textarea 顯示成 \，新站 legacy_text 的
+    // html_entity_decode 還原），之後只剩 emoji 編碼自己的反斜線（小布 12/24 審 71d0ada 需修）。
+    // $boxed：有退回 □ 時設 true，呼叫端記進 outbox 備註，不讓「emoji 變 □」看不見。
+    public static function legacyContent(?string $body, ?bool &$boxed = null): string
     {
-        $enc = nl2br(e(self::legacyEmoji($body)), false);
+        $safe = str_replace('\\', '&#92;', e((string) $body));
+        $enc = nl2br(self::legacyEmoji($safe), false);
+        $boxed = strlen($enc) > self::LEGACY_TEXT_MAX;
 
-        return strlen($enc) <= self::LEGACY_TEXT_MAX ? $enc : nl2br(e(self::fit($body)), false);
+        return $boxed ? nl2br(self::fit($safe), false) : $enc;
     }
 
     // 舊站表單的範圍（member/profile2.php：年齡 18～99、身高 90～220、體重 30～200）；ImportLegacyExport 也用
@@ -113,7 +121,10 @@ class PushLegacyOutbox extends Command
                     continue;
                 }
                 $status = str_starts_with($what, 'skip') ? 'skipped' : 'sent';
-                DB::table('legacy_outbox')->where('id', $r->id)->update(['status' => $status, 'last_error' => $status === 'skipped' ? $what : null, 'sent_at' => now(), 'updated_at' => now()]);
+                DB::table('legacy_outbox')->where('id', $r->id)->update(['status' => $status, 'last_error' => $status === 'skipped' || str_contains($what, self::BOXED_NOTE) ? $what : null, 'sent_at' => now(), 'updated_at' => now()]);
+                if (str_contains($what, self::BOXED_NOTE)) {
+                    $this->warn("#{$r->id} {$what}");
+                }
                 $n[$status === 'sent' ? 'sent' : 'skipped']++;
             } catch (Throwable $e) {
                 $attempts = $r->attempts + 1;
@@ -201,7 +212,7 @@ class PushLegacyOutbox extends Command
 
                     return "diary#{$lid} 隱藏";
                 }
-                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? ''),
+                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? '', $boxed),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
                 // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
                 // e() 讓引號變 6 倍、nl2br 讓換行變 5 倍，新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
@@ -214,7 +225,7 @@ class PushLegacyOutbox extends Command
                 if ($lid !== null) {
                     $dry || $legacy->table('diary')->where('id', $lid)->update($row);
 
-                    return "diary#{$lid} 更新";
+                    return "diary#{$lid} 更新" . ($boxed ? self::BOXED_NOTE : '');
                 }
                 if ($dry) {
                     return 'diary 新增';
@@ -225,7 +236,7 @@ class PushLegacyOutbox extends Command
                 $newId = $dup !== null ? (int) $dup : (int) $legacy->table('diary')->insertGetId($row + ['pic' => '', 'is_r2' => 0]);
                 DB::table('diaries')->where('id', $r->record_id)->update(['legacy_source' => 'diary', 'legacy_id' => $newId]); // query builder：不觸發事件
                 // 同一篇後面排著的「更新」要用這個編號
-                return "diary#{$newId} 新增";
+                return "diary#{$newId} 新增" . ($boxed ? self::BOXED_NOTE : '');
 
             case 'Friendship':
                 $a = $this->legacyIdOf((int) ($p['user_id'] ?? 0));

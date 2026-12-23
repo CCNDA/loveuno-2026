@@ -73,6 +73,12 @@ class PushLegacyOutboxEmojiTest extends TestCase
         return str_replace("\r", '', $s);
     }
 
+    // 把 emoji 編碼（代理字元對）拿掉，剩下的內容不該再有反斜線
+    private static function stripPairs(string $s): string
+    {
+        return preg_replace('/\\\\u[dD][89abAB][0-9a-f]{2}\\\\u[dD][c-fC-F][0-9a-f]{2}/', '', $s);
+    }
+
     public function test_emoji_encoded_like_legacy_emoji_lib(): void
     {
         $this->assertSame('a\ud83d\ude00b', PushLegacyOutbox::legacyEmoji('a😀b'));
@@ -97,13 +103,21 @@ class PushLegacyOutboxEmojiTest extends TestCase
             '<b>粗😀</b> & "引號" \'單引號\'',
             '新版表情[lu:obj-dove]照舊是代碼😀',
             '罕用字𠀀𪚥',
+            // 會員自己打的反斜線（小布 12/24 審 71d0ada 需修）：舊站 emoji_decode 不可以把它們當編碼解
+            'x\\u4e2dy',
+            'x\\ud83d\\ude00y',
+            'C:\\資料\\備份',
+            '\\😀 結尾反斜線\\',
+            '\\u003cb\\u003e粗\\u003c/b\\u003e',
         ];
         foreach ($bodies as $i => $body) {
             $row = $this->diaryOnLegacy($u, "標題{$i}", $body);
             $this->assertDoesNotMatchRegularExpression('/[\x{10000}-\x{10FFFF}]/u', $row->content, '存進舊站的沒有 4 位元組字元');
             $this->assertStringNotContainsString('□', $row->content, '不再變 □');
-            // 舊站顯示（emoji_decode）後＝以前沒有 emoji 問題時會存的樣子（nl2br(e())），emoji 一個不少
-            $this->assertSame(nl2br(e($body), false), legacy_fixture_emoji_decode($row->content), "第 {$i} 篇舊站解碼後一樣");
+            // 舊站顯示（emoji_decode 後直接輸出，&#92; 在瀏覽器是 \）＝nl2br(e(原文))，emoji 一個不少、反斜線一個不少
+            $this->assertSame(nl2br(e($body), false), str_replace('&#92;', '\\', legacy_fixture_emoji_decode($row->content)), "第 {$i} 篇舊站解碼後一樣");
+            // 存進去的 \u 只剩 emoji 代理字元對：不靠舊站解碼器版本（舊站 main 沒有 79e391b 的 ASCII 不解熱修）
+            $this->assertStringNotContainsString('\\', self::stripPairs($row->content), "第 {$i} 篇沒有會員自己的反斜線");
             if (! str_contains($body, "\n")) {
                 $this->assertSame($body, self::legacyText($row->content), "第 {$i} 篇反向匯出後一樣");
             }
@@ -156,6 +170,10 @@ class PushLegacyOutboxEmojiTest extends TestCase
         // 再多一個（65544）就放不下：退回 □（以前的行為），寫得進去、不當錯誤
         $row = $this->diaryOnLegacy($u, '多一個', str_repeat('😀', 5462));
         $this->assertSame(str_repeat('□', 5462), $row->content);
+        // 退回 □ 要看得見：outbox 備註記原因（小布 12/24 建議 1）；正常編碼的那篇沒有備註
+        $note = DB::table('legacy_outbox')->where('model', 'Diary')->where('status', 'sent')->whereNotNull('last_error')->pluck('last_error')->all();
+        $this->assertCount(1, $note);
+        $this->assertStringContainsString(PushLegacyOutbox::BOXED_NOTE, $note[0]);
 
         // 編碼放不下、退回 □ 剛好放得下：1 個 😀＋10922 個 "（e() 後 6 位元組）→ 編碼 65544、□ 版 65535
         $row = $this->diaryOnLegacy($u, '退回剛好', '😀' . str_repeat('"', 10922));
