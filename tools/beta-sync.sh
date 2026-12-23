@@ -40,12 +40,14 @@ fi
 
 # push-outbox 的結束碼：0 正常（含「另一支正在跑，跳過」）；1 有出錯／轉人工的筆（會重試，failed 筆數下面另外查、exit 3）；
 # 4 鎖檔開不了（一筆都沒送）→ 🔴 exit 1，不能每 15 分鐘印 ✅ 卻什麼都沒送（小布 12/23 複審）；其他非 0 也當失敗
-check_push() {
+check_push() { # check_push <結束碼> <push-outbox 輸出檔>：失敗時把輸出最後 20 行也印進 sync.log（小布 12/24：要看得到 push-outbox 說了什麼）
   case "$1" in
-    0|1) ;;
-    4) log "🔴 $MODE：回寫鎖檔開不了（storage/framework/legacy-push-outbox.lock 是不是被 sudo 跑成 root 擁有？），回寫一筆都沒送"; exit 1 ;;
-    *) log "🔴 $MODE：回寫結束碼 $1"; exit 1 ;;
+    0|1) return 0 ;;
+    4) log "🔴 $MODE：回寫鎖檔開不了或上鎖失敗（結束碼 4），回寫一筆都沒送；見下方 push-outbox 輸出（擁有者、權限、檔案系統）" ;;
+    *) log "🔴 $MODE：回寫結束碼 $1；見下方 push-outbox 輸出" ;;
   esac
+  if [ -n "${2:-}" ] && [ -f "$2" ]; then sed "s/^/    push-outbox｜/" "$2" | tail -20; fi
+  exit 1
 }
 
 run() { # run <說明> <指令...>：失敗印最後幾行、exit 1
@@ -59,7 +61,7 @@ run() { # run <說明> <指令...>：失敗印最後幾行、exit 1
 (cd "$APP" && php artisan legacy:push-outbox) > "$out/push0.log" 2>&1
 push_rc=$?
 log "   先回寫：$(grep -vE '^\s*$' "$out/push0.log" | tail -1)"
-check_push "$push_rc"
+check_push "$push_rc" "$out/push0.log"
 
 if [ "$MODE" = inc ]; then
   now=$(TZ=Asia/Taipei date '+%F %T')
@@ -86,7 +88,7 @@ fi
 (cd "$APP" && php artisan legacy:push-outbox) > "$out/push.log" 2>&1
 push_rc=$?
 log "   回寫：$(grep -vE '^\s*$' "$out/push.log" | tail -1)"
-check_push "$push_rc"
+check_push "$push_rc" "$out/push.log"
 failed=$(cd "$APP" && php -r '
     require "vendor/autoload.php"; $app = require "bootstrap/app.php";
     $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
