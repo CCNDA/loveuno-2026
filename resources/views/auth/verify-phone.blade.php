@@ -12,7 +12,7 @@
 @if ($expired)
     <p>您的手機認證已經超過 {{ \App\Support\Phone::VALID_MONTHS }} 個月，請重新認證一次（號碼沒換的話，直接按「寄認證碼」）。</p>
 @elseif (! $changing)
-    <p>電子郵件驗證好了！下一步：請驗證您的手機，驗證好再填個人資料，帳號就開通了。</p>
+    <p>電子郵件驗證好了！下一步：請驗證您的手機，驗證好再填個人資料、自我介紹，設定交友條件，帳號就開通了。</p>
 @endif
 <p class="hint">收不到認證碼嗎？請用要認證的那支手機，傳簡訊到協會手機 <strong>{{ $helpSms }}</strong>，簡訊內容寫您的會員編號（<strong>{{ $memberNo }}</strong>），我們收到後會用人工幫您完成認證。也可以寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，信裡寫您註冊用的電子郵件。</p>
 

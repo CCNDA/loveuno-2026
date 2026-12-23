@@ -303,6 +303,14 @@ class Profile extends Model
         return false;
     }
 
+    // 交友條件「設過了」：按過存檔（preferences_saved_at），或舊資料沒有存檔時間但條件有填（舊站匯入的 hope_* 轉過來的）。
+    // 認識朋友（MemberController）和提醒條（Onboarding::missing）共用這個判斷（小布 12/23 審查）。
+    // 開通流程的「交友條件按過存檔」不用這個，只看 preferences_saved_at（Onboarding::completeAfterPreferences）
+    public function hasSetPreferences(): bool
+    {
+        return $this->preferences_saved_at !== null || $this->hasExplicitPreferences();
+    }
+
     // 沒結婚的：已婚（管理員設的，例如見證通過的夫妻）不出現在認識朋友、好友推薦、歡迎新朋友
     // （熊叔叔 11/2「甲 不出現」；11/12「沒有討論區了社群會員意義不大」選「乙 已婚自動不出現在搜尋」）。檔案、日記照常看得到
     public function scopeUnmarried(\Illuminate\Database\Eloquent\Builder $q): \Illuminate\Database\Eloquent\Builder

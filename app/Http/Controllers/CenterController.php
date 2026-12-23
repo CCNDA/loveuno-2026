@@ -153,6 +153,17 @@ class CenterController extends Controller
         $profile->forceFill(['preferences_saved_at' => now()])->save();
 
         Points::checkTasks($request->user());
+        $user = $request->user();
+        if (! \App\Support\Onboarding::done($user) && ! $request->routeIs('center.preferences.patch')) {
+            // 開通流程最後一步（熊叔叔 12/23）：按存檔才開通，開通了帶到自己的會員頁顯示歡迎；前兩步沒好就帶回沒好的那步
+            // 自動存檔（patch）只存不開通，不然改第一欄就被彈走、設不完
+            if ($welcome = \App\Support\Onboarding::completeAfterPreferences($user)) {
+                return redirect()->route('members.show', $user)->with('status', $welcome);
+            }
+            if (! \App\Support\Onboarding::done($user)) {
+                return \App\Support\Onboarding::redirectFor($user);
+            }
+        }
 
         return redirect()->route('center.preferences')->with('status', '交友條件存好了。');
     }
