@@ -29,9 +29,10 @@ class FeedbackController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $page = self::safePage((string) $request->input('page', ''));
+        $page = self::safePage(self::text($request->input('page')));
         $back = $page !== '' ? $page : route('home');
-        if (trim((string) $request->input('website')) !== '') {
+        $website = $request->input('website');
+        if ($website !== null && (! is_string($website) || trim($website) !== '')) { // website[]=x 也是機器人：真人看不到這一欄
             return redirect()->to($back)->with('status', '謝謝您！我們收到了，會儘快看。'); // 機器人：裝作收到
         }
 
@@ -66,7 +67,7 @@ class FeedbackController extends Controller
         }
 
         $user = $request->user();
-        $screen = (string) $request->input('screen', '');
+        $screen = self::text($request->input('screen'));
         $fb = new Feedback(['kind' => $data['kind'], 'body' => trim($data['body'])]);
         $fb->forceFill([
             'user_id' => $user?->id,
@@ -79,6 +80,12 @@ class FeedbackController extends Controller
         ])->save();
 
         return redirect()->to($back)->with('status', '謝謝您！我們收到了，會儘快看。');
+    }
+
+    // 頁面自己填的隱藏欄（page、screen）：只收字串，page[]=a 這種陣列當空的，不要 (string) 強轉觸發 500（小布 12/21 審 PR #27）
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
     }
 
     // 只收本站的路徑（/ 開頭、不是 //），不收外部網址：不然「送出後回到原頁」會被拿來轉到別的網站
