@@ -315,10 +315,75 @@ class PhotoDirectUrlTest extends TestCase
         $keys = PhotoStore::liveThumbKeys();
         foreach (['legacy:member_photo/image/2019/me.jpg', 'cover/c.jpg', 'story/s.jpg'] as $path) {
             foreach (PhotoStore::THUMB_VARIANTS as [$size, $crop]) {
-                $this->assertArrayHasKey(PhotoStore::thumbKey($path, $size, $crop), $keys, $path);
+                $this->assertTrue(PhotoStore::isLiveThumb($keys, PhotoStore::thumbKey($path, $size, $crop)), $path);
             }
         }
-        $this->assertArrayNotHasKey(PhotoStore::thumbKey('album/none.jpg', 480, true), $keys);
+        $this->assertFalse(PhotoStore::isLiveThumb($keys, PhotoStore::thumbKey('album/none.jpg', 480, true)));
+        $this->assertFalse(PhotoStore::isLiveThumb($keys, 'thumbs/zz/not-a-hash.jpg'));
+    }
+
+    // 小布 12/24 審查：算完名單以後、推上 R2 之前照片被刪（PhotoStore::delete 先刪了 R2），推完要收回，不能留在 R2
+    public function test_push_command_recalls_thumb_whose_photo_was_deleted_mid_run(): void
+    {
+        $owner = $this->owner();
+        $ph = new AlbumPhoto;
+        $ph->forceFill(['user_id' => $owner->id, 'path' => 'album/racy.jpg', 'status' => 'approved'])->save();
+        $racy = PhotoStore::thumbKey('album/racy.jpg', 480, true);
+        $avatar = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
+        Storage::disk('local')->put($racy, $this->jpeg(480, 480));
+        Storage::disk('local')->put($avatar, $this->jpeg(320, 320));
+
+        // 推第一張的時候會員剛好刪掉這張相簿照片（照 AlbumController::destroy 的做法：刪 R2 縮圖、刪資料列）
+        $fake = Storage::disk('avatars');
+        $deleted = false;
+        $wrapped = new class($fake->getDriver(), $fake->getAdapter(), $fake->getConfig()) extends \Illuminate\Filesystem\FilesystemAdapter {
+            public ?\Closure $before = null;
+
+            public function put($path, $contents, $options = [])
+            {
+                if ($this->before) {
+                    ($this->before)($path);
+                }
+
+                return parent::put($path, $contents, $options);
+            }
+        };
+        $wrapped->before = function (string $path) use ($ph, $racy, &$deleted): void {
+            if (! $deleted && $path === $racy) {
+                $deleted = true;
+                PhotoStore::delete($ph->path, 'album', (int) $ph->user_id);
+                $ph->delete();
+            }
+        };
+        Storage::set('avatars', $wrapped);
+
+        $this->artisan('thumbs:push-r2')->expectsOutputToContain('已收回 1 張')->assertExitCode(0);
+        $this->assertTrue($deleted);
+        Storage::disk('avatars')->assertMissing($racy);
+        $this->assertFalse(PhotoStore::thumbOnR2($racy));
+        Storage::disk('avatars')->assertExists($avatar);
+        $this->assertTrue(PhotoStore::thumbOnR2($avatar));
+    }
+
+    public function test_push_command_skips_empty_local_thumb(): void
+    {
+        $this->owner();
+        $avatar = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
+        Storage::disk('local')->put($avatar, '');
+
+        $this->artisan('thumbs:push-r2')->expectsOutputToContain('推 0 張、失敗 0 張、之前推過 0 張；原圖已刪不推 0 張。讀不到或空檔跳過 1 張')->assertExitCode(0);
+        Storage::disk('avatars')->assertMissing($avatar);
+        $this->assertFalse(PhotoStore::thumbOnR2($avatar));
+    }
+
+    public function test_forget_thumbs_also_deletes_local_copy(): void
+    {
+        $key = PhotoStore::thumbKey('album/gone.jpg', 480, true);
+        Storage::disk('local')->put($key, 'x');
+        Storage::disk('avatars')->put($key, 'x');
+        PhotoStore::forgetThumbs('album/gone.jpg');
+        Storage::disk('local')->assertMissing($key);
+        Storage::disk('avatars')->assertMissing($key);
     }
 
     public function test_public_love_story_photo_on_home_page_for_guests(): void

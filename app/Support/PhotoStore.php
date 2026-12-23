@@ -388,7 +388,7 @@ final class PhotoStore
         }
     }
 
-    // 照片換掉／刪掉／退回時，連 R2 上的縮圖一起刪（舊站的照片也是：縮圖是新版做的），之前發出去的網址就打不開了。
+    // 照片換掉／刪掉／退回時，連 R2 上的縮圖（和本機快取）一起刪（舊站的照片也是：縮圖是新版做的），之前發出去的網址就打不開了。
     // 三種尺寸：頭像 320、相簿 480、日記附圖 960（不裁）
     public const THUMB_VARIANTS = [[320, true], [480, true], [960, false]];
 
@@ -402,7 +402,8 @@ final class PhotoStore
             $key = self::thumbKey($path, $size, $crop);
             try {
                 Storage::disk('avatars')->delete($key);
-                Storage::disk('local')->delete(self::thumbMarker($key));
+                // 本機那張也刪：留著的話 thumbs:push-r2 可能又把它推上去（小布 12/24 審查）
+                Storage::disk('local')->delete([self::thumbMarker($key), $key]);
             } catch (Throwable) {
                 // 刪不掉：記號檔留著，網址照給（權限檢查已經擋住看不到的人）
             }
@@ -421,6 +422,8 @@ final class PhotoStore
         ['love_stories', 'photo_path'],
     ];
 
+    // 名單只存 sha1 的 20 bytes（不存整個 key 字串），十萬列照片 × 3 種尺寸也只佔二十幾 MB（小布 12/24 審查）。
+    // 查某個 key 在不在名單裡用 isLiveThumb()
     /** @return array<string, true> */
     public static function liveThumbKeys(): array
     {
@@ -428,12 +431,26 @@ final class PhotoStore
         foreach (self::PHOTO_PATH_COLUMNS as [$table, $col]) {
             foreach (DB::table($table)->whereNotNull($col)->where($col, "!=", "")->select($col)->cursor() as $row) {
                 foreach (self::THUMB_VARIANTS as [$size, $crop]) {
-                    $keys[self::thumbKey((string) $row->{$col}, $size, $crop)] = true;
+                    $keys[(string) self::thumbHash(self::thumbKey((string) $row->{$col}, $size, $crop))] = true;
                 }
             }
         }
 
         return $keys;
+    }
+
+    /** @param array<string, true> $live */
+    public static function isLiveThumb(array $live, string $key): bool
+    {
+        $h = self::thumbHash($key);
+
+        return $h !== null && isset($live[$h]);
+    }
+
+    // thumbs/ab/<40 位 sha1>.jpg → 20 bytes；不是這個形狀就回 null（當成不在名單裡）
+    private static function thumbHash(string $key): ?string
+    {
+        return preg_match('#^thumbs/[0-9a-f]{2}/([0-9a-f]{40})\.jpg$#', $key, $m) ? hex2bin($m[1]) : null;
     }
 
     // 舊站照片的公開網址（PhotoUrl 直接給瀏覽器用）

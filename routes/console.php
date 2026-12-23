@@ -64,28 +64,53 @@ Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部} {--l
     // 原圖已刪的縮圖不推（小布 PR #18 審查第 5 點）：先從資料庫算出還用得到的縮圖 key，不在名單裡的就是孤兒
     $startedAt = time();
     $live = \App\Support\PhotoStore::liveThumbKeys();
-    [$pushed, $failed, $skipped, $orphans, $pushedOrphans] = [0, 0, 0, 0, []];
+    [$pushed, $failed, $skipped, $orphans, $gone, $pushedOrphans, $pushedKeys] = [0, 0, 0, 0, 0, [], []];
     foreach ($disk->allFiles('thumbs') as $f) {
         if (str_ends_with($f, '.r2')) {
             $key = substr($f, 0, -3) . '.jpg';
-            if (! isset($live[$key])) $pushedOrphans[] = $key; // 之前推上去、原圖後來刪了：只列不刪（R2 正式桶的刪除另外決定）
+            if (! \App\Support\PhotoStore::isLiveThumb($live, $key)) $pushedOrphans[] = $key; // 之前推上去、原圖後來刪了：只列不刪（R2 正式桶的刪除另外決定）
             continue;
         }
         if (! str_ends_with($f, '.jpg')) continue;
-        if (! isset($live[$f])) {
-            // 本機這張是孤兒：不推；本機快取順便刪（剛做好的不動，免得刪到算名單之後才上傳的新照片）
-            $orphans++;
-            if ($disk->lastModified($f) < $startedAt) $disk->delete($f);
+        // 檔案可能在列完之後被刪（03:50 thumbs:prune 同時在跑）：讀不到就跳過這張
+        try {
+            if (! \App\Support\PhotoStore::isLiveThumb($live, $f)) {
+                // 本機這張是孤兒：不推；本機快取順便刪（剛做好的不動，免得刪到算名單之後才上傳的新照片）
+                $orphans++;
+                if ($disk->lastModified($f) < $startedAt) $disk->delete($f);
+                continue;
+            }
+            if (\App\Support\PhotoStore::thumbOnR2($f)) { $skipped++; continue; }
+            $bytes = (string) $disk->get($f);
+        } catch (\Throwable) {
+            $gone++;
             continue;
         }
-        if (\App\Support\PhotoStore::thumbOnR2($f)) { $skipped++; continue; }
-        $bytes = $disk->get($f);
-        $info = @getimagesizefromstring((string) $bytes);
+        if ($bytes === '') { $gone++; continue; } // 空檔（被刪到一半、寫到一半）不推
+        $info = @getimagesizefromstring($bytes);
         $cache = ($info && $info[0] === 320 && $info[1] === 320) ? 'private, max-age=604800' : 'private, max-age=3600';
-        \App\Support\PhotoStore::pushThumbNow($f, (string) $bytes, $cache) ? $pushed++ : $failed++;
+        if (\App\Support\PhotoStore::pushThumbNow($f, $bytes, $cache)) { $pushed++; $pushedKeys[] = $f; } else { $failed++; }
         if ($limit > 0 && $pushed + $failed >= $limit) break;
     }
-    $this->info("縮圖推上 R2：推 {$pushed} 張、失敗 {$failed} 張、之前推過 {$skipped} 張；原圖已刪不推 {$orphans} 張。");
+    // 算完名單到推完之間，原圖被刪（PhotoStore::delete 先刪了 R2，這裡又推上去、記號檔也寫回去）：
+    // 推完再算一次名單，這一輪推的裡面已經不在名單的，照 forgetThumbs 收回（R2 那張＋記號檔）（小布 12/24 審查）
+    $recalled = 0;
+    if ($pushedKeys !== []) {
+        $liveNow = \App\Support\PhotoStore::liveThumbKeys();
+        foreach ($pushedKeys as $k) {
+            if (\App\Support\PhotoStore::isLiveThumb($liveNow, $k)) continue;
+            try {
+                \Illuminate\Support\Facades\Storage::disk('avatars')->delete($k);
+                $disk->delete([substr($k, 0, -4) . '.r2', $k]);
+                $recalled++;
+            } catch (\Throwable) {
+                $failed++;
+            }
+        }
+    }
+    $this->info("縮圖推上 R2：推 {$pushed} 張、失敗 {$failed} 張、之前推過 {$skipped} 張；原圖已刪不推 {$orphans} 張。"
+        . ($recalled > 0 ? "推完原圖才被刪、已收回 {$recalled} 張。" : '')
+        . ($gone > 0 ? "讀不到或空檔跳過 {$gone} 張。" : ''));
     $n = count($pushedOrphans);
     if ($n > 0) {
         $this->line("R2 上原圖已刪的舊縮圖 {$n} 張（只列不刪" . ($this->option('list-orphans') ? '' : '，加 --list-orphans 看 key') . '）');
