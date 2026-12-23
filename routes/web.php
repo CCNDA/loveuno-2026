@@ -32,12 +32,17 @@ use Illuminate\Support\Facades\Route;
 // 沒登入：介紹頁；登入後：日記牆（好友推薦＋日記卡片）
 Route::get('/', HomeController::class)->name('home');
 Route::view('/rules', 'rules')->name('rules');
+// sitemap.xml、robots.txt（小秘 12/21 SEO 檢查）：照 APP_URL 指網域，所以用程式產生、不放 public/ 靜態檔
+Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'sitemap'])->name('sitemap');
+Route::get('/robots.txt', [\App\Http\Controllers\SitemapController::class, 'robots'])->name('robots');
 // 公開頁（設計稿 PageAbout、PageFaq、PageWebsitePolicy、隱私權政策、PageContactUs）
 Route::view('/about', 'pages.about')->name('about');
 Route::view('/faq', 'pages.faq')->name('faq');
 Route::view('/terms', 'pages.terms')->name('terms');
 Route::view('/privacy', 'pages.privacy')->name('privacy');
 Route::get('/contact', [\App\Http\Controllers\PageController::class, 'contact'])->name('contact');
+// 愛諾園現況（熊叔叔 12/20：前台只放數字；數字每天排程算好，見 App\Services\SiteStats）
+Route::get('/stats', [\App\Http\Controllers\PageController::class, 'stats'])->name('stats');
 // 回報問題／建議（熊叔叔 11/2 TG fb-A）：沒登入也能送——登入頁、註冊、錯誤頁是最常卡住的地方（兩面審查 11/2）。
 // 一小時 30 則（登入的照會員、沒登入的照 IP）：小布、小霏照檢測表逐項回報也夠用
 Route::get('/feedback', [\App\Http\Controllers\FeedbackController::class, 'create'])->name('feedback.create');
@@ -103,6 +108,8 @@ Route::middleware('auth')->group(function () {
 // 個人檔案與日記都要登入、email 已驗證才能看（舊站 2026-10-28 起也是要登入）
 // auth.session：換密碼後其他裝置的 session 會失效（logoutOtherDevices 要配這個才有用）
 // 手機認證：電郵驗證好了、手機還沒驗證的人來這裡
+// POST /push/peek（推播內容不靠登入）不開 session，註冊在 bootstrap/app.php 的 then:
+
 Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::get('/phone/verify', [PhoneVerifyController::class, 'show'])->name('phone.notice');
     Route::post('/phone/send', [PhoneVerifyController::class, 'send'])->middleware('throttle:10,60,phone-send')->name('phone.send');
@@ -110,7 +117,13 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::post('/phone/reset', [PhoneVerifyController::class, 'reset'])->name('phone.reset');
 });
 
-Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profile.completed'])->group(function () {
+    // 舊帳號檔案沒填齊的提醒條「關掉」：這次登入不再出現（熊叔叔 12/21 甲）
+    Route::post('/me/nudge/dismiss', function (\Illuminate\Http\Request $request) {
+        $request->session()->put('profile_nudge_off', true);
+
+        return back();
+    })->name('profile.nudge.dismiss');
     Route::get('/me', [MemberController::class, 'me'])->name('me');
     Route::get('/love-stories/new', [\App\Http\Controllers\LoveStoryController::class, 'create'])->name('love-stories.create');
     Route::post('/love-stories', [\App\Http\Controllers\LoveStoryController::class, 'store'])->middleware('throttle:5,1440,love-story')->middleware('once')->name('love-stories.store');
@@ -157,7 +170,8 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::post('/me/cover-preset', [AlbumController::class, 'coverPreset'])->name('cover.preset'); // 個人化封面 10 選 1
     Route::patch('/me/cover-preset/fields', [AlbumController::class, 'patchCoverPreset'])->middleware('throttle:120,1,autosave')->name('cover.preset.patch');
     Route::delete('/me/album/{photo}', [AlbumController::class, 'destroy'])->whereNumber('photo')->name('album.destroy');
-    Route::get('/album/{photo}', [AlbumController::class, 'show'])->whereNumber('photo')->name('album.show');
+    // 讀圖限流（Asana 1220767466375779，熊叔叔 12/19 甲案）：每位會員每分鐘 180 次，跟 photos.show 共用額度（photo-read）
+    Route::get('/album/{photo}', [AlbumController::class, 'show'])->whereNumber('photo')->middleware('throttle:180,1,photo-read')->name('album.show');
     // 即時存檔（REST，PATCH 只送改的欄位；熊叔叔 11/5）
     Route::patch('/me/profile/fields', [ProfileController::class, 'patchProfile'])->middleware('throttle:120,1,autosave')->name('profile.patch');
     Route::get('/bible/verse', [ProfileController::class, 'bibleVerse'])->middleware('throttle:120,1,bible')->name('bible.verse'); // 最愛經文自動帶出
@@ -210,13 +224,14 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
     Route::post('/diaries/{diary}/pray', [DiaryInteractionController::class, 'pray'])->whereNumber('diary')->middleware('throttle:60,10,diary-pray')->name('diaries.pray');
     Route::post('/diaries/{diary}/comments', [DiaryInteractionController::class, 'comment'])->whereNumber('diary')->middleware('throttle:20,10,diary-comment')->middleware('once')->name('diaries.comments.store');
     Route::delete('/diaries/{diary}/comments/{comment}', [DiaryInteractionController::class, 'destroyComment'])->whereNumber(['diary', 'comment'])->name('diaries.comments.destroy');
-    Route::get('/diaries/{diary}/image', [DiaryInteractionController::class, 'image'])->whereNumber('diary')->name('diaries.image');
+    // 日記附圖也算讀圖額度（熊叔叔 12/19 晚 TG 第二批 #16「加」；小布 PR #19 審查建議）
+    Route::get('/diaries/{diary}/image', [DiaryInteractionController::class, 'image'])->whereNumber('diary')->middleware('throttle:180,1,photo-read')->name('diaries.image');
 
     // 大頭照（上傳要審核；檔案經過 PhotoController 檢查權限才送出）
     Route::get('/me/photo', [PhotoController::class, 'edit'])->defaults('kind', 'photo')->name('photo.edit');
     Route::post('/me/photo', [PhotoController::class, 'update'])->defaults('kind', 'photo')->middleware('throttle:10,60,photo-upload')->name('photo.update');
     Route::delete('/me/photo', [PhotoController::class, 'destroy'])->defaults('kind', 'photo')->name('photo.destroy');
-    Route::get('/photos/{user}', [PhotoController::class, 'show'])->defaults('kind', 'photo')->name('photos.show');
+    Route::get('/photos/{user}', [PhotoController::class, 'show'])->defaults('kind', 'photo')->middleware('throttle:180,1,photo-read')->name('photos.show');
     // 個人化封面改成「個人相簿」裡 10 選 1（cover.preset）；自己上傳封面 11/5 熊叔叔「自己上傳拿掉」
     Route::redirect('/me/cover', '/me/album#cover-title');
 
@@ -250,11 +265,14 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified'])->group
         Route::post('/members/{user}/rename', [\App\Http\Controllers\Admin\MemberAdminController::class, 'rename'])->whereNumber('user')->name('admin.members.rename');
         Route::post('/members/{user}/phone-verify', [\App\Http\Controllers\Admin\MemberAdminController::class, 'phoneVerify'])->whereNumber('user')->name('admin.members.phone-verify');
         Route::post('/members/{user}/role', [\App\Http\Controllers\Admin\MemberAdminController::class, 'role'])->whereNumber('user')->name('admin.members.role');
+        Route::post('/members/{user}/notes', [\App\Http\Controllers\Admin\MemberAdminController::class, 'note'])->whereNumber('user')->name('admin.members.notes'); // 內部備註：只有新增
         Route::post('/members/{user}/delete', [\App\Http\Controllers\Admin\MemberAdminController::class, 'destroy'])->whereNumber('user')->name('admin.members.delete');
+        Route::get('/stats', [\App\Http\Controllers\Admin\StatsController::class, 'index'])->name('admin.stats');
         Route::get('/feedback', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'index'])->name('admin.feedback');
         Route::get('/feedback/export', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'export'])->name('admin.feedback.export');
         Route::post('/feedback/{feedback}/status', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'status'])->whereNumber('feedback')->name('admin.feedback.status');
         Route::get('/feedback/{feedback}/screenshot', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'screenshot'])->whereNumber('feedback')->name('admin.feedback.screenshot');
+        Route::post('/feedback/{feedback}/reply', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'reply'])->whereNumber('feedback')->middleware('throttle:60,60')->name('admin.feedback.reply');
         Route::get('/reports', [ReportReviewController::class, 'index'])->name('admin.reports');
         // D-03：日記／代禱／留言的隱藏、恢復、刪除
         Route::get('/content', [\App\Http\Controllers\Admin\ContentAdminController::class, 'index'])->name('admin.content');

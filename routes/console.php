@@ -54,3 +54,48 @@ Artisan::command('thumbs:prune {--max-mb= : 上限（MB），不給就用設定�
     return 0;
 })->purpose('縮圖快取超過上限就從舊的開始刪');
 Schedule::command('thumbs:prune')->dailyAt('03:50');
+
+// 本機已經做好的縮圖補推上 R2（照片直接給 R2 網址以前做的；12/15 會議三-11）。推過的有記號檔，重跑只推沒推過的。
+// 頭像小圖（320×320）瀏覽器留 7 天，其他（相簿格子、日記附圖）1 小時，跟 PhotoStore::pushThumb 一樣
+Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部}', function () {
+    if (! \App\Support\PhotoUrl::signable()) {
+        $this->error('avatars 磁碟不是 s3（或 LOVEUNO_PHOTO_DIRECT=false），不用推。');
+
+        return 1;
+    }
+    $disk = \Illuminate\Support\Facades\Storage::disk('local');
+    $limit = (int) $this->option('limit');
+    [$pushed, $failed, $skipped] = [0, 0, 0];
+    foreach ($disk->allFiles('thumbs') as $f) {
+        if (! str_ends_with($f, '.jpg')) {
+            continue;
+        }
+        if (\App\Support\PhotoStore::thumbOnR2($f)) {
+            $skipped++;
+
+            continue;
+        }
+        $bytes = $disk->get($f);
+        $info = @getimagesizefromstring((string) $bytes);
+        $cache = ($info && $info[0] === 320 && $info[1] === 320) ? 'private, max-age=604800' : 'private, max-age=3600';
+        \App\Support\PhotoStore::pushThumbNow($f, (string) $bytes, $cache) ? $pushed++ : $failed++;
+        if ($limit > 0 && $pushed + $failed >= $limit) {
+            break;
+        }
+    }
+    $this->info("縮圖推上 R2：推 {$pushed} 張、失敗 {$failed} 張、之前推過 {$skipped} 張。");
+
+    return $failed > 0 ? 1 : 0;
+})->purpose('本機縮圖補推上 R2');
+
+// 久未登入三段（App\Console\Commands\InactiveStages）：設定沒開（LOVEUNO_INACTIVE_STAGES_ENABLED）就什麼都不做。時間照舊站 check_login_status 04:30
+// withoutOverlapping：前一天那次還沒跑完（例如寄信很慢）就不再開第二支（小鹿 12/20 跨模型審查）；真的同時跑，apply() 的條件 UPDATE 也只讓一支寄
+Schedule::command('members:inactive-stages')->dailyAt('04:30')->withoutOverlapping(120);
+
+// 愛諾園現況統計（熊叔叔 2026-12-20；Asana 1221684498503589）：整套查詢約 15 秒，每天算一次存檔，前台 /stats、後台 /admin/stats 只讀檔。
+// 05:20：在舊站全量同步（台北 03:37）之後
+Artisan::command('stats:snapshot', function () {
+    $s = \App\Services\SiteStats::snapshot();
+    $this->info('現況統計已更新：活躍交友會員 ' . $s['members']['total'] . ' 人');
+})->purpose('算一次愛諾園現況統計（前台 /stats、後台 /admin/stats 用）');
+Schedule::command('stats:snapshot')->dailyAt('05:20')->withoutOverlapping(30);

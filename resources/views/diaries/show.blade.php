@@ -44,8 +44,8 @@
     <div class="diary-body">{!! nl2br(\App\Support\Linkify::html($diary->body)) !!}</div>
     @if ($diary->imageVisibleTo(auth()->user()))
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
-        <a class="diary-image-link" href="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}" data-zoom-href>
-            <img class="diary-image" src="{{ route('diaries.image', $diary) }}?v={{ $diary->image_updated_at?->timestamp }}&amp;s=m"
+        <a class="diary-image-link" href="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), false) }}" data-zoom-href>
+            <img class="diary-image" src="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), true) }}"
                  alt="{{ $diary->user->name }} 這篇日記附的照片（點了放大看原圖）" loading="lazy">
         </a>
     @endif

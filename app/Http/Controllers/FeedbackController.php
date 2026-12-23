@@ -22,16 +22,17 @@ class FeedbackController extends Controller
     public function create(Request $request): View
     {
         return view('feedback.create', [
-            'from' => self::safePage((string) $request->query('from', '')),
+            'from' => self::fromQuery($request),
             'maxMb' => self::maxUploadMb(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $page = self::safePage((string) $request->input('page', ''));
+        $page = self::safePage(self::text($request->input('page')));
         $back = $page !== '' ? $page : route('home');
-        if (trim((string) $request->input('website')) !== '') {
+        $website = $request->input('website');
+        if ($website !== null && (! is_string($website) || trim($website) !== '')) { // website[]=x 也是機器人：真人看不到這一欄
             return redirect()->to($back)->with('status', '謝謝您！我們收到了，會儘快看。'); // 機器人：裝作收到
         }
 
@@ -66,7 +67,7 @@ class FeedbackController extends Controller
         }
 
         $user = $request->user();
-        $screen = (string) $request->input('screen', '');
+        $screen = self::text($request->input('screen'));
         $fb = new Feedback(['kind' => $data['kind'], 'body' => trim($data['body'])]);
         $fb->forceFill([
             'user_id' => $user?->id,
@@ -81,12 +82,33 @@ class FeedbackController extends Controller
         return redirect()->to($back)->with('status', '謝謝您！我們收到了，會儘快看。');
     }
 
+    // 頁面自己填的隱藏欄（page、screen）：只收字串，page[]=a 這種陣列當空的，不要 (string) 強轉觸發 500（小布 12/21 審 PR #27）
+    private static function text(mixed $value): string
+    {
+        return is_string($value) ? $value : '';
+    }
+
     // 只收本站的路徑（/ 開頭、不是 //），不收外部網址：不然「送出後回到原頁」會被拿來轉到別的網站
-    public static function safePage(string $page): string
+    // 網址上的 from：只收字串（?from[]=a 這種陣列當空的，不要強轉字串觸發 500；小雙 12/22 審），再過 safePage
+    public static function fromQuery(Request $request): string
+    {
+        $from = $request->query('from');
+
+        return is_string($from) ? self::safePage($from) : '';
+    }
+
+    public static function safePage(string $page, int $depth = 0): string
     {
         $page = trim($page);
         if ($page === '' || $page[0] !== '/' || str_starts_with($page, '//') || str_contains($page, '\\') || preg_match('/[\x00-\x1f]/', $page)) {
             return '';
+        }
+        // 從回饋頁本身按「回報問題」會變成 /feedback?from=/feedback?from=…：拆開取最裡面真正的頁（小秘 12/21 SEO 檢查：無限網址）
+        $parts = parse_url($page);
+        if (is_array($parts) && strtolower(rtrim($parts['path'] ?? '', '/')) === '/feedback') {
+            parse_str($parts['query'] ?? '', $q);
+
+            return $depth < 5 && is_string($q['from'] ?? null) ? self::safePage($q['from'], $depth + 1) : '';
         }
 
         return mb_substr($page, 0, 300);

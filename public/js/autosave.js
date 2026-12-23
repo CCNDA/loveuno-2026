@@ -83,6 +83,7 @@
         function labelOf(name) {
             var el = form.querySelector('[name="' + name + '"], [name="' + name + '[]"]');
             if (!el) { return name; }
+            if (el.type === 'hidden') { return ''; } // 隱藏欄（例 church_oid）不列進「已儲存」提示（小布 12/21）
             var fs = el.closest('fieldset');
             var lab = el.id ? form.querySelector('label[for="' + el.id + '"]') : null;
             var grouped = el.name.slice(-2) === '[]' || el.type === 'radio'; // 多選、單選用整組的標題（封面選項的 label 只有圖）
@@ -138,7 +139,14 @@
                 if (filled > 0 && filled < names.length) { return; }
             }
             var key = names.join(' '), sent = JSON.stringify(body);
-            if (lastSaved[key] === sent) { return; } // 停手存過、離開欄位又觸發一次：內容一樣就不再送
+            // 停手存過、離開欄位又觸發一次：內容一樣就不再送。
+            // 改錯跳紅字後又改回已存好的值，也會走到這裡：伺服器上就是這個值，紅字要清掉（小雙 12/23 PR #34 附記）
+            if (lastSaved[key] === sent) {
+                names.forEach(function (n) { setError(n, ''); });
+                // 422 跳的「沒有存到」提示不會自己收：整張表單都沒有紅字了才收，別組欄位的失敗提示要留著（小布 12/23 審 3680fec）
+                if (toast && toast.getAttribute('data-sticky') === '1' && !form.querySelector('[aria-invalid="true"]')) { toast.hidden = true; }
+                return;
+            }
             busy[key] = true;
             function next() {
                 busy[key] = false;
@@ -156,8 +164,16 @@
                 if (again[key]) { return; } // 這筆回來前又改了：提示不顯示，最後的 next() 會送最新的
                 if (res.ok) {
                     names.forEach(function (n) { setError(n, ''); });
-                    var msg = '✓ ' + savedWord + '：' + (whole ? labelOf(name) : names.map(labelOf).join('、'));
+                    var msg = '✓ ' + savedWord + '：' + (whole ? labelOf(name) : names.map(labelOf).filter(Boolean).join('、'));
                     if (res.j.note) { msg += '　' + res.j.note; }
+                    if (typeof res.j.redirect === 'string' && res.j.redirect) { // 個人資料填齊、帳號剛開通：轉到首頁顯示歡迎（2026-12-21）
+                        var to = null;
+                        try { to = new URL(res.j.redirect, location.href); } catch (e) { to = null; } // 不合法網址就不轉
+                        if (to && to.origin === location.origin && (to.protocol === 'https:' || to.protocol === 'http:')) {
+                            location.href = to.href;
+                            return;
+                        }
+                    }
                     if (res.j.reload) {
                         try { sessionStorage.setItem('lu-toast', msg); } catch (e) { /* 存不了就算了 */ }
                         location.reload();

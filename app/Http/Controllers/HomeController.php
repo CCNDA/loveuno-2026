@@ -25,6 +25,11 @@ class HomeController extends Controller
         if (\App\Support\Phone::expireIfDue($me) || $me->phone_verified_at === null) {
             return redirect()->route('phone.notice'); // 電郵驗證好了，接著驗證手機（熊叔叔 10/29）
         }
+        if (! \App\Support\Onboarding::done($me)) { // 還沒開通：動態牆也不給看，先去填個人資料（小雙 12/21）
+            abort_if($request->header('X-Wall-More') === '1' || $request->expectsJson(), 403);
+
+            return \App\Support\Onboarding::redirectFor($me);
+        }
 
         $blocked = $me->blockRelatedIds();
         // 動態牆（熊叔叔 2026-11-05）：舊站心情日記、代禱兩個服務放在一起；可以只看朋友、只看某一種
@@ -71,6 +76,7 @@ class HomeController extends Controller
             ->whereNotIn('id', $blocked)
             ->where('email_verified_at', '>=', now()->subDays(30))
             ->phoneVerified()
+            ->opened() // 還沒開通的不推薦（熊叔叔 12/21 甲）
             ->active()
             ->whereHas('profile', $this->matchesPreferences($me))
             ->whereHas('profile', fn ($p) => $p->unmarried()) // 已婚的不推薦（11/12 熊叔叔 TG 乙）
@@ -92,6 +98,7 @@ class HomeController extends Controller
             ->whereKeyNot($me->id)
             ->whereNotNull('email_verified_at')
             ->phoneVerified()
+            ->opened() // 還沒開通的不推薦（熊叔叔 12/21 甲）
             ->active()
             ->whereNotIn('id', $blocked)
             ->whereHas('profile', $this->matchesPreferences($me))

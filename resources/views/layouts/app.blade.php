@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@hasSection('title')@yield('title')｜@endif愛諾園</title>
     <meta name="description" content="@yield('description', '愛諾園：基督徒單身交友，用信仰認識彼此。')">
+    @php($canonical = isset($exception) ? null : \App\Support\Seo::canonical(request()))
+    @if ($canonical)<link rel="canonical" href="{{ $canonical }}">@endif
     @stack('head')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ $appVersion }}">
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
@@ -20,6 +22,7 @@
     <link rel="stylesheet" href="{{ asset('css/huninn.css') }}?v={{ $appVersion }}">
     @endif
     <script src="{{ asset('js/tz.js') }}?v={{ $appVersion }}" defer></script>
+    <script src="{{ asset('js/sw-update.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/error-focus.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/motion.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/once.js') }}?v={{ $appVersion }}" defer></script>
@@ -39,7 +42,7 @@
     <a class="skip-link" href="#main">跳到主要內容</a>
 
     {{-- 公測橫幅（熊叔叔 11/23 10:0x TG 選甲；全站匯入後資料是真的，不能再說示範資料） --}}
-    <p class="demo-banner" role="note">這是新版愛諾園的<strong>公測站</strong>，資料跟舊站同步。有問題請按『<a href="{{ route('feedback.create', ['from' => request()->getRequestUri()]) }}" target="_blank" rel="noopener">回報問題<span class="visually-hidden">（開新分頁）</span></a>』告訴我們。</p>
+    <p class="demo-banner" role="note">這是新版愛諾園的<strong>公測站</strong>，資料跟舊站同步。有問題請按『<a href="{{ route('feedback.create', ['from' => request()->routeIs('feedback.*') ? \App\Http\Controllers\FeedbackController::fromQuery(request()) : request()->getRequestUri()]) }}" target="_blank" rel="noopener">回報問題<span class="visually-hidden">（開新分頁）</span></a>』告訴我們。</p>
 
     @sectionMissing('bare')
     <header class="site-header">
@@ -78,7 +81,9 @@
     @auth<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>@endauth
 
     <main id="main" tabindex="-1" class="@yield('main_class', 'wrap')">
-        @if (session('status') && ! session('diary_saved'))
+        @include('partials.profile-nudge')
+        {{-- 登入／註冊頁的 main 是左右兩欄格子，提示放這裡會變成一格大綠塊、把插圖擠走（熊叔叔 12/21 TG「版面怎麼長這樣？」）；那兩頁改在登入框裡顯示（partials.auth-status） --}}
+        @if (session('status') && ! session('diary_saved') && trim($__env->yieldContent('main_class')) !== 'auth-page')
             @if (session('sent_motion') === 'gift')
             <p class="notice notice-sent" role="status">@include('partials.sent-motion', ['kind' => 'gift'])<span>{{ session('status') }}</span></p>
             @else
@@ -116,6 +121,7 @@
                 <li><a href="{{ route('about') }}">關於愛諾園</a></li>
                 <li><a href="{{ route('news.index') }}">站務公告</a></li>
                 <li><a href="{{ route('love-stories.index') }}">愛的見證</a></li>
+                <li><a href="{{ route('stats') }}">愛諾園現況</a></li>
                 <li><a href="{{ route('faq') }}">常見問題</a></li>
                 <li><a href="{{ route('contact') }}">聯絡我們</a></li>
                 {{-- 回報問題／建議（熊叔叔 11/2 fb-A）：每一頁都有（沒登入也有），帶著現在這一頁；開新分頁，原頁寫到一半的不會不見；回報頁本身不放 --}}

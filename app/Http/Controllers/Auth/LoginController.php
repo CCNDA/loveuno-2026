@@ -109,6 +109,11 @@ class LoginController extends Controller
         if ($ids && $request->user()) {
             \App\Models\PushSubscription::whereIn('id', $ids)->where('user_id', $request->user()->id)->delete();
         }
+        // 這台裝置更早的登入開的推播（登入過期後重登，session 不記得）：sw-update.js 登出時把這台的 endpoint 帶來（小雙 12/21 審查）
+        $ep = $request->input('push_endpoint');
+        if ($request->user() && is_string($ep) && $ep !== '' && strlen($ep) <= 1000) {
+            \App\Models\PushSubscription::where('user_id', $request->user()->id)->where('endpoint_hash', hash('sha256', $ep))->delete();
+        }
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

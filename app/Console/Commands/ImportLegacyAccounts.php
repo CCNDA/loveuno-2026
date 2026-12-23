@@ -81,6 +81,7 @@ class ImportLegacyAccounts extends Command
                 // 從測試庫來的都是測試帳號，跟示範資料一樣在正式開放前要刪掉
                 $user->is_demo = true;
                 $user->email_verified_at ??= now(); // 舊站已經是會員，不用再驗證
+                $user->profile_completed_at ??= now(); // 舊站已經是會員，不走新會員開通流程（2026-12-21）
                 $user->phone_verified_at ??= now(); // 測試庫沒有 certification 表，號碼搬不過來；測試帳號先當作已認證（正式搬遷看 legacy:import-export）
                 $user->save();
 

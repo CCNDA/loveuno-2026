@@ -10,8 +10,18 @@ return Application::configure(basePath: dirname(__DIR__))
         web: __DIR__.'/../routes/web.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        // 推播內容不靠登入（熊叔叔 12/21）：sw.js 帶這台裝置的推播 endpoint 來問 POST /push/peek。
+        // 放在 web 群組外面＝不開 session、不發 cookie、不驗 CSRF（小雙 12/21 審查：放 web 群組每次推播都在 sessions 表多一列）
+        then: function () {
+            \Illuminate\Support\Facades\Route::post('/push/peek', [\App\Http\Controllers\PushController::class, 'peek'])
+                ->middleware('throttle:60,1,push-peek')->name('push.peek');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // 公測站整站 noindex（SEO_NOINDEX=true）：放全域最外層（prepend），404、/up、轉址、維護模式 503、413 也帶 X-Robots-Tag
+        // （小雙、小布 12/22 審：append 會排在維護模式、POST 大小檢查之後，那兩種提早回應就沒有標頭）
+        $middleware->prepend(\App\Http\Middleware\NoIndex::class);
+
         // 對不上任何路由、又沒帶 session cookie 的請求：直接 404，不開 session（要在 StartSession 之前，所以用 prepend）
         $middleware->web(prepend: [\App\Http\Middleware\SkipSessionForUnknownRoutes::class]);
 
@@ -20,6 +30,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // 時區自動偵測（cookie tz 是 public/js/tz.js 寫的，不加密）
         $middleware->encryptCookies(except: ['tz']);
+
         $middleware->web(append: [\App\Http\Middleware\DisplayTimezone::class]);
 
         // 後台停權的帳號：已經登入的下一個請求就登出（要排在每日登入給點前面）
@@ -55,6 +66,19 @@ return Application::configure(basePath: dirname(__DIR__))
                 }
                 if ($request->user() && $request->user()->phone_verified_at === null) {
                     return redirect()->route('phone.notice');
+                }
+
+                return $next($request);
+            },
+            // profile.completed：個人資料填完才算開通（熊叔叔 2026-12-21）；沒開通的人打會員頁一律導到個人資料頁（每次登入也一樣）
+            'profile.completed' => function ($request, $next) {
+                $u = $request->user();
+                if ($u && ! \App\Support\Onboarding::done($u) && ! \App\Support\Onboarding::allowedRequest($request, $u)) {
+                    if ($request->expectsJson()) {
+                        abort(403, '請先填好個人資料。');
+                    }
+
+                    return \App\Support\Onboarding::redirectFor($u);
                 }
 
                 return $next($request);
