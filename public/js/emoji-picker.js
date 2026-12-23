@@ -96,7 +96,8 @@
         var saved = null;
         document.addEventListener('selectionchange', function () {
             var s = window.getSelection();
-            if (s.rangeCount && ed.contains(s.anchorNode)) { saved = s.getRangeAt(0).cloneRange(); }
+            // 只在框有焦點時記：點面板插入後，瀏覽器會晚一步調整舊選取範圍，不能拿來蓋掉剛插好的位置
+            if (document.activeElement === ed && s.rangeCount && ed.contains(s.anchorNode)) { saved = s.getRangeAt(0).cloneRange(); }
         });
         function insert(frag, addLen) {
             if (window.luLen(ta.value) + addLen > max) {
@@ -164,9 +165,10 @@
             panel.hidden = !on;
             toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
             if (on) {
-                // 手機上讓輸入框和面板都在畫面裡：框捲到上方
-                if (ed.getBoundingClientRect().top < 0 || panel.getBoundingClientRect().bottom > window.innerHeight) {
-                    ed.scrollIntoView({ block: 'start' });
+                // 手機上讓輸入框和面板都在畫面裡：從欄位標題開始捲到畫面上緣（標題、輸入框、面板一起看得到）
+                var top = (label || ed).getBoundingClientRect().top;
+                if (top < 0 || panel.getBoundingClientRect().bottom > window.innerHeight) {
+                    window.scrollBy(0, top - 16);
                 }
             }
         }
