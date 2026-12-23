@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Schema;
 // - actor user:本人 → 會員中心改密碼（CenterController）→ 新版改過
 // - actor guest，2 秒內緊接 user:本人 帶 last_login_at（User::markLoggedIn）→ 登入時框架重算雜湊（舊站匯出強度 10、這裡 12），不算改密碼
 // - 其他 guest → 忘記密碼重設 → 新版改過
+// - guest 沒有緊接登入、而且這個人當時不在公測邀請名單（beta_invited_at 空或比紀錄晚、不是管理員）→ 分不出來：
+//   名單外的人帳密對也會被框架重算雜湊，接著被 LogoutNotInvited 登出、markLoggedIn 不存檔，跟忘記密碼重設長得一樣 → ⚠️ 待人工
 // users 有 password_changed_at 欄（另一支分支）且有值 → 新版改過。
 // 前提：beta_audits 公測整段都在（BETA_AUDIT 一直開著、BETA_AUDIT_KEEP_DAYS 沒改小）；對帳跑完才能清 beta_audits。
 class ReconcileLegacyCredentials extends Command
@@ -29,6 +31,8 @@ class ReconcileLegacyCredentials extends Command
         {--export= : 第 1 段：匯出舊站編號、新版雜湊、email sha256 到這個檔（600）}
         {--result= : 第 3 段：讀 legacy_verify_credentials.php 的輸出，分類計數}
         {--limit=0 : 只匯出前幾位（量時間用；0＝全部）}
+        {--only= : 第 1 段只匯出這個檔列的舊站編號（每行第一欄；Q10 甲覆蓋前用）}
+        {--write-ids= : 第 3 段把要覆蓋的名單寫到這個檔（舊站編號 TAB password｜email；600）}
         {--ids : 印出要處理那幾類的舊站編號（不印 email、密碼）}';
 
     protected $description = '切換前對帳（只讀）：數出公測期間在舊站改過密碼、email、新版沒跟上的會員';
@@ -42,6 +46,7 @@ class ReconcileLegacyCredentials extends Command
         'pw_new_changed' => [false, '密碼：對不上、新版本人改過（會員中心或忘記密碼）'],
         'pw_legacy_changed' => [true, '🔴 密碼：對不上、新版沒改過＝舊站改過'],
         'pw_legacy_changed_rehashed' => [true, '🔴 密碼：對不上、新版只有登入重算雜湊＝舊站改過'],
+        'pw_ambiguous' => [true, '⚠️ 密碼：對不上、分不出是重設還是名單外登入重算（待人工）'],
         'pw_bad_hash' => [true, '⚠️ 密碼：新版雜湊格式不對'],
         'legacy_missing' => [true, '⚠️ 舊站已經沒有這個編號'],
         'mail_same' => [false, 'email：兩邊一樣'],
@@ -74,10 +79,23 @@ class ReconcileLegacyCredentials extends Command
         $fh = fopen($path, 'w');
         $limit = max(0, (int) $this->option('limit'));
         $n = 0;
+        $only = null;
+        if ($this->option('only')) {
+            $lines = @file((string) $this->option('only'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            if ($lines === false) {
+                $this->error('讀不到 --only 的檔。');
+
+                return self::FAILURE;
+            }
+            $only = array_flip(array_map(fn ($l) => (int) explode("\t", $l)[0], $lines));
+        }
         $q = DB::table('users')->whereNotNull('legacy_id')->whereNull('deleted_at')->select('id', 'legacy_id', 'email', 'password');
         foreach ($q->lazyById(500) as $u) {
             if ($limit > 0 && $n >= $limit) {
                 break;
+            }
+            if ($only !== null && ! isset($only[(int) $u->legacy_id])) {
+                continue;
             }
             fwrite($fh, sprintf("%d\t%s\t%s\n", $u->legacy_id, str_replace(["\t", "\n"], '', (string) $u->password), hash('sha256', mb_strtolower(trim((string) $u->email)))));
             $n++;
@@ -117,7 +135,7 @@ class ReconcileLegacyCredentials extends Command
 
         foreach (array_chunk(array_keys($rows), 500) as $lids) {
             $users = DB::table('users')->whereIn('legacy_id', $lids)->whereNull('deleted_at')
-                ->select(array_merge(['id', 'legacy_id'], $hasChangedAt ? ['password_changed_at'] : []))->get()->keyBy('legacy_id');
+                ->select(array_merge(['id', 'legacy_id', 'beta_invited_at', 'is_admin'], $hasChangedAt ? ['password_changed_at'] : []))->get()->keyBy('legacy_id');
             $audits = DB::table('beta_audits')->where('table_name', 'users')
                 ->whereIn('record_id', $users->pluck('id')->map(fn ($v) => (string) $v)->all())
                 ->orderBy('created_at')->orderBy('id')
@@ -165,6 +183,23 @@ class ReconcileLegacyCredentials extends Command
             }
         }
 
+        if ($this->option('write-ids')) {
+            $f = (string) $this->option('write-ids');
+            touch($f);
+            chmod($f, 0600);
+            $lines = [];
+            foreach (['pw_legacy_changed', 'pw_legacy_changed_rehashed'] as $k) {
+                foreach ($buckets[$k] as $lid) {
+                    $lines[] = "{$lid}\tpassword";
+                }
+            }
+            foreach ($buckets['mail_legacy_changed'] as $lid) {
+                $lines[] = "{$lid}\temail";
+            }
+            file_put_contents($f, $lines ? implode("\n", $lines) . "\n" : '');
+            $this->line(sprintf('要覆蓋的名單 %d 行寫到 --write-ids 的檔（待人工、email 被占用、舊站空的不列）', count($lines)));
+        }
+
         return self::SUCCESS;
     }
 
@@ -181,6 +216,7 @@ class ReconcileLegacyCredentials extends Command
         }
         $self = "user:{$u->id}";
         $rehashed = false;
+        $ambiguous = false;
         foreach ($mine as $r) {
             $keys = self::keys($r);
             if (! in_array('updated_at', $keys, true) || array_diff($keys, self::PW_ONLY_KEYS)) {
@@ -195,12 +231,19 @@ class ReconcileLegacyCredentials extends Command
             $at = strtotime((string) $r->created_at);
             $login = $mine->contains(fn ($x) => $x->actor === $self && in_array('last_login_at', self::keys($x), true)
                 && ($t = strtotime((string) $x->created_at)) >= $at && $t - $at <= 2);
-            if (! $login) {
-                return 'pw_new_changed'; // 忘記密碼重設
+            if ($login) {
+                $rehashed = true;
+
+                continue;
             }
-            $rehashed = true;
+            // 沒有緊接登入：名單內的人＝忘記密碼重設；當時不在名單的人分不出來
+            $invited = ! empty($u->is_admin) || ($u->beta_invited_at !== null && strtotime((string) $u->beta_invited_at) <= $at);
+            if ($invited) {
+                return 'pw_new_changed';
+            }
+            $ambiguous = true;
         }
 
-        return $rehashed ? 'pw_legacy_changed_rehashed' : 'pw_legacy_changed';
+        return $ambiguous ? 'pw_ambiguous' : ($rehashed ? 'pw_legacy_changed_rehashed' : 'pw_legacy_changed');
     }
 }

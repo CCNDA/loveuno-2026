@@ -145,7 +145,7 @@ class ReconcileLegacyCredentialsTest extends TestCase
     public function test_password_reset_by_unverified_member_counts_as_beta_change(): void
     {
         $u = $this->member(1000031);
-        DB::table('users')->where('id', $u->id)->update(['email_verified_at' => null]);
+        DB::table('users')->where('id', $u->id)->update(['email_verified_at' => null, 'beta_invited_at' => now()->subDay()]);
         DB::table('beta_audits')->delete();
         $this->travel(5)->seconds();
         $token = Password::createToken($u->fresh());
@@ -158,6 +158,26 @@ class ReconcileLegacyCredentialsTest extends TestCase
         [$out] = $this->reconcile();
         $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：1\n/u', $out);
         $this->assertMatchesRegularExpression('/＝舊站改過：0\n/u', $out);
+    }
+
+    // 名單外的人帳密對也會重算雜湊、接著被登出（沒有登入紀錄），跟忘記密碼重設分不出來 → ⚠️ 待人工，不能當成新版改過而漏掉
+    public function test_uninvited_rehash_without_login_is_ambiguous(): void
+    {
+        config(['loveuno.beta_invite_only' => true]);
+        $u = $this->member(1000061, 'Uninvited-61');
+        DB::table('users')->where('id', $u->id)->update(['beta_invited_at' => null]);
+        DB::table('beta_audits')->delete();
+        $this->travel(5)->seconds();
+        $this->asWebRequest(true);
+        $this->post('/login', ['email' => $u->email, 'password' => 'Uninvited-61']);
+        $this->asWebRequest(false);
+        $this->assertGuest();
+        $this->assertFalse(str_starts_with((string) DB::table('users')->where('id', $u->id)->value('password'), '$2y$10$'), '名單外也重算了（前提）');
+        $this->legacy(1000061, ['password' => 'ChangedOnLegacy-61']);
+
+        [$out] = $this->reconcile();
+        $this->assertMatchesRegularExpression('/分不出是重設還是名單外登入重算（待人工）：1\n    1000061\n/u', $out);
+        $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：0\n/u', $out);
     }
 
     public function test_read_only_and_never_prints_passwords_or_emails(): void

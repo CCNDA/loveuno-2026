@@ -8,6 +8,10 @@
 //   輸出每行：legacy_id <TAB> 密碼結果 <TAB> email 結果 <TAB> sha256(舊站 email)｜-
 //     密碼結果：same／diff／legacy_empty／bad_hash（新版雜湊不是 bcrypt）／legacy_missing（舊站沒有這個編號）
 //     email 結果：same／diff／legacy_empty／-（舊站沒有這個編號）
+// --emit（Q10 甲用；只給 reconcile --export --only=<要覆蓋的名單> 匯出的那幾位）：
+//   輸出每行：legacy_id <TAB> 新版雜湊（照輸入原樣，給新版確認匯出後沒變）<TAB> 新版 email sha256（同）
+//             <TAB> 舊站明文的新 bcrypt 雜湊（強度 12；舊站明文空的寫 -）<TAB> 舊站 email（小寫去空白；空的寫 -）
+//   明文一樣不離開這一圈，帶出去的是雜湊；email 本身要帶出去才能覆蓋（同一台主機、600 暫存檔，用完刪）
 // - 只 SELECT；不寫舊站、不寫新版、不寫任何檔（輸出走 stdout，呼叫端負責 600 權限與刪除）
 // - 明文逐列取用、用完即丟，不收進陣列；不印明文、雜湊、email
 // - 例外不帶參數（zend.exception_ignore_args），PDO 錯誤只印「查詢失敗」
@@ -18,7 +22,8 @@ declare(strict_types=1);
 ini_set('zend.exception_ignore_args', '1');
 ini_set('display_errors', 'stderr');
 
-$opts = getopt('', ['cnf:', 'in:', 'db::']);
+$opts = getopt('', ['cnf:', 'in:', 'db::', 'emit']);
+$emit = isset($opts['emit']);
 $db = preg_match('/^[A-Za-z0-9_]+$/', (string) ($opts['db'] ?? '')) ? (string) $opts['db'] : 'austwoon_unomember'; // 只有測試時才指定別的庫
 if (empty($opts['cnf']) || empty($opts['in']) || ! is_readable((string) $opts['cnf']) || ! is_readable((string) $opts['in'])) {
     fwrite(STDERR, "用法：php legacy_verify_credentials.php --cnf=<唯讀設定檔> --in=<TSV> [--db=庫]\n");
@@ -63,6 +68,15 @@ foreach (array_chunk(array_keys($want), 500) as $ids) {
             $id = (int) $row[0];
             $seen[$id] = true;
             [$hash, $newMailSha] = $want[$id];
+            if ($emit) {
+                $newHash = (string) $row[2] === '' ? '-' : password_hash((string) $row[2], PASSWORD_BCRYPT, ['cost' => 12]);
+                $row[2] = null;
+                $old = $norm((string) $row[1]);
+                fwrite($out, sprintf("%d\t%s\t%s\t%s\t%s\n", $id, $hash, $newMailSha, $newHash, $old === '' || preg_match('/[\t\n]/', $old) ? '-' : $old));
+                unset($row, $old, $newHash);
+
+                continue;
+            }
             if ((string) $row[2] === '') {
                 $pw = 'legacy_empty';
             } elseif (! preg_match('/^\$2[aby]\$\d\d\$[.\/A-Za-z0-9]{53}$/', $hash)) {
@@ -92,7 +106,7 @@ foreach (array_chunk(array_keys($want), 500) as $ids) {
         exit(1);
     }
     foreach ($ids as $id) {
-        if (! isset($seen[$id])) {
+        if (! isset($seen[$id]) && ! $emit) {
             fwrite($out, "{$id}\tlegacy_missing\t-\t-\n");
         }
     }
