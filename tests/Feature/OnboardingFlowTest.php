@@ -437,4 +437,38 @@ class OnboardingFlowTest extends TestCase
         $this->assertNull($u->fresh()->profile->preferences_saved_at);
         $this->actingAs($u->fresh())->get(route('center.preferences'))->assertOk()->assertSee('完成，開通帳號');
     }
+
+    // 熊叔叔 12/23 21:4x「如果我想回頭看前面的步驟能怎麼做？」：已完成的小步可以點回去，改完存檔再帶回下一步、不開通
+    public function test_can_go_back_to_finished_steps_without_opening(): void
+    {
+        $u = $this->newMember($this->validOptions() + $this->introForm());
+        $html = $this->actingAs($u)->get(route('center.preferences'))->assertOk()->getContent();
+        $this->assertStringContainsString('<a href="' . route('profile.edit') . '">個人資料</a>', $html);
+        $this->assertStringContainsString('<a href="' . route('profile.intro') . '">自我介紹</a>', $html);
+        $this->assertStringContainsString('<strong aria-current="step">交友條件</strong>', $html);
+        $this->assertStringNotContainsString('data-onboard-next', $html); // 已經在最後一步
+        // 點回個人資料：不被導走；目前那步不給連結、還沒到的也不給
+        $html = $this->actingAs($u)->get(route('profile.edit'))->assertOk()->getContent();
+        $this->assertStringContainsString('<strong aria-current="step">個人資料</strong>', $html);
+        $this->assertStringNotContainsString('<a href="' . route('profile.intro') . '">自我介紹</a>', $html);
+        $this->assertStringNotContainsString('<a href="' . route('center.preferences') . '">交友條件</a>', $html);
+        $this->assertStringContainsString('繼續下一步：交友條件', $html); // 自動存檔頁沒有存檔鈕，給一條回去的路
+        // 自動存檔改一欄：不彈走、不開通
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['drinking' => $this->validOptions()['drinking']])->assertOk()->assertJsonMissingPath('redirect');
+        // 整頁存檔：帶回交友條件、不開通
+        $this->actingAs($u)->put(route('profile.update'), $this->fullProfileForm($u, $this->validOptions()))->assertRedirect(route('center.preferences'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+        // 點回自我介紹：不被導走，存檔帶回交友條件、不開通
+        $html = $this->actingAs($u->fresh())->get(route('profile.intro'))->assertOk()->getContent();
+        $this->assertStringContainsString('<a href="' . route('profile.edit') . '">個人資料</a>', $html);
+        $this->actingAs($u->fresh())->put(route('profile.intro.update'), $this->introForm(['headline' => '改一下']))->assertRedirect(route('center.preferences'));
+        $this->assertNull($u->fresh()->profile_completed_at);
+
+        // 還在第 1 步的人：後面的小步都沒有連結、也沒有「繼續下一步」
+        $this->flushSession();
+        $new = $this->newMember();
+        $html = $this->actingAs($new)->get(route('profile.edit'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-onboard-next', $html);
+        $this->assertStringNotContainsString('<a href="' . route('profile.intro') . '">', $html);
+    }
 }
