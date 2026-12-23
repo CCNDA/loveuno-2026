@@ -58,6 +58,77 @@ class ContentAdminTest extends TestCase
         $this->actingAs($author)->get(route('admin.content'))->assertForbidden();
         $this->actingAs($author)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => 'x'])->assertForbidden();
         $this->assertNull($d->fresh()->hidden_at);
+        $c = $this->comment($d, $author, '自己的留言');
+        $this->actingAs($author)->post(route('admin.content.comment', [$c, 'hide']), ['reason' => 'x'])->assertForbidden();
+        $this->assertNull($c->fresh()->hidden_at);
+    }
+
+    // 小雙 12/23 PR #37 審查 1：通知鈴不列被隱藏的留言（日記作者也看不到別人被隱藏的留言）
+    public function test_notification_bell_skips_hidden_comment(): void
+    {
+        $admin = $this->member('管理者', true);
+        $author = $this->member('作者');
+        $other = $this->member('留言的人');
+        $d = $this->diary($author, '心情一');
+        $c = $this->comment($d, $other, '一則留言');
+        $kinds = fn () => array_column(\App\Support\Notifications::for($author->fresh()), 'kind');
+        $this->assertContains('comment', $kinds());
+        $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'hide']), ['reason' => '騷擾或人身攻擊'])->assertRedirect();
+        $this->assertNotContains('comment', $kinds());
+        $this->assertStringNotContainsString('回應了你的日記', $this->actingAs($author)->get('/')->assertOk()->getContent());
+        // 恢復後又列出來
+        $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'unhide']), ['reason' => '誤判'])->assertRedirect();
+        $this->assertContains('comment', $kinds());
+    }
+
+    // 小雙 12/23 審查 2：「我的心情日記」列表也要有隱藏標示
+    public function test_my_diary_list_marks_hidden(): void
+    {
+        $admin = $this->member('管理者', true);
+        $author = $this->member('作者');
+        $d = $this->diary($author, '被隱藏的');
+        $this->diary($author, '正常的');
+        $this->assertStringNotContainsString('管理員已隱藏', $this->actingAs($author)->get('/diaries?mine=1')->assertOk()->getContent());
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '不雅內容'])->assertRedirect();
+        $html = $this->actingAs($author)->get('/diaries?mine=1')->assertOk()->getContent();
+        $item = substr($html, strpos($html, 'id="d' . $d->id . '"'));
+        $item = substr($item, 0, strpos($item, '</article>'));
+        $this->assertStringContainsString('管理員已隱藏，別人看不到', $item);
+        $this->assertSame(1, substr_count($html, '管理員已隱藏'), '沒被隱藏的那篇不標');
+    }
+
+    // 小雙 12/23 審查 3：會員管理頁的管理紀錄要看得到內容處置的種類、摘要、原因（照樣跳脫）
+    public function test_member_admin_page_shows_content_action_detail(): void
+    {
+        $admin = $this->member('管理者', true);
+        $author = $this->member('作者');
+        $other = $this->member('留言的人');
+        $d = $this->diary($author, '<b>標題</b>');
+        $c = $this->comment($d, $other, '一則留言');
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '廣告或詐騙'])->assertRedirect();
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'unhide']), ['reason' => '誤判'])->assertRedirect();
+        $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'delete']), ['reason' => '騷擾', 'confirm' => '1'])->assertRedirect();
+
+        $page = $this->actingAs($admin)->get(route('admin.members.show', $author))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#隱藏內容\s*：日記〈&lt;b&gt;標題&lt;/b&gt;〉（廣告或詐騙）#u', $page);
+        $this->assertMatchesRegularExpression('#恢復內容\s*：日記〈&lt;b&gt;標題&lt;/b&gt;〉（誤判）#u', $page);
+        $this->assertStringNotContainsString('<b>標題</b>', $page);
+        $page2 = $this->actingAs($admin)->get(route('admin.members.show', $other))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('#刪除內容\s*：留言〈一則留言〉（騷擾）#u', $page2);
+    }
+
+    // 小雙 12/23 審查建議：刪日記時附圖等交易成功才刪
+    public function test_delete_diary_removes_photo_after_commit(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('avatars');
+        \Illuminate\Support\Facades\Storage::disk('avatars')->put('diary/x.jpg', 'img');
+        $admin = $this->member('管理者', true);
+        $author = $this->member('作者');
+        $d = $this->diary($author, '有圖的');
+        $d->forceFill(['image_path' => 'diary/x.jpg'])->save();
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'delete']), ['reason' => '廣告', 'confirm' => '1'])->assertRedirect();
+        $this->assertNull(Diary::find($d->id));
+        \Illuminate\Support\Facades\Storage::disk('avatars')->assertMissing('diary/x.jpg');
     }
 
     public function test_hide_and_unhide_diary_prayer_and_comment_with_log(): void

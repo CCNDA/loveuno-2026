@@ -64,11 +64,14 @@ class ContentAdminController extends Controller
         $kind = $diary->is_prayer ? 'prayer' : 'diary';
         $label = ($diary->is_prayer ? '代禱事項' : '日記') . '〈' . $diary->title . '〉';
 
-        return $this->apply($request, $op, $kind, $diary->id, $label, $diary, function () use ($diary) {
-            if ($diary->image_path) {
-                PhotoStore::delete($diary->image_path, 'admin_diary_delete', (int) $diary->user_id);
+        return $this->apply($request, $op, $kind, $diary->id, $label, $diary, function (Diary $fresh) {
+            $path = $fresh->image_path;
+            $owner = (int) $fresh->user_id;
+            $fresh->delete(); // 阿們、留言跟著刪（cascade）
+            if ($path) {
+                // 附圖等交易真的寫進去才刪，交易退回時圖還在（小雙 12/23 審查建議）
+                DB::afterCommit(fn () => PhotoStore::delete($path, 'admin_diary_delete', $owner));
             }
-            $diary->delete(); // 阿們、留言跟著刪（cascade）
         });
     }
 
@@ -76,7 +79,7 @@ class ContentAdminController extends Controller
     {
         $label = '留言（在〈' . ($comment->diary?->title ?? '') . '〉）';
 
-        return $this->apply($request, $op, 'comment', $comment->id, $label, $comment, fn () => $comment->delete());
+        return $this->apply($request, $op, 'comment', $comment->id, $label, $comment, fn (DiaryComment $fresh) => $fresh->delete());
     }
 
     private function apply(Request $request, string $op, string $kind, int $id, string $label, Diary|DiaryComment $item, callable $delete): RedirectResponse
@@ -122,7 +125,7 @@ class ContentAdminController extends Controller
                     return $label . '恢復了。';
                 default: // delete
                     AdminAction::record($admin, $author, 'content_delete', $detail);
-                    $delete();
+                    $delete($fresh);
 
                     return $label . '刪掉了。';
             }

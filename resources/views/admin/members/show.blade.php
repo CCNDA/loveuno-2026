@@ -322,6 +322,9 @@
                         @case('rename')：{{ $a->detail['from'] ?? '' }} → {{ $a->detail['to'] ?? '' }}@break
                         @case('role')：{{ \App\Models\AdminAction::ROLE_CHANGES[$a->detail['change'] ?? ''] ?? '' }}@break
                         @case('delete')：{{ $a->detail['reason'] ?? '' }}@break
+                        @case('content_hide')
+                        @case('content_unhide')
+                        @case('content_delete')：{{ ['diary' => '日記', 'prayer' => '代禱事項', 'comment' => '留言'][$a->detail['kind'] ?? ''] ?? '內容' }}〈{{ $a->detail['excerpt'] ?? '' }}〉（{{ $a->detail['reason'] ?? '' }}）@break
                     @endswitch
                 </li>
             @endforeach
