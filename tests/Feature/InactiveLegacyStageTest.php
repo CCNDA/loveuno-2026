@@ -224,4 +224,16 @@ class InactiveLegacyStageTest extends TestCase
         $this->runStages();
         Notification::assertNotSentTo($this->u(1000391), InactiveReminder::class);
     }
+
+    // 只靠 check_status、最後登入剛好在滿 180 天那天（比現在的時刻晚）：跟 window() 一樣算到那天結束，要帶（小雙 12/24 審 a79bae0）
+    public function test_check_status_only_boundary_day_matches_window(): void
+    {
+        $at = fn (int $days, string $hm) => now()->subDays($days)->setTimeFromTimeString($hm)->setTimezone('Asia/Taipei')->format('Y-m-d H:i:s');
+        $this->import([
+            $this->row(1000421, ['login_date' => $at(180, '23:00'), 'check_status' => 1]),
+            $this->row(1000422, ['login_date' => $at(179, '00:30'), 'check_status' => 1]), // 對照：還不滿 180 天
+        ]);
+        $this->assertSame(1, (int) $this->u(1000421)->inactive_stage);
+        $this->assertSame(0, (int) $this->u(1000422)->inactive_stage);
+    }
 }
