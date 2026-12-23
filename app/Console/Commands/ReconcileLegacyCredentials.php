@@ -22,7 +22,8 @@ use Illuminate\Support\Facades\Schema;
 //    （也堵住 11/20～11/21 沒有 beta_audits 的兩天）
 // 2. 不是 10 的才看 beta_audits。BetaChangeRecorder 把 password 濾掉，只換密碼的存檔紀錄只剩 updated_at：
 //    - user:本人、欄位剛好 ['updated_at'] → 會員中心改密碼 → 新版改過
-//    - 「第一筆」guest ['updated_at']、而且下一筆 users 紀錄是本人帶 last_login_at → 登入時框架重算（10→12，之後不會再重算）→ 不算改密碼
+//    - 「第一筆」guest ['updated_at']、下一筆 users 紀錄是本人帶 last_login_at、而且兩筆相差 ≤ 2 秒 → 登入時框架重算（10→12，之後不會再重算）→ 不算改密碼
+//      （重算與記登入在同一個請求、差不到 1 秒；忘記密碼重設後要回登入頁再打密碼，不可能 2 秒內——小布 12/24 第三輪：沒有時間條件會把「重設後登入」判成 🔴）
 //    - 其他 guest ['updated_at']：當時在公測名單（或管理員）→ 忘記密碼重設 → 新版改過；
 //      不在名單 → ⚠️ 分不出（名單外的人帳密對也會重算、接著被 LogoutNotInvited 登出，沒有登入紀錄）
 //    - guest 帶 email_verified_at → ⚠️ 分不出忘記密碼（原本沒驗證的會順便驗證）還是點驗證信（不要求登入）
@@ -40,6 +41,9 @@ class ReconcileLegacyCredentials extends Command
 
     protected $description = '切換前對帳（只讀）：數出公測期間在舊站改過密碼、email、新版沒跟上的會員';
 
+
+    // 登入重算與記登入是同一個請求；重設密碼後再登入至少要回登入頁打一次密碼
+    private const REHASH_WINDOW = 2;
 
     // 要處理／要人看的類別才印編號（小布 12/24 建議 5）
     private const LABELS = [
@@ -136,6 +140,7 @@ class ReconcileLegacyCredentials extends Command
             $mailOwner[hash('sha256', mb_strtolower(trim((string) $u->email)))] = (int) $u->id;
         }
         $hasChangedAt = Schema::hasColumn('users', 'password_changed_at');
+        $cost10WithChange = 0;
 
         foreach (array_chunk(array_keys($rows), 500) as $lids) {
             $users = DB::table('users')->whereIn('legacy_id', $lids)->whereNull('deleted_at')
@@ -163,6 +168,10 @@ class ReconcileLegacyCredentials extends Command
                     'bad_hash' => 'pw_bad_hash',
                     default => $this->passwordChange($u, $mine, $hasChangedAt),
                 }][] = $lid;
+                // 前提檢查（小布 12/24 第三輪建議 8）：強度 10 卻有本人或 guest 只換密碼的紀錄 → 公測有一段強度不是 12，「強度 10 直接 🔴」不成立
+                if ($u->hash_prefix === '$2y$10$' && $mine->contains(fn ($r) => ($r->actor === "user:{$u->id}" || $r->actor === 'guest') && self::keys($r) === ['updated_at'])) {
+                    $cost10WithChange++;
+                }
 
                 if ($mail === 'same') {
                     $buckets['mail_same'][] = $lid;
@@ -179,6 +188,7 @@ class ReconcileLegacyCredentials extends Command
         }
 
         $this->info(sprintf('對帳（只讀）：%d 位', count($rows)));
+        $this->line(sprintf('  前提檢查・強度 10 卻有只換密碼紀錄：%d%s', $cost10WithChange, $cost10WithChange === 0 ? '（應為 0，OK）' : '（🔴 不是 0：公測有一段雜湊強度不是 12，「強度 10 直接判舊站改過」不成立，🔴 名單要人工複查、先不要覆蓋）'));
         foreach (self::LABELS as $k => [$showIds, $label]) {
             $n = count($buckets[$k]);
             $this->line(sprintf('  %s：%d', $label, $n));
@@ -188,9 +198,11 @@ class ReconcileLegacyCredentials extends Command
         }
 
         if ($this->option('write-ids')) {
+            // 先寫 .part 再改名（小布 12/24 apply 第 4 項：中途失敗不要留半份名單）
             $f = (string) $this->option('write-ids');
-            touch($f);
-            chmod($f, 0600);
+            $part = "{$f}.part";
+            touch($part);
+            chmod($part, 0600);
             $lines = [];
             foreach (['pw_legacy_changed', 'pw_legacy_changed_rehashed'] as $k) {
                 foreach ($buckets[$k] as $lid) {
@@ -200,7 +212,8 @@ class ReconcileLegacyCredentials extends Command
             foreach ($buckets['mail_legacy_changed'] as $lid) {
                 $lines[] = "{$lid}\temail";
             }
-            file_put_contents($f, $lines ? implode("\n", $lines) . "\n" : '');
+            file_put_contents($part, $lines ? implode("\n", $lines) . "\n" : '');
+            rename($part, $f);
             $this->line(sprintf('要覆蓋的名單 %d 行寫到 --write-ids 的檔（待人工、email 被占用、舊站空的不列）', count($lines)));
         }
 
@@ -243,7 +256,8 @@ class ReconcileLegacyCredentials extends Command
                 continue;
             }
             $next = $rows[$i + 1] ?? null;
-            if ($firstGuest && $next !== null && $next->actor === $self && in_array('last_login_at', self::keys($next), true)) {
+            if ($firstGuest && $next !== null && $next->actor === $self && in_array('last_login_at', self::keys($next), true)
+                && strtotime((string) $next->created_at) - strtotime((string) $r->created_at) <= self::REHASH_WINDOW) {
                 $rehashed = true;
                 $firstGuest = false;
 

@@ -67,6 +67,17 @@ class ReconcileLegacyCredentialsTest extends TestCase
         DB::connection('legacy')->table('basic')->where('id', $lid)->update($set);
     }
 
+    // 模擬 password_changed_at 上線（12/24 0.50.6）前的重設：欄位沒值、紀錄裡也沒有這個欄名
+    private function beforeChangedAtColumn(User $u): void
+    {
+        DB::table('users')->where('id', $u->id)->update(['password_changed_at' => null]);
+        foreach (DB::table('beta_audits')->where('table_name', 'users')->where('record_id', (string) $u->id)->get(['id', 'after']) as $r) {
+            $after = json_decode((string) $r->after, true) ?: [];
+            unset($after['password_changed_at']);
+            DB::table('beta_audits')->where('id', $r->id)->update(['after' => json_encode($after)]);
+        }
+    }
+
     // 照 tools/reconcile-credentials.sh 三段跑；回傳 [第 3 段輸出, 第 2 段結果檔內容]
     private function reconcile(bool $ids = true): array
     {
@@ -158,11 +169,77 @@ class ReconcileLegacyCredentialsTest extends TestCase
         }
         $this->asWebRequest(false);
         $this->assertNotNull(DB::table('users')->where('id', $b->id)->value('email_verified_at'), '重設時順便驗證 email（前提）');
+        $this->beforeChangedAtColumn($a);
+        $this->beforeChangedAtColumn($b);
 
         [$out] = $this->reconcile();
         $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：1\n/u', $out);
         $this->assertMatchesRegularExpression('/分不出是忘記密碼還是點驗證信（待人工）：1\n    1000032\n/u', $out);
         $this->assertMatchesRegularExpression('/＝舊站改過：0\n/u', $out);
+    }
+
+    // 小布 12/24 第三輪需修：已邀請的人忘記密碼重設、30 秒後登入、舊站再改密碼 → 不可以是 🔴（重設後登入不是登入重算）
+    public function test_reset_then_login_later_is_not_counted_as_rehash(): void
+    {
+        $u = $this->member(1000081);
+        DB::table('users')->where('id', $u->id)->update(['beta_invited_at' => now()->subDay()]);
+        DB::table('beta_audits')->delete();
+        $this->travel(5)->seconds();
+        $this->asWebRequest(true);
+        $this->post('/reset-password', ['token' => Password::createToken($u->fresh()), 'email' => $u->email, 'password' => 'ResetOnBeta-81', 'password_confirmation' => 'ResetOnBeta-81'])
+            ->assertRedirect(route('login'));
+        $this->travel(30)->seconds();
+        $this->post('/login', ['email' => $u->email, 'password' => 'ResetOnBeta-81'])->assertRedirect();
+        $this->asWebRequest(false);
+        $this->assertAuthenticatedAs($u);
+        auth()->logout();
+        $this->beforeChangedAtColumn($u);
+        $keys = DB::table('beta_audits')->where('record_id', (string) $u->id)->orderBy('id')->get(['actor', 'after'])
+            ->map(fn ($r) => $r->actor . ':' . implode(',', array_keys(json_decode($r->after, true))))->all();
+        $this->assertSame(['guest:updated_at', "user:{$u->id}:last_login_at"], array_map(fn ($k) => str_replace(',updated_at', '', $k), $keys), '重設＋之後登入兩筆、跟登入重算同一個形狀（前提）');
+        $this->legacy(1000081, ['password' => 'ChangedOnLegacy-81']);
+
+        [$out] = $this->reconcile();
+        $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：1\n/u', $out);
+        $this->assertMatchesRegularExpression('/＝舊站改過：0\n/u', $out);
+        $this->assertStringNotContainsString('1000081', $out);
+    }
+
+    // password_changed_at 上線後的重設：欄位有值 → 新版改過（不看紀錄）
+    public function test_password_changed_at_value_counts_as_beta_change(): void
+    {
+        $u = $this->member(1000082);
+        DB::table('users')->where('id', $u->id)->update(['email_verified_at' => null]); // 沒有這欄的話會落 ⚠️ 驗證信類
+        DB::table('beta_audits')->delete();
+        $this->travel(5)->seconds();
+        $this->asWebRequest(true);
+        $this->post('/reset-password', ['token' => Password::createToken($u->fresh()), 'email' => $u->email, 'password' => 'ResetOnBeta-82', 'password_confirmation' => 'ResetOnBeta-82'])
+            ->assertRedirect(route('login'));
+        $this->asWebRequest(false);
+        $this->assertNotNull(DB::table('users')->where('id', $u->id)->value('password_changed_at'), '前提');
+        $this->legacy(1000082, ['password' => 'ChangedOnLegacy-82']);
+
+        [$out] = $this->reconcile();
+        $this->assertMatchesRegularExpression('/新版本人改過（會員中心或忘記密碼）：1\n/u', $out);
+        $this->assertStringContainsString('分不出是忘記密碼還是點驗證信（待人工）：0', $out);
+    }
+
+    // 小布 12/24 第三輪建議 8：強度 10 卻有本人或 guest 只換密碼的紀錄 → 前提檢查不是 0（只數不印）
+    public function test_premise_check_counts_cost10_with_password_only_records(): void
+    {
+        $a = $this->member(1000091);
+        $b = $this->member(1000092);
+        DB::table('beta_audits')->delete();
+        [$out] = $this->reconcile();
+        $this->assertStringContainsString('強度 10 卻有只換密碼紀錄：0（應為 0，OK）', $out);
+
+        foreach ([[$a, "user:{$a->id}"], [$b, 'guest']] as [$u, $actor]) {
+            DB::table('beta_audits')->insert(['actor' => $actor, 'table_name' => 'users', 'record_id' => (string) $u->id, 'action' => 'updated',
+                'before' => '{}', 'after' => json_encode(['updated_at' => now()->toDateTimeString()]), 'created_at' => now()]);
+        }
+        [$out] = $this->reconcile();
+        $this->assertStringContainsString('強度 10 卻有只換密碼紀錄：2（🔴', $out);
+        $this->assertStringNotContainsString('1000091', $out, '只數不印');
     }
 
     // 強度先判、特殊紀錄（小布 12/24 第二輪第 1～3 項）

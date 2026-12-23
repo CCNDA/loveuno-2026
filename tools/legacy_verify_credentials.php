@@ -11,6 +11,7 @@
 // --emit（Q10 甲用；只給 reconcile --export --only=<要覆蓋的名單> 匯出的那幾位）：
 //   輸出每行：legacy_id <TAB> 新版雜湊（照輸入原樣，給新版確認匯出後沒變）<TAB> 新版 email sha256（同）
 //             <TAB> 舊站明文的新 bcrypt 雜湊（強度 12；舊站明文空的寫 -）<TAB> 舊站 email（小寫去空白；空的寫 -）
+//             <TAB> 舊站 basic.status（覆蓋 email 時決定 email_verified_at；小布 12/24 apply 第 3 項）
 //   明文一樣不離開這一圈，帶出去的是雜湊；email 本身要帶出去才能覆蓋（同一台主機、600 暫存檔，用完刪）
 // - 只 SELECT；不寫舊站、不寫新版、不寫任何檔（輸出走 stdout，呼叫端負責 600 權限與刪除）
 // - 明文逐列取用、用完即丟，不收進陣列；不印明文、雜湊、email
@@ -65,7 +66,7 @@ $out = fopen('php://stdout', 'w');
 foreach (array_chunk(array_keys($want), 500) as $ids) {
     $seen = [];
     try {
-        $st = $pdo->prepare('SELECT id, email, password FROM basic WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
+        $st = $pdo->prepare('SELECT id, email, password, status FROM basic WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')');
         $st->execute($ids);
         // 逐列處理：明文只活在這一圈
         while (($row = $st->fetch(PDO::FETCH_NUM)) !== false) {
@@ -76,7 +77,7 @@ foreach (array_chunk(array_keys($want), 500) as $ids) {
                 $newHash = (string) $row[2] === '' ? '-' : password_hash((string) $row[2], PASSWORD_BCRYPT, ['cost' => 12]);
                 $row[2] = null;
                 $old = $norm((string) $row[1]);
-                fwrite($out, sprintf("%d\t%s\t%s\t%s\t%s\n", $id, $hash, $newMailSha, $newHash, $old === '' || preg_match('/[\t\n]/', $old) ? '-' : $old));
+                fwrite($out, sprintf("%d\t%s\t%s\t%s\t%s\t%d\n", $id, $hash, $newMailSha, $newHash, $old === '' || preg_match('/[\t\n]/', $old) ? '-' : $old, (int) $row[3]));
                 unset($row, $old, $newHash);
 
                 continue;
