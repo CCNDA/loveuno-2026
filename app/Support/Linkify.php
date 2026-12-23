@@ -22,6 +22,11 @@ class Linkify
                 $tail = substr($url, $q[0][1]);
                 $url = substr($url, 0, $q[0][1]);
             }
+            // 愛諾園表情代碼 [lu:char-amen] 緊貼在網址後面：從 [lu: 斷開，代碼留給 LuEmoji 換圖（12/23 日記／留言加表情）
+            if (($p = strpos($url, '[lu:')) !== false) {
+                $tail = substr($url, $p) . $tail;
+                $url = substr($url, 0, $p);
+            }
             // 結尾的句點、逗號、括號等通常是句子的標點，不是網址的一部分
             while ($url !== '' && preg_match('~[.,;:!?)\]]$~', $url, $t)) {
                 // 網址本身有成對括號（維基百科常見）就保留結尾的 )

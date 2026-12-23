@@ -91,11 +91,28 @@ class NoteEmojiTest extends TestCase
         $this->assertSame(1, substr_count($html, 'data-emoji-for="body"'));
         $this->assertSame(96, substr_count($html, 'data-emoji="[lu:'));
         $this->assertStringContainsString('data-emoji="[lu:char-amen]" title="阿們"', $html);
-        $this->assertStringContainsString('popovertarget="emoji-body"', $html);
+        $this->assertStringContainsString('aria-controls="emoji-body"', $html);
         $this->assertStringContainsString('js/emoji-picker.js', $html);
 
         $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '問候', 'body' => '嗨']);
         $reply = $this->actingAs($a)->get(route('notes.thread', Note::firstOrFail()))->assertOk()->getContent();
         $this->assertSame(1, substr_count($reply, 'data-emoji-for="body"'));
+    }
+
+    public function test_note_length_counts_emoji_as_one_and_initial_counter_matches(): void
+    {
+        $a = $this->member('甲');
+        $b = $this->member('乙');
+        $this->befriend($a, $b);
+        // 熊叔叔 12/23 截圖：2 個表情顯示 26/1000 → 現在算 2 字
+        $ok = str_repeat('好', 998) . '[lu:obj-dove][lu:obj-dove]';
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '問候', 'body' => $ok])->assertSessionHasNoErrors();
+        $this->assertSame($ok, Note::firstOrFail()->body);
+        $this->actingAs($a)->post("/notes/{$b->id}", ['title' => '再一次', 'body' => $ok . '好'])->assertSessionHasErrors('body');
+        $this->assertSame(1, Note::count());
+
+        // 送出被擋回來時，字數初值也照同一條規則
+        $html = $this->actingAs($a)->withSession(['_old_input' => ['body' => '[lu:obj-dove][lu:obj-dove]']])->get("/notes/{$b->id}")->getContent();
+        $this->assertStringContainsString('<span>2</span>/1000', $html);
     }
 }
