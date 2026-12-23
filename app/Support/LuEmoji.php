@@ -84,10 +84,17 @@ final class LuEmoji
         }, $escapedHtml);
     }
 
-    /** 字數：一個代碼算 1 字（前端 js/emoji-picker.js 的 luLen 同規則；App\Rules\LuMax 用這個） */
+    /** 換行統一成 \n（表單送出時瀏覽器會把 \n 變 \r\n；前端算 1 字，後端也要算 1 字）。存檔前也用這個。 */
+    public static function normalize(?string $text): string
+    {
+        return str_replace(["\r\n", "\r"], "\n", (string) $text);
+    }
+
+    /** 字數：白名單代碼（label() 認得的）一個算 1 字，不認得的照字元數算；換行一律算 1 字。
+     *  前端 js/emoji-picker.js 的 luLen 同規則（白名單＝面板上有的）；App\Rules\LuMax 用這個。 */
     public static function length(?string $text): int
     {
-        return mb_strlen(preg_replace(self::PATTERN, '★', (string) $text));
+        return mb_strlen(preg_replace_callback(self::PATTERN, fn ($m) => self::label($m[1], $m[2]) === null ? $m[0] : '★', self::normalize($text)));
     }
 
     /** 純文字場合（清單摘要、標題）：代碼換成〔中文名〕 */

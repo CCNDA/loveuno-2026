@@ -137,12 +137,12 @@ class NoteController extends Controller
         // 熊叔叔 12/1「紙條回覆就不一定要打標題，新紙條才要」；12/2 新主題和回覆切開 → 回覆不再有標題欄
         $data = $request->validate(
             ['title' => [$root ? 'nullable' : 'required', 'string', 'max:20'], 'body' => ['required', 'string', new \App\Rules\LuMax(1000)]],
-            ['body.max' => '內文長度不可超過 1000 個字。', 'body.required' => '請輸入內容。', 'title.max' => '標題最多 20 個字。',
+            ['body.required' => '請輸入內容。', 'title.max' => '標題最多 20 個字。',
                 'title.required' => '新紙條請寫個標題。'],
             ['body' => '內容', 'title' => '標題'],
         );
 
-        $note = new Note(['body' => trim($data['body']), 'title' => $root ? self::replyTitle($root) : trim($data['title'])]);
+        $note = new Note(['body' => trim(\App\Support\LuEmoji::normalize($data['body'])), 'title' => $root ? self::replyTitle($root) : trim($data['title'])]);
         $note->sender_id = $me->id;
         $note->recipient_id = $user->id;
         $note->thread_id = $root?->id; // 新主題：存好以後由 Note 自己把 thread_id 補成自己的 id

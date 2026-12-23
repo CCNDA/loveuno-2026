@@ -95,7 +95,7 @@ class DiaryWriteController extends Controller
         $user = $request->user();
         $kind = DiaryDraft::kindOf($request->boolean('is_prayer'));
         $title = trim((string) ($data['title'] ?? ''));
-        $body = (string) ($data['body'] ?? '');
+        $body = \App\Support\LuEmoji::normalize($data['body'] ?? '');
         $token = (string) ($data['draft_token'] ?? '');
 
         // 同一張表單改了類型（心情日記 ↔ 需要代禱）：另一種那份如果是這張表單存的，跟著清掉，不留兩份一樣的
@@ -159,7 +159,7 @@ class DiaryWriteController extends Controller
 
         return [
             'title' => $data['title'],
-            'body' => $data['body'],
+            'body' => \App\Support\LuEmoji::normalize($data['body']),
             'visibility' => $data['visibility'],
             'is_prayer' => $request->boolean('is_prayer'),
         ];

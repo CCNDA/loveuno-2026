@@ -179,4 +179,47 @@ class DiaryEmojiTest extends TestCase
         $this->actingAs($other)->post(route('diaries.comments.store', $d), ['body' => '抱抱[lu:char-hug]', 'from' => 'show'])->assertRedirect();
         $this->assertSame('抱抱[lu:char-hug]', DiaryComment::where('diary_id', $d->id)->value('body'));
     }
+
+    // 小布 12/23 審 5fbd1a2 第 2 項：表單送出時換行是 \r\n；前端算 1 字，後端也要算 1 字，存檔也統一成 \n
+    public function test_crlf_counts_as_one_and_is_stored_as_lf(): void
+    {
+        $this->assertSame(3, LuEmoji::length("a\r\nb"));
+        $this->assertSame(3, LuEmoji::length("a\rb"));
+        $me = $this->member('我');
+        $other = $this->member('朋友');
+        $this->befriend($me, $other);
+        $d = $this->diary($other, '內容');
+
+        // 490 字＋10 個 \r\n＝500 字：收；存成 \n
+        $body = str_repeat(str_repeat('好', 49) . "\r\n", 10);
+        $this->assertSame(500, LuEmoji::length($body));
+        $this->actingAs($me)->post(route('diaries.comments.store', $d), ['body' => $body, 'from' => 'show'])->assertSessionHasNoErrors();
+        $saved = DiaryComment::where('diary_id', $d->id)->value('body');
+        $this->assertStringNotContainsString("\r", $saved);
+
+        $this->actingAs($me)->post('/diaries', ['title' => '換行', 'body' => "第一行\r\n第二行", 'visibility' => 'public'])->assertSessionHasNoErrors();
+        $this->assertSame("第一行\n第二行", Diary::where('title', '換行')->value('body'));
+        $this->actingAs($me)->patchJson(route('diaries.draft.patch'), ['title' => '草稿換行', 'body' => "甲\r\n乙", 'visibility' => 'public', 'is_prayer' => '0', 'draft_token' => 'tokenCrlf'])->assertOk();
+        $this->assertSame("甲\n乙", \App\Models\DiaryDraft::where('user_id', $me->id)->value('body'));
+    }
+
+    // 小布第 3 項：只有白名單代碼算 1 字；格式對但不認得的照字元數算（不然可以用超長假代碼塞爆）
+    public function test_unknown_codes_count_by_characters(): void
+    {
+        $this->assertSame(14, LuEmoji::length('[lu:char-nope]'));
+        $this->assertSame(1, LuEmoji::length('[lu:char-amen]'));
+        $fake = '[lu:char-' . str_repeat('a', 50) . ']';
+        $this->assertSame(60, LuEmoji::length($fake));
+
+        $me = $this->member('我');
+        $other = $this->member('朋友');
+        $this->befriend($me, $other);
+        $d = $this->diary($other, '內容');
+        // 10 個假代碼＝600 字 > 500：擋
+        $this->actingAs($me)->post(route('diaries.comments.store', $d), ['body' => str_repeat($fake, 10), 'from' => 'show'])->assertSessionHasErrors('body');
+        // 486 字＋不認得的 14 字＝500：收；再多 1 字擋
+        $this->actingAs($me)->post(route('diaries.comments.store', $d), ['body' => str_repeat('好', 486) . '[lu:char-nope]', 'from' => 'show'])->assertSessionHasNoErrors();
+        $this->actingAs($me)->post(route('diaries.comments.store', $d), ['body' => str_repeat('好', 487) . '[lu:char-nope]', 'from' => 'show'])->assertSessionHasErrors('body');
+        $this->assertSame(1, DiaryComment::where('diary_id', $d->id)->count());
+    }
 }

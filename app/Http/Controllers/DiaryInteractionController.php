@@ -85,7 +85,7 @@ class DiaryInteractionController extends Controller
             return redirect()->to($to)->withErrors($v, $fromWall ? 'comment' . $diary->id : 'default')->withInput();
         }
 
-        $comment = new DiaryComment(['body' => $v->validated()['body']]);
+        $comment = new DiaryComment(['body' => \App\Support\LuEmoji::normalize($v->validated()['body'])]);
         $comment->forceFill(['diary_id' => $diary->id, 'user_id' => $request->user()->id])->save();
         if (! $diary->isOwnedBy($request->user())) {
             Points::interact($request->user(), 'comment', 'c' . $comment->id); // 留言 +1，每天最多 3 次；自己的日記不算（D-13）

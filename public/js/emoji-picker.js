@@ -7,7 +7,12 @@
 // 字數：一個表情算 1 字（window.luLen；後端 App\Rules\LuMax／LuEmoji::length 同規則）。
 (function () {
     var RE = /\[lu:(?:char|obj)-[a-z_]+\]/g;
-    window.luLen = function (s) { return Array.from(String(s).replace(RE, '★')).length; };
+    var KNOWN = {}; // 整頁的白名單（所有面板上的代碼）；luLen 只把這些算 1 字（小布 12/23 審查第 3 項：不認得的照字元數算，跟後端 LuEmoji::length 一致）
+    Array.prototype.forEach.call(document.querySelectorAll('.emoji-panel [data-emoji]'), function (b) { KNOWN[b.getAttribute('data-emoji')] = true; });
+    // 換行一律算 1 字（\r\n、\r 先換成 \n；後端 LuEmoji::normalize 同規則，小布第 2 項）
+    window.luLen = function (s) {
+        return Array.from(String(s).replace(/\r\n?/g, '\n').replace(RE, function (m) { return KNOWN[m] ? '★' : m; })).length;
+    };
     if (!window.getSelection) { return; }
     document.documentElement.classList.add('lu-emoji-js'); // 首頁牆快速留言的表情鈕靠這個 class 才露出（沒 JS 不出現）
 
@@ -83,7 +88,9 @@
                 } else if (c.nodeType === 1) {
                     var block = /^(DIV|P|LI)$/.test(c.nodeName);
                     if (block && out !== '' && out.slice(-1) !== '\n') { out += '\n'; }
-                    out += ser(c);
+                    var inner = ser(c);
+                    // 空的區塊（<div><br></div>）是一個空行：contenteditable=true 或 Android 按 Enter 時會出現（小布第 6 項）
+                    out += (block && inner === '') ? '\n' : inner;
                     if (block && c.nextSibling && out.slice(-1) !== '\n') { out += '\n'; }
                 }
             }
@@ -145,6 +152,18 @@
             if (t !== '') { insertFrag(nodes(t), window.luLen(t)); }
         });
         ed.addEventListener('drop', function (e) { e.preventDefault(); });
+        // 複製／剪下：text/plain 放代碼（框內貼回來還是表情；小布第 5 項）
+        function copyOut(e, cut) {
+            var s = window.getSelection();
+            if (!s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode) || !e.clipboardData) { return; }
+            var holder = document.createElement('div');
+            holder.appendChild(s.getRangeAt(0).cloneContents());
+            e.clipboardData.setData('text/plain', ser(holder));
+            e.preventDefault();
+            if (cut) { s.getRangeAt(0).deleteContents(); sync(); }
+        }
+        ed.addEventListener('copy', function (e) { copyOut(e, false); });
+        ed.addEventListener('cut', function (e) { copyOut(e, true); });
         ed.addEventListener('beforeinput', function (e) {
             if (/^format/.test(e.inputType)) { e.preventDefault(); return; } // 粗體、斜體等快捷鍵
             // 打字到上限就不再收（中文選字中的不能擋，送出時後端會再檢查）

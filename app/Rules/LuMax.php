@@ -24,7 +24,7 @@ final class LuMax implements ValidationRule
 
             return;
         }
-        if (strlen($value) > $this->maxBytes) {
+        if (strlen(LuEmoji::normalize($value)) > $this->maxBytes) {
             $fail(':attribute太長了，請分成幾次寫。');
         }
     }
