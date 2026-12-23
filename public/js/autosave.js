@@ -141,7 +141,12 @@
             var key = names.join(' '), sent = JSON.stringify(body);
             // 停手存過、離開欄位又觸發一次：內容一樣就不再送。
             // 改錯跳紅字後又改回已存好的值，也會走到這裡：伺服器上就是這個值，紅字要清掉（小雙 12/23 PR #34 附記）
-            if (lastSaved[key] === sent) { names.forEach(function (n) { setError(n, ''); }); return; }
+            if (lastSaved[key] === sent) {
+                names.forEach(function (n) { setError(n, ''); });
+                // 422 跳的「沒有存到」提示不會自己收：整張表單都沒有紅字了才收，別組欄位的失敗提示要留著（小布 12/23 審 3680fec）
+                if (toast && toast.getAttribute('data-sticky') === '1' && !form.querySelector('[aria-invalid="true"]')) { toast.hidden = true; }
+                return;
+            }
             busy[key] = true;
             function next() {
                 busy[key] = false;

@@ -60,7 +60,10 @@ class AutosaveTest extends TestCase
     public function test_autosave_clears_stale_error_when_value_returns_to_saved(): void
     {
         $js = file_get_contents(public_path('js/autosave.js'));
-        $this->assertStringContainsString("if (lastSaved[key] === sent) { names.forEach(function (n) { setError(n, ''); }); return; }", $js);
+        // 取出「內容跟上次一樣」那個 if 區塊，鎖住裡面兩件事：清紅字、表單沒紅字了才收「沒有存到」提示（小布 12/23 審）
+        $this->assertSame(1, preg_match('/if \(lastSaved\[key\] === sent\) \{(.*?)\n\s*return;\s*\}/s', $js, $m), '找不到略過送出的區塊');
+        $this->assertStringContainsString("names.forEach(function (n) { setError(n, ''); });", $m[1]);
+        $this->assertStringContainsString("!form.querySelector('[aria-invalid=\"true\"]')) { toast.hidden = true; }", $m[1]);
     }
 
     public function test_pages_have_autosave_hooks_and_guest_cannot_patch(): void
