@@ -4,7 +4,7 @@
 
 @section('content')
 <h1>聯絡我們的來信</h1>
-<p class="meta">信也會寄到 {{ config('loveuno.contact_email') }}；這裡是備份，回完信按「標成處理過了」。</p>
+<p class="meta">信也會寄到 {{ config('loveuno.contact_email') }}；這裡是備份。可以直接在這裡回信（從愛諾園寄出，對方看不到您自己的信箱），回了信就算處理過了；不用回的按「標成處理過了」。</p>
 <section aria-labelledby="open-title">
     <h2 id="open-title">還沒處理（{{ $open->count() }}）</h2>
     @forelse ($open as $m)
@@ -17,6 +17,13 @@
                 <dt>時間</dt><dd>{{ $m->created_at->shown()->format('Y/n/j H:i') }}</dd>
             </dl>
             <p class="prose">{!! nl2br(e($m->body)) !!}</p>
+            <form method="POST" action="{{ route('admin.contacts.reply', $m) }}" class="feedback-reply-form">
+                @csrf
+                <input type="hidden" name="reply_for" value="{{ $m->id }}">
+                <label for="reply-{{ $m->id }}">回信（寄 Email 到 {{ $m->email }}）</label>
+                <textarea id="reply-{{ $m->id }}" name="reply" rows="4" maxlength="1000" required>{{ (string) old('reply_for') === (string) $m->id && is_string(old('reply')) ? old('reply') : '' }}</textarea>
+                <button type="submit" class="button button-secondary">寄出回信<span class="visually-hidden">（第 {{ $m->id }} 封）</span></button>
+            </form>
             <form method="POST" action="{{ route('admin.contacts.handle', $m) }}">
                 @csrf
                 <button type="submit" class="button">標成處理過了<span class="visually-hidden">（第 {{ $m->id }} 封）</span></button>
@@ -30,7 +37,15 @@
     <h2 id="done-title">最近處理過的</h2>
     <ul class="plain-list">
         @foreach ($done as $m)
-            <li>第 {{ $m->id }} 封 {{ $m->subjectLabel() }}・{{ $m->name }}・{{ $m->handled_at->shown()->format('Y/n/j') }}</li>
+            <li>
+                第 {{ $m->id }} 封 {{ $m->subjectLabel() }}・{{ $m->name }}・{{ $m->handled_at->shown()->format('Y/n/j') }}
+                @if ($m->replied_at)
+                    <div class="feedback-reply">
+                        <p class="meta">{{ $m->replier?->name ?? '（已移除的管理員）' }} 在 {{ $m->replied_at->shown()->format('Y/n/j H:i') }} 回信了：</p>
+                        <p class="prose">{!! nl2br(e($m->reply_body)) !!}</p>
+                    </div>
+                @endif
+            </li>
         @endforeach
     </ul>
 </section>
