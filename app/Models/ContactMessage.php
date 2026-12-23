@@ -14,12 +14,17 @@ class ContactMessage extends Model
 
     protected function casts(): array
     {
-        return ['handled_at' => 'datetime'];
+        return ['handled_at' => 'datetime', 'replied_at' => 'datetime'];
     }
 
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function replier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'replied_by');
     }
 
     public function subjectLabel(): string
