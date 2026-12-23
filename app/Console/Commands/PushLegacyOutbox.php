@@ -39,6 +39,13 @@ class PushLegacyOutbox extends Command
         return preg_replace('/[\x{10000}-\x{10FFFF}]/u', '□', (string) $s);
     }
 
+    // 舊站存法（member/write_diary.php 56 行、profile1.php 147 行）：CRLF 整個換成 <br>、不留換行。
+    // nl2br 會留著原本的換行（<br>\n），反向匯出把 <br> 再變成換行 → 來回一趟換行加倍。
+    public static function legacyHtml(?string $s): string
+    {
+        return str_replace(["\r\n", "\r", "\n"], '<br>', e(self::fit($s)));
+    }
+
     // 舊站表單的範圍（member/profile2.php：年齡 18～99、身高 90～220、體重 30～200）；ImportLegacyExport 也用
     public const HOPE_RANGE = ['age' => [18, 99], 'height' => [90, 220], 'weight' => [30, 200]];
 
@@ -142,7 +149,7 @@ class PushLegacyOutbox extends Command
                     if (array_key_exists($new, $p)) $set[$old] = self::fit($p[$new]);
                 }
                 if (array_key_exists('church_visible', $p)) $set['church_show'] = $p['church_visible'] ? 1 : 0;
-                if (array_key_exists('intro', $p)) $set['intro'] = nl2br(e(self::fit($p['intro'])), false); // 舊站存 <br>
+                if (array_key_exists('intro', $p)) $set['intro'] = self::legacyHtml($p['intro']); // 舊站存 <br>
                 $set += self::hopeFields($p);
                 if ($set === []) {
                     return 'skip：沒有要回寫的欄位';
@@ -175,10 +182,10 @@ class PushLegacyOutbox extends Command
 
                     return "diary#{$lid} 隱藏";
                 }
-                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => nl2br(e(self::fit($p['body'] ?? '')), false),
+                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyHtml($p['body'] ?? ''),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
                 // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
-                // e() 讓引號變 6 倍、nl2br 讓換行變 5 倍，新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
+                // e() 讓引號變 6 倍、換行變 <br>（4 倍），新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
                 // 照既有流程記 last_error、重試 5 次後 failed 交人工（小布 12/23 複審 65a430f 第 1 項）
                 foreach (['subject', 'content'] as $col) {
                     if (strlen($row[$col]) > self::LEGACY_TEXT_MAX) {
