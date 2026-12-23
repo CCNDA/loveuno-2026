@@ -25,7 +25,7 @@
                         @if ($diary->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif
                         @if ($diary->isHidden())・<span class="tag tag-hidden">管理員已隱藏，別人看不到</span>@endif
                     </p>
-                    <p class="excerpt">{{ \Illuminate\Support\Str::limit($diary->body, 90) }}</p>
+                    <p class="excerpt">{{ \Illuminate\Support\Str::limit(\App\Support\LuEmoji::plain($diary->body), 90) }}</p>
                     @include('diaries.partials.interact', ['d' => $diary, 'from' => 'list', 'page' => $diaries->currentPage()])
                 </article>
             </li>

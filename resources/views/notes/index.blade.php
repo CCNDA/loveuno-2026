@@ -130,7 +130,7 @@
                     <textarea id="body" name="body" rows="4" maxlength="1000" required data-count
                               aria-describedby="{{ trim('body-hint body-count' . ($errors->has('body') ? ' body-error' : '')) }}"
                               @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
-                    <p id="body-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('body', '')) }}</span>/1000</p>
+                    <p id="body-count" class="char-count" aria-live="off"><span>{{ \App\Support\LuEmoji::length(old('body', '')) }}</span>/1000</p>
                     @include('partials.emoji-picker', ['for' => 'body'])
                     @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
                 </div>
@@ -156,7 +156,7 @@
                     <textarea id="body" name="body" rows="4" maxlength="1000" required data-count
                               aria-describedby="{{ trim('body-hint body-count' . ($errors->has('body') ? ' body-error' : '')) }}"
                               @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
-                    <p id="body-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('body', '')) }}</span>/1000</p>
+                    <p id="body-count" class="char-count" aria-live="off"><span>{{ \App\Support\LuEmoji::length(old('body', '')) }}</span>/1000</p>
                     @include('partials.emoji-picker', ['for' => 'body'])
                     @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
                 </div>

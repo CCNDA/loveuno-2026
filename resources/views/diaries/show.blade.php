@@ -4,6 +4,7 @@
 
 @section('content')
 <script src="{{ asset('js/owner-menu.js') }}?v={{ $appVersion }}" defer></script>
+<script src="{{ asset('js/emoji-picker.js') }}?v={{ $appVersion }}" defer></script>
 {{-- 剛存好的那一次：確認卡片（跟「聯絡單已送出」同一種 .sent-card），告訴他存好了、誰看得到、接下來可以去哪。
      公測回饋 2026-12-04「日記的儲存網頁顯示太過平凡」；重新整理就不再出現 --}}
 @if (session('diary_saved'))
@@ -41,7 +42,7 @@
         @endif
     </header>
     <h1>{{ $diary->title }}</h1>
-    <div class="diary-body">{!! nl2br(\App\Support\Linkify::html($diary->body)) !!}</div>
+    <div class="diary-body">{!! nl2br(\App\Support\LuEmoji::rich($diary->body)) !!}</div>
     @if ($diary->imageVisibleTo(auth()->user()))
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
         <a class="diary-image-link" href="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), false) }}" data-zoom-href>
@@ -91,6 +92,7 @@
                       aria-describedby="body-hint @error('body') body-error @enderror"
                       @error('body') aria-invalid="true" @enderror>{{ old('body') }}</textarea>
             @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
+            @include('partials.emoji-picker', ['for' => 'body'])
         </div>
         <button type="submit" class="button">送出留言</button>
     </form>
@@ -111,12 +113,12 @@
                             <time class="meta" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
                             @if ($c->isHidden())<span class="tag tag-hidden">管理員已隱藏，別人看不到</span>@endif
                         </p>
-                        <p class="comment-body">{!! nl2br(\App\Support\Linkify::html($c->body)) !!}</p>
+                        <p class="comment-body">{!! nl2br(\App\Support\LuEmoji::rich($c->body)) !!}</p>
                         @if ($c->deletableBy(auth()->user()))
                             <form method="POST" action="{{ route('diaries.comments.destroy', [$diary, $c]) }}">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="icon-action"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪掉這則留言</span><span class="visually-hidden" data-no-ui-terms>（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit($c->body, 20) }}）</span></button>
+                                <button type="submit" class="icon-action"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪掉這則留言</span><span class="visually-hidden" data-no-ui-terms>（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit(\App\Support\LuEmoji::plain($c->body), 20) }}）</span></button>
                             </form>
                         @endif
                     </div>
