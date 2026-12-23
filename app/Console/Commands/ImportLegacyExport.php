@@ -635,8 +635,9 @@ class ImportLegacyExport extends Command
         if ($fromMail !== $stage) {
             // 只靠 check_status（沒有對得上的信）：時間只能用舊站最後登入，上面的「寄後登入」比不出來，
             // 改成看最後登入真的已經超過那一段的天數（小布 12/23 審 15bbab6：check_status 3＋最近登入會被誤帶）
+            // 邊界跟 members:inactive-stages 的 window() 一樣算到那天結束（小雙 12/24 審 a79bae0：原本嚴最多 24 小時）
             $min = [1 => 180, 2 => 365, 3 => 730][$cs] ?? null;
-            if ($login === null || $min === null || $login->gt(now()->subDays($min))) {
+            if ($login === null || $min === null || $login->gt(now()->subDays($min)->endOfDay())) {
                 return null;
             }
         }
