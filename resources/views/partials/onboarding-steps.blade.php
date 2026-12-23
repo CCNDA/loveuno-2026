@@ -11,26 +11,26 @@
     @endforeach
 </ol>
 @isset($sub)
+    {{-- 打勾、連結照實際進度（小雙 12/23）：手打網址跳到後面的頁不會把沒填的標成完成；點回前面時後面已完成的也打勾、可點 --}}
+    @php($subRoutes = [1 => 'profile.edit', 2 => 'profile.intro', 3 => 'center.preferences'])
+    @php($subLabels = [1 => '個人資料', 2 => '自我介紹', 3 => '交友條件'])
+    @php($progress = auth()->check() ? (array_search(\App\Support\Onboarding::nextRoute(auth()->user()), $subRoutes, true) ?: 1) : $sub)
     <p class="hint onboard-note">
-        @php($subRoutes = [1 => 'profile.edit', 2 => 'profile.intro', 3 => 'center.preferences'])
-        @foreach ([1 => '個人資料', 2 => '自我介紹', 3 => '交友條件'] as $n => $label)
+        @foreach ($subLabels as $n => $label)
             @if ($n > 1)
                 →
             @endif
             @if ($n === $sub)
-                <strong aria-current="step">{{ $label }}</strong>
-            @elseif ($n < $sub)
+                <strong aria-current="step">{{ $label }}</strong>@if ($n < $progress)<span aria-hidden="true">✓</span><span class="visually-hidden">（完成）</span>@endif
+            @elseif ($n < $progress)
                 <a href="{{ route($subRoutes[$n]) }}">{{ $label }}</a><span aria-hidden="true">✓</span><span class="visually-hidden">（完成，可以點回去看）</span>
             @else
                 {{ $label }}
             @endif
         @endforeach
     </p>
-    @auth
-        @php($nextSub = array_search(\App\Support\Onboarding::nextRoute(auth()->user()), $subRoutes, true))
-        @if ($nextSub !== false && $nextSub > $sub && ! \App\Support\Onboarding::done(auth()->user()))
-            <p class="onboard-note"><a href="{{ route($subRoutes[$nextSub]) }}" data-onboard-next>這頁改好了，繼續下一步：{{ [1 => '個人資料', 2 => '自我介紹', 3 => '交友條件'][$nextSub] }} →</a></p>
-        @endif
-    @endauth
+    @if ($progress > $sub && auth()->check() && ! \App\Support\Onboarding::done(auth()->user()))
+        <p class="onboard-note"><a href="{{ route($subRoutes[$progress]) }}" data-onboard-next>這頁改好了，繼續下一步：{{ $subLabels[$progress] }} →</a></p>
+    @endif
 @endisset
 <p class="hint onboard-note">三步都完成，帳號才會開通。</p>

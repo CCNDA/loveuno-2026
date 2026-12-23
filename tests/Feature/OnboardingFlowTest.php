@@ -192,7 +192,7 @@ class OnboardingFlowTest extends TestCase
 
     public function test_existing_and_admin_accounts_are_not_blocked(): void
     {
-        $old = User::factory()->create(); // 預設已開通（等同 migration 補值）
+        $old = User::factory()->create(['name' => '舊會員甲']); // 預設已開通（等同 migration 補值）；暱稱限 20 字，固定名字（小雙 12/23：Faker 長名字 CI 偶發紅）
         Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1985]);
         $this->actingAs($old)->get('/notes')->assertOk();
 
@@ -213,7 +213,7 @@ class OnboardingFlowTest extends TestCase
     // 熊叔叔 12/21 按甲：舊帳號不擋，登入後上方提醒缺什麼、可以關掉、填齊就不再出現
     public function test_existing_member_sees_dismissible_nudge_until_filled(): void
     {
-        $old = User::factory()->create();
+        $old = User::factory()->create(['name' => '舊會員乙']);
         Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980] + $this->validOptions()); // 個人資料齊、自我介紹沒寫（像舊站匯入）
         $html = $this->actingAs($old)->get('/notes')->assertOk()->getContent();
         $this->assertStringContainsString('class="profile-nudge"', $html);
@@ -241,7 +241,7 @@ class OnboardingFlowTest extends TestCase
 
     public function test_nudge_points_to_profile_page_when_profile_fields_missing_and_skips_admin(): void
     {
-        $old = User::factory()->create();
+        $old = User::factory()->create(['name' => '舊會員丙']);
         Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980]);
         $html = $this->actingAs($old)->get('/notes')->getContent();
         $this->assertStringContainsString('您的檔案還缺：信仰、婚姻狀況', $html);
@@ -400,7 +400,7 @@ class OnboardingFlowTest extends TestCase
     // 三步都完成的舊會員：登入、改自我介紹、改個人資料都照舊，不會被帶去交友條件
     public function test_opened_member_is_not_pulled_into_onboarding(): void
     {
-        $old = User::factory()->create(['password' => 'secret-pass-1']);
+        $old = User::factory()->create(['name' => '舊會員丁', 'password' => 'secret-pass-1']); // 會打 profile.update：暱稱固定在 20 字內（小雙 12/23 CI 紅燈）
         Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980] + $this->validOptions() + $this->introForm());
         $this->post(route('login.store'), ['email' => $old->email, 'password' => 'secret-pass-1']);
         $this->get(route('home'))->assertOk(); // 交友條件沒存過也不擋（只有提醒條）
@@ -414,7 +414,7 @@ class OnboardingFlowTest extends TestCase
     // 小布 12/23 審查 1：舊站匯入的已開通會員，交友條件有填但沒有存檔時間（匯入不補 preferences_saved_at）→ 不提醒交友條件，跟認識朋友的判斷一樣
     public function test_imported_member_with_legacy_preferences_gets_no_preferences_nudge(): void
     {
-        $old = User::factory()->create();
+        $old = User::factory()->create(['name' => '舊會員戊']);
         Profile::create(['user_id' => $old->id, 'gender' => '男', 'birth_year' => 1980, 'pref_place' => '台北市'] + $this->validOptions() + $this->introForm());
         $this->assertNull($old->profile->preferences_saved_at);
         $this->assertStringNotContainsString('class="profile-nudge"', $this->actingAs($old)->get('/notes')->assertOk()->getContent());
@@ -447,10 +447,10 @@ class OnboardingFlowTest extends TestCase
         $this->assertStringContainsString('<a href="' . route('profile.intro') . '">自我介紹</a>', $html);
         $this->assertStringContainsString('<strong aria-current="step">交友條件</strong>', $html);
         $this->assertStringNotContainsString('data-onboard-next', $html); // 已經在最後一步
-        // 點回個人資料：不被導走；目前那步不給連結、還沒到的也不給
+        // 點回個人資料：不被導走；目前那步不給連結、還沒完成的也不給
         $html = $this->actingAs($u)->get(route('profile.edit'))->assertOk()->getContent();
         $this->assertStringContainsString('<strong aria-current="step">個人資料</strong>', $html);
-        $this->assertStringNotContainsString('<a href="' . route('profile.intro') . '">自我介紹</a>', $html);
+        $this->assertStringContainsString('<a href="' . route('profile.intro') . '">自我介紹</a>', $html); // 已完成的照進度可點（小雙 12/23）
         $this->assertStringNotContainsString('<a href="' . route('center.preferences') . '">交友條件</a>', $html);
         $this->assertStringContainsString('繼續下一步：交友條件', $html); // 自動存檔頁沒有存檔鈕，給一條回去的路
         // 自動存檔改一欄：不彈走、不開通
@@ -470,5 +470,23 @@ class OnboardingFlowTest extends TestCase
         $html = $this->actingAs($new)->get(route('profile.edit'))->assertOk()->getContent();
         $this->assertStringNotContainsString('data-onboard-next', $html);
         $this->assertStringNotContainsString('<a href="' . route('profile.intro') . '">', $html);
+    }
+
+    // 小雙 12/23：步驟條照實際進度打勾，不照現在在第幾頁
+    public function test_step_bar_follows_actual_progress(): void
+    {
+        // 第 1 步還沒填完、手打交友條件網址：前兩步不能標成完成、也不給連結
+        $new = $this->newMember();
+        $html = $this->actingAs($new)->get(route('center.preferences'))->assertOk()->getContent();
+        $this->assertStringContainsString('<strong aria-current="step">交友條件</strong>', $html);
+        $this->assertStringNotContainsString('<a href="' . route('profile.edit') . '">個人資料</a>', $html);
+        $this->assertStringNotContainsString('<span aria-hidden="true">✓</span>', $html); // 小步都沒打勾
+        $this->assertStringNotContainsString('data-onboard-next', $html);
+        // 走到第 3 步的人點回第 1 步：自我介紹已完成，要打勾、可以點
+        $this->flushSession();
+        $u = $this->newMember($this->validOptions() + $this->introForm());
+        $html = $this->actingAs($u)->get(route('profile.edit'))->assertOk()->getContent();
+        $this->assertStringContainsString('<a href="' . route('profile.intro') . '">自我介紹</a>', $html);
+        $this->assertStringNotContainsString('<a href="' . route('center.preferences') . '">交友條件</a>', $html); // 還沒完成的不給連結
     }
 }
