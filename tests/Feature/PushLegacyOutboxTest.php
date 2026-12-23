@@ -185,6 +185,36 @@ class PushLegacyOutboxTest extends TestCase
         $this->assertSame(0, DB::connection('legacy')->table('relationship')->count());
     }
 
+    // 小布 12/23 複審 65a430f 第 1 項：舊站 TEXT 放不下的不能被安靜截斷還標 sent
+    public function test_diary_too_long_for_legacy_text_is_error_not_truncated(): void
+    {
+        $u = $this->legacyMember(1000509);
+        // 一個 " 經 e() 變 &quot;（6 位元組）：10922 個＝65532 剛好放得下
+        $ok = Diary::forceCreate(['user_id' => $u->id, 'title' => '剛好', 'body' => str_repeat('"', 10922), 'visibility' => 'public', 'published_on' => now()->toDateString()]);
+        $this->push();
+        $this->assertSame('sent', DB::table('legacy_outbox')->where('model', 'Diary')->where('record_id', (string) $ok->id)->value('status'));
+        $this->assertSame(65532, strlen(DB::connection('legacy')->table('diary')->where('subject', '剛好')->value('content')));
+
+        // 多一個就超過 65535：不寫舊站、記原因、照既有重試 5 次後 failed
+        $big = Diary::forceCreate(['user_id' => $u->id, 'title' => '太長', 'body' => str_repeat('"', 10923), 'visibility' => 'public', 'published_on' => now()->toDateString()]);
+        $this->artisan('legacy:push-outbox')->assertFailed();
+        $row = DB::table('legacy_outbox')->where('model', 'Diary')->where('record_id', (string) $big->id)->first();
+        $this->assertSame('pending', $row->status);
+        $this->assertStringContainsString('65538', $row->last_error);
+        $this->assertSame(0, DB::connection('legacy')->table('diary')->where('subject', '太長')->count(), '沒有寫進舊站（不會被截斷）');
+        for ($i = 2; $i <= 5; $i++) {
+            $this->artisan('legacy:push-outbox')->assertFailed();
+        }
+        $row = DB::table('legacy_outbox')->where('id', $row->id)->first();
+        $this->assertSame(['failed', 5], [$row->status, (int) $row->attempts]);
+        $this->assertNull(Diary::find($big->id)->legacy_id);
+
+        // 已經在舊站的一篇改到太長：舊站保留原文，不被截斷版蓋掉
+        $ok->update(['body' => str_repeat("\n", 13200)]); // nl2br：每個換行變 <br>\n（5 位元組）＝66000
+        $this->artisan('legacy:push-outbox')->assertFailed();
+        $this->assertSame(65532, strlen(DB::connection('legacy')->table('diary')->where('subject', '剛好')->value('content')));
+    }
+
     public function test_new_only_account_skipped_and_errors_retry_then_fail(): void
     {
         $newOnly = User::factory()->create(['legacy_id' => null]);

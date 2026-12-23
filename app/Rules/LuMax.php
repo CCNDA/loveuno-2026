@@ -10,7 +10,9 @@ use Illuminate\Contracts\Validation\ValidationRule;
 // 前端 js/emoji-picker.js 的 luLen 與字數計數用同一條規則；另外擋實際位元組（資料庫 TEXT 欄位 65535 位元組），代碼很長時不會寫爆欄位。
 final class LuMax implements ValidationRule
 {
-    public function __construct(private int $max, private int $maxBytes = 60000)
+    public const MAX_BYTES = 60000; // 寫日記的表單把這個數字給前端計數器（js/write-dialog.js），超過就先提示
+
+    public function __construct(private int $max, private int $maxBytes = self::MAX_BYTES)
     {
     }
 

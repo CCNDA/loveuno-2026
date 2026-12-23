@@ -2,11 +2,39 @@
 (function () {
     // 字數：一個愛諾園表情代碼算 1 字（js/emoji-picker.js 的 luLen；emoji-picker.js 比較晚載入，所以用的時候才查）
     function luLen(v) { return window.luLen ? window.luLen(v) : Array.from(v).length; }
-    Array.prototype.forEach.call(document.querySelectorAll('[data-count]'), function (el) {
+    // 位元組上限（後端 App\Rules\LuMax 的 60000）：表情代碼、標點很多時字數沒到也可能超過，
+    // 計數器旁邊直接寫出來，不要等到發佈或自動存草稿被擋才知道（小布 12/23 複審第 4 項）
+    function count(el) {
         var out = document.getElementById(el.id + '-count');
         if (!out) { return; }
-        var n = out.querySelector('span');
-        el.addEventListener('input', function () { n.textContent = luLen(el.value); });
+        out.querySelector('span').textContent = luLen(el.value);
+        var maxBytes = parseInt(el.getAttribute('data-max-bytes'), 10);
+        if (!(maxBytes > 0) || typeof TextEncoder !== 'function') { return; }
+        var over = new TextEncoder().encode(el.value.replace(/\r\n?/g, '\n')).length > maxBytes;
+        var warn = document.getElementById(el.id + '-bytes');
+        if (!warn && over) {
+            warn = document.createElement('p');
+            warn.id = el.id + '-bytes';
+            warn.className = 'field-error';
+            warn.setAttribute('role', 'status');
+            warn.textContent = el.getAttribute('data-max-bytes-msg') || '';
+            out.parentNode.insertBefore(warn, out.nextSibling);
+        }
+        if (warn) { warn.hidden = !over; }
+        out.classList.toggle('is-over', over);
+        var targets = [el];
+        if (el.luEditor) { targets.push(el.luEditor.ed); }
+        targets.forEach(function (t) {
+            var d = (t.getAttribute('aria-describedby') || '').split(' ').filter(function (x) { return x && x !== el.id + '-bytes'; });
+            if (over) { d.push(el.id + '-bytes'); t.setAttribute('aria-invalid', 'true'); } else if (t.getAttribute('data-bytes-invalid')) { t.removeAttribute('aria-invalid'); }
+            t.toggleAttribute('data-bytes-invalid', over);
+            if (d.length) { t.setAttribute('aria-describedby', d.join(' ')); } else { t.removeAttribute('aria-describedby'); }
+        });
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-count]'), function (el) {
+        if (!document.getElementById(el.id + '-count')) { return; }
+        el.addEventListener('input', function () { count(el); });
+        if (el.hasAttribute('data-max-bytes')) { count(el); } // 送出被擋回來（old 值）時一進頁面就看得到
     });
     var dlg = document.getElementById('write-dialog');
     if (!dlg || typeof dlg.showModal !== 'function') { return; } // 沒有 <dialog> 的舊瀏覽器：連結照舊到寫心情日記頁
@@ -20,7 +48,7 @@
         t.value = d.title || ''; b.value = d.body || '';
         if (b.luEditor) { b.luEditor.refresh(); } // 內文是表情編輯框（js/emoji-picker.js）：草稿存的是代碼，帶回時換成圖
         var v = document.getElementById('w-visibility'); if (v && d.visibility) { v.value = d.visibility; }
-        [t, b].forEach(function (el) { var out = document.getElementById(el.id + '-count'); if (out) { out.querySelector('span').textContent = luLen(el.value); } });
+        [t, b].forEach(count);
         if (note) { note.textContent = '已經帶入您今天 ' + d.time + ' 自動存的草稿（只有您自己看得到，今天半夜 12 點前沒發佈會自動清掉）。不要了就把標題和內文清空。'; }
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-write-dialog]'), function (a) {

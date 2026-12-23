@@ -155,7 +155,7 @@
         // 複製／剪下：text/plain 放代碼（框內貼回來還是表情；小布第 5 項）
         function copyOut(e, cut) {
             var s = window.getSelection();
-            if (!s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode) || !e.clipboardData) { return; }
+            if (!s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode) || !ed.contains(s.focusNode) || !e.clipboardData) { return; } // 選取兩端都要在框裡（小布複審第 6 項）
             var holder = document.createElement('div');
             holder.appendChild(s.getRangeAt(0).cloneContents());
             e.clipboardData.setData('text/plain', ser(holder));
@@ -166,16 +166,28 @@
         ed.addEventListener('cut', function (e) { copyOut(e, true); });
         ed.addEventListener('beforeinput', function (e) {
             if (/^format/.test(e.inputType)) { e.preventDefault(); return; } // 粗體、斜體等快捷鍵
+            // Enter 沒被 keydown 接到的（Android 鍵盤 keydown 常是 keyCode 229 / key "Unidentified"，小布複審第 5 項）：
+            // 換行的 beforeinput 一定會來，在這裡做一樣的事（單行送出、多行插 <br>）。keydown 接到的已經 preventDefault，不會再來這裡。
+            // 選字中的換行（多行框）交給瀏覽器確認選字；單行框一律當送出
+            if ((e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') && (single || !e.isComposing)) {
+                e.preventDefault();
+                enter();
+                return;
+            }
             // 打字到上限就不再收（中文選字中的不能擋，送出時後端會再檢查）
-            if ((e.inputType === 'insertText' || e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak')
+            if (e.inputType === 'insertText'
                 && !e.isComposing && window.luLen(field.value) >= max && window.getSelection().isCollapsed) {
                 e.preventDefault();
             }
         });
         ed.addEventListener('keydown', function (e) {
-            if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) { return; }
+            if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) { return; } // 選字中的 Enter 是確認選字；229 交給 beforeinput
             e.preventDefault();
+            enter();
+        });
+        function enter() {
             if (single) { // 單行（首頁牆快速留言）：Enter 跟原本的 input 一樣送出
+                composing = false;
                 sync();
                 if (field.form) { field.form.requestSubmit ? field.form.requestSubmit() : field.form.submit(); }
                 return;
@@ -196,7 +208,7 @@
             s.removeAllRanges();
             s.addRange(r);
             sync();
-        });
+        }
         if (field.form) { field.form.addEventListener('submit', function () { composing = false; sync(); }, true); }
 
         var api = {

@@ -116,7 +116,7 @@
                             <form method="POST" action="{{ route('diaries.comments.destroy', [$diary, $c]) }}">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="icon-action"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪掉這則留言</span><span class="visually-hidden" data-no-ui-terms>（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit($c->body, 20) }}）</span></button>
+                                <button type="submit" class="icon-action"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪掉這則留言</span><span class="visually-hidden" data-no-ui-terms>（{{ $c->user->name }}：{{ \Illuminate\Support\Str::limit(\App\Support\LuEmoji::plain($c->body), 20) }}）</span></button>
                             </form>
                         @endif
                     </div>
