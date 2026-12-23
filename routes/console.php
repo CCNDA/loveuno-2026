@@ -57,34 +57,40 @@ Schedule::command('thumbs:prune')->dailyAt('03:50');
 
 // 本機已經做好的縮圖補推上 R2（照片直接給 R2 網址以前做的；12/15 會議三-11）。推過的有記號檔，重跑只推沒推過的。
 // 頭像小圖（320×320）瀏覽器留 7 天，其他（相簿格子、日記附圖）1 小時，跟 PhotoStore::pushThumb 一樣
-Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部}', function () {
-    if (! \App\Support\PhotoUrl::signable()) {
-        $this->error('avatars 磁碟不是 s3（或 LOVEUNO_PHOTO_DIRECT=false），不用推。');
-
-        return 1;
-    }
+Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部} {--list-orphans : 列出已經推上 R2、但原圖已刪的縮圖 key（只列不刪）}', function () {
+    if (! \App\Support\PhotoUrl::signable()) { $this->error('avatars 磁碟不是 s3（或 LOVEUNO_PHOTO_DIRECT=false），不用推。'); return 1; }
     $disk = \Illuminate\Support\Facades\Storage::disk('local');
     $limit = (int) $this->option('limit');
-    [$pushed, $failed, $skipped] = [0, 0, 0];
+    // 原圖已刪的縮圖不推（小布 PR #18 審查第 5 點）：先從資料庫算出還用得到的縮圖 key，不在名單裡的就是孤兒
+    $startedAt = time();
+    $live = \App\Support\PhotoStore::liveThumbKeys();
+    [$pushed, $failed, $skipped, $orphans, $pushedOrphans] = [0, 0, 0, 0, []];
     foreach ($disk->allFiles('thumbs') as $f) {
-        if (! str_ends_with($f, '.jpg')) {
+        if (str_ends_with($f, '.r2')) {
+            $key = substr($f, 0, -3) . '.jpg';
+            if (! isset($live[$key])) $pushedOrphans[] = $key; // 之前推上去、原圖後來刪了：只列不刪（R2 正式桶的刪除另外決定）
             continue;
         }
-        if (\App\Support\PhotoStore::thumbOnR2($f)) {
-            $skipped++;
-
+        if (! str_ends_with($f, '.jpg')) continue;
+        if (! isset($live[$f])) {
+            // 本機這張是孤兒：不推；本機快取順便刪（剛做好的不動，免得刪到算名單之後才上傳的新照片）
+            $orphans++;
+            if ($disk->lastModified($f) < $startedAt) $disk->delete($f);
             continue;
         }
+        if (\App\Support\PhotoStore::thumbOnR2($f)) { $skipped++; continue; }
         $bytes = $disk->get($f);
         $info = @getimagesizefromstring((string) $bytes);
         $cache = ($info && $info[0] === 320 && $info[1] === 320) ? 'private, max-age=604800' : 'private, max-age=3600';
         \App\Support\PhotoStore::pushThumbNow($f, (string) $bytes, $cache) ? $pushed++ : $failed++;
-        if ($limit > 0 && $pushed + $failed >= $limit) {
-            break;
-        }
+        if ($limit > 0 && $pushed + $failed >= $limit) break;
     }
-    $this->info("縮圖推上 R2：推 {$pushed} 張、失敗 {$failed} 張、之前推過 {$skipped} 張。");
-
+    $this->info("縮圖推上 R2：推 {$pushed} 張、失敗 {$failed} 張、之前推過 {$skipped} 張；原圖已刪不推 {$orphans} 張。");
+    $n = count($pushedOrphans);
+    if ($n > 0) {
+        $this->line("R2 上原圖已刪的舊縮圖 {$n} 張（只列不刪" . ($this->option('list-orphans') ? '' : '，加 --list-orphans 看 key') . '）');
+        if ($this->option('list-orphans')) foreach ($pushedOrphans as $k) $this->line($k);
+    }
     return $failed > 0 ? 1 : 0;
 })->purpose('本機縮圖補推上 R2');
 

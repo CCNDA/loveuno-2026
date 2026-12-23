@@ -233,6 +233,9 @@ class PhotoDirectUrlTest extends TestCase
 
     public function test_push_command_backfills_local_thumbs_once(): void
     {
+        $owner = $this->owner(); // 原圖要還在資料表裡（大頭照 legacy:member_photo/image/2019/me.jpg）才推
+        $ph = new AlbumPhoto;
+        $ph->forceFill(['user_id' => $owner->id, 'path' => 'album/a.jpg', 'status' => 'approved'])->save();
         $avatarKey = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
         $albumKey = PhotoStore::thumbKey('album/a.jpg', 480, true);
         Storage::disk('local')->put($avatarKey, $this->jpeg(320, 320));
@@ -245,6 +248,77 @@ class PhotoDirectUrlTest extends TestCase
         $this->assertTrue(PhotoStore::thumbOnR2($avatarKey));
 
         $this->artisan('thumbs:push-r2')->expectsOutputToContain('推 0 張、失敗 0 張、之前推過 2 張')->assertExitCode(0);
+    }
+
+    // 小布 PR #18 審查第 5 點：原圖已刪（換照片、刪相簿、會員註銷清資料）留下的本機縮圖不推 R2、本機那張刪掉；
+    // 之前已經推上去的孤兒只列出來，不刪 R2
+    public function test_push_command_skips_orphans_and_lists_pushed_orphans_without_deleting(): void
+    {
+        $owner = $this->owner();
+        $ph = new AlbumPhoto;
+        $ph->forceFill(['user_id' => $owner->id, 'path' => 'album/live.jpg', 'status' => 'approved'])->save();
+        $d = new \App\Models\Diary;
+        $d->forceFill(['user_id' => $owner->id, 'title' => 't', 'body' => 'b', 'visibility' => 'public', 'published_on' => now()->toDateString(), 'image_path' => 'diary/live.jpg'])->save();
+
+        $live = [
+            PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true),
+            PhotoStore::thumbKey('album/live.jpg', 480, true),
+            PhotoStore::thumbKey('diary/live.jpg', 960, false),
+        ];
+        $orphan = PhotoStore::thumbKey('album/deleted.jpg', 480, true);       // 相簿照片已刪
+        $pushedOrphan = PhotoStore::thumbKey('photo/old-avatar.jpg', 320, true); // 換掉的舊大頭照：之前推過
+        $local = Storage::disk('local');
+        foreach ([...$live, $orphan] as $k) {
+            $local->put($k, $this->jpeg(320, 320));
+        }
+        touch($local->path($orphan), time() - 600);
+        $local->put(substr($pushedOrphan, 0, -4) . '.r2', '');
+        Storage::disk('avatars')->put($pushedOrphan, 'old');
+
+        $this->artisan('thumbs:push-r2')
+            ->expectsOutputToContain('推 3 張、失敗 0 張、之前推過 0 張；原圖已刪不推 1 張')
+            ->expectsOutputToContain('R2 上原圖已刪的舊縮圖 1 張（只列不刪')
+            ->assertExitCode(0);
+        foreach ($live as $k) {
+            Storage::disk('avatars')->assertExists($k);
+        }
+        Storage::disk('avatars')->assertMissing($orphan);
+        $local->assertMissing($orphan);
+        Storage::disk('avatars')->assertExists($pushedOrphan); // 只列不刪
+        $this->assertTrue(PhotoStore::thumbOnR2($pushedOrphan));
+
+        $this->artisan('thumbs:push-r2', ['--list-orphans' => true])
+            ->expectsOutputToContain('推 0 張、失敗 0 張、之前推過 3 張；原圖已刪不推 0 張')
+            ->expectsOutput($pushedOrphan)
+            ->assertExitCode(0);
+        Storage::disk('avatars')->assertExists($pushedOrphan);
+    }
+
+    // 剛做好的縮圖（名單算好以後才上傳的新照片）不刪本機那張，只是這一輪不推
+    public function test_push_command_keeps_fresh_local_thumb_not_in_list(): void
+    {
+        $fresh = PhotoStore::thumbKey('album/just-uploaded.jpg', 480, true);
+        Storage::disk('local')->put($fresh, $this->jpeg(480, 480));
+        touch(Storage::disk('local')->path($fresh), time() + 60);
+
+        $this->artisan('thumbs:push-r2')->expectsOutputToContain('原圖已刪不推 1 張')->assertExitCode(0);
+        Storage::disk('local')->assertExists($fresh);
+        Storage::disk('avatars')->assertMissing($fresh);
+    }
+
+    public function test_live_thumb_keys_cover_every_photo_column(): void
+    {
+        $owner = $this->owner();
+        $owner->profile->forceFill(['cover_path' => 'cover/c.jpg'])->save();
+        $story = new \App\Models\LoveStory;
+        $story->forceFill(['submitter_id' => $owner->id, 'title' => '見證', 'body' => '內容', 'photo_path' => 'story/s.jpg', 'status' => 'approved'])->save();
+        $keys = PhotoStore::liveThumbKeys();
+        foreach (['legacy:member_photo/image/2019/me.jpg', 'cover/c.jpg', 'story/s.jpg'] as $path) {
+            foreach (PhotoStore::THUMB_VARIANTS as [$size, $crop]) {
+                $this->assertArrayHasKey(PhotoStore::thumbKey($path, $size, $crop), $keys, $path);
+            }
+        }
+        $this->assertArrayNotHasKey(PhotoStore::thumbKey('album/none.jpg', 480, true), $keys);
     }
 
     public function test_public_love_story_photo_on_home_page_for_guests(): void

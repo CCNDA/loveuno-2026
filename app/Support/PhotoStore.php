@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -406,6 +407,33 @@ final class PhotoStore
                 // 刪不掉：記號檔留著，網址照給（權限檢查已經擋住看不到的人）
             }
         }
+    }
+
+    // 現在還用得到的縮圖 key（小布 PR #18 審查第 5 點）：資料表裡每一張還在的照片路徑 × 三種尺寸。
+    // 縮圖檔名是雜湊、反推不回原圖路徑，所以反過來從資料庫算「該有哪些」，不在這份名單裡的就是原圖已刪
+    // （會員換照片／刪照片／退回／註銷清資料）留下來的孤兒。thumbs:push-r2 用它跳過孤兒。
+    // 照片路徑出處：個人檔案大頭照與封面、相簿、日記附圖、見證（見證目前沒做縮圖，列進來只是保險）
+    public const PHOTO_PATH_COLUMNS = [
+        ['profiles', 'photo_path'],
+        ['profiles', 'cover_path'],
+        ['album_photos', 'path'],
+        ['diaries', 'image_path'],
+        ['love_stories', 'photo_path'],
+    ];
+
+    /** @return array<string, true> */
+    public static function liveThumbKeys(): array
+    {
+        $keys = [];
+        foreach (self::PHOTO_PATH_COLUMNS as [$table, $col]) {
+            foreach (DB::table($table)->whereNotNull($col)->where($col, "!=", "")->select($col)->cursor() as $row) {
+                foreach (self::THUMB_VARIANTS as [$size, $crop]) {
+                    $keys[self::thumbKey((string) $row->{$col}, $size, $crop)] = true;
+                }
+            }
+        }
+
+        return $keys;
     }
 
     // 舊站照片的公開網址（PhotoUrl 直接給瀏覽器用）
