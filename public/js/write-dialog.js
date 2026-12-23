@@ -22,14 +22,11 @@
         }
         if (warn) { warn.hidden = !over; }
         out.classList.toggle('is-over', over);
-        var targets = [el];
-        if (el.luEditor) { targets.push(el.luEditor.ed); }
-        targets.forEach(function (t) {
-            var d = (t.getAttribute('aria-describedby') || '').split(' ').filter(function (x) { return x && x !== el.id + '-bytes'; });
-            if (over) { d.push(el.id + '-bytes'); t.setAttribute('aria-invalid', 'true'); } else if (t.getAttribute('data-bytes-invalid')) { t.removeAttribute('aria-invalid'); }
-            t.toggleAttribute('data-bytes-invalid', over);
-            if (d.length) { t.setAttribute('aria-describedby', d.join(' ')); } else { t.removeAttribute('aria-describedby'); }
-        });
+        // 只改原欄位；表情編輯框會自己鏡過去（js/emoji-picker.js）。aria-invalid 只收自己加的，自動存 422 加的留給 autosave.js 收
+        var d = (el.getAttribute('aria-describedby') || '').split(' ').filter(function (x) { return x && x !== el.id + '-bytes'; });
+        if (over) { d.push(el.id + '-bytes'); el.setAttribute('aria-invalid', 'true'); } else if (el.hasAttribute('data-bytes-invalid') && !document.getElementById('autosave-' + el.name + '-error')) { el.removeAttribute('aria-invalid'); }
+        el.toggleAttribute('data-bytes-invalid', over);
+        if (d.length) { el.setAttribute('aria-describedby', d.join(' ')); } else { el.removeAttribute('aria-describedby'); }
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-count]'), function (el) {
         if (!document.getElementById(el.id + '-count')) { return; }

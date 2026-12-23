@@ -43,7 +43,12 @@
             ed.setAttribute('aria-labelledby', label.id);
             label.addEventListener('click', function (e) { e.preventDefault(); ed.focus(); });
         }
-        ['aria-describedby', 'aria-invalid'].forEach(function (a) { if (field.hasAttribute(a)) { ed.setAttribute(a, field.getAttribute(a)); } });
+        // 原欄位的錯誤狀態跟著鏡到編輯框：一開始的 @error，以及之後自動存草稿 422、位元組上限提示（js/autosave.js、js/write-dialog.js 改的是原欄位）
+        function mirror() {
+            ['aria-describedby', 'aria-invalid'].forEach(function (a) { if (field.hasAttribute(a)) { ed.setAttribute(a, field.getAttribute(a)); } else { ed.removeAttribute(a); } });
+        }
+        mirror();
+        if (window.MutationObserver) { new MutationObserver(mirror).observe(field, { attributes: true, attributeFilter: ['aria-describedby', 'aria-invalid'] }); }
         if (field.required) { ed.setAttribute('aria-required', 'true'); field.required = false; } // 藏起來的 required 欄位會讓瀏覽器擋送出又找不到焦點
         if (field.placeholder) { ed.setAttribute('data-placeholder', field.placeholder); }
         if (!single) { ed.style.minHeight = ((field.rows || 3) * 1.7) + 'em'; }
