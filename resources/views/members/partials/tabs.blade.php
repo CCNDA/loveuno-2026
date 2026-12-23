@@ -36,10 +36,10 @@
             @foreach ($groups as $group => $g)
                 <section class="pf-group" aria-labelledby="pf-group-{{ $loop->index }}">
                     <h3 class="pf-group-title" id="pf-group-{{ $loop->index }}">@include('members.partials.profile-icon', ['name' => $g['icon']])<span>{{ $group }}</span></h3>
-                    <dl class="profile">
+                    {{-- 12/23 熊叔叔「排版需要更舒適的呈現方式」：每組一張淡底小卡，卡內小灰標籤在上、值在下；長值（教會、職業等超過六個字）跨兩欄 --}}
+                    <dl class="pf-grid">
                         @foreach ($g['rows'] as $dt => $dd)
-                            {{-- is-wide：內容超過六個字（例如長職業），手機上這組跨整列，不要折成四行（小鹿 11/11） --}}
-                            <div @class(['is-wide' => mb_strlen((string) $dd) > 6])><dt>{{ $dt }}</dt><dd>{{ $dd }}</dd></div>
+                            <div @class(['pf-item', 'is-wide' => mb_strlen((string) $dd) > 6])><dt>{{ $dt }}</dt><dd>{{ $dd }}</dd></div>
                         @endforeach
                     </dl>
                 </section>
@@ -50,7 +50,8 @@
 
 <div class="card profile-section" id="member-intro">
     <div class="profile-section-head"><h2 class="profile-section-title">自我介紹</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.intro') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">編輯自我介紹</span></a>@endif</div>
-    {{-- 設計稿 Profile 自我介紹卡：左欄標題、右欄內容一條清單；興趣等用「｜」分隔的文字（不再是膠囊＋小標題，熊叔叔 11/10「排版不舒服」） --}}
+    {{-- 12/23 熊叔叔「排版需要更舒適的呈現方式」：經句框滿寬；簡介、期待認識的人各自一段（小標在上），語言／興趣／運動用小膠囊並排
+         （11/10 他說過「膠囊＋小標題排版不舒服」改成「｜」分隔；這次改版是整張卡重排，膠囊改小、跟段落分開，給他看過圖才送審） --}}
     {{-- 舊站搬來的金句只有經文文字、沒有書卷（小布 11/22）：沒有書卷時直接用 verse_text --}}
     @php($vt = $p->verse_book !== '' ? ($p->verse_text !== '' ? $p->verse_text : (\App\Support\Bible::verse((string) $p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse) ?? '')) : (string) $p->verse_text)
     @if ($p->verse_book !== '' || $vt !== '')
@@ -64,14 +65,24 @@
         </figure>
     @endif
     @if ($p->intro || $p->hope || ! empty($p->hobbies) || ! empty($p->sports) || ! empty($p->languages))
-        <dl class="profile-list">
-            {{-- is-long：標題超過四個字的，手機上改成標題在上、內容在下（小鹿 11/11） --}}
-            @if ($p->intro)<div><dt>簡介</dt><dd class="prose">{!! nl2br(e($p->intro)) !!}</dd></div>@endif
-            @foreach ([['languages', '慣用語言'], ['hobbies', '興趣嗜好'], ['sports', '喜愛的運動']] as [$key, $label])
-                @if (! empty($p->{$key}))<div><dt @class(['is-long' => mb_strlen($label) > 4])>{{ $label }}</dt><dd @class(['is-long' => mb_strlen($label) > 4, 'tag-line'])>@foreach (array_values($p->{$key}) as $i => $item)<span class="tag-item">{{ $item }}@if ($i < count($p->{$key}) - 1)<span class="tag-sep" aria-hidden="true">｜</span>@endif</span>@endforeach</dd></div>@endif
-            @endforeach
-            @if ($p->hope)<div><dt class="is-long">期待認識的人</dt><dd class="prose is-long">{!! nl2br(e($p->hope)) !!}</dd></div>@endif
-        </dl>
+        <div class="intro-blocks">
+            @if ($p->intro)
+                <section class="intro-block" aria-labelledby="intro-about"><h3 class="intro-label" id="intro-about">簡介</h3><p class="prose">{!! nl2br(e($p->intro)) !!}</p></section>
+            @endif
+            @php($tagGroups = array_filter([['languages', '慣用語言'], ['hobbies', '興趣嗜好'], ['sports', '喜愛的運動']], fn ($x) => ! empty($p->{$x[0]})))
+            @if (! empty($tagGroups))
+                <div class="intro-tags">
+                    @foreach ($tagGroups as [$key, $label])
+                        <section class="intro-block" aria-labelledby="intro-{{ $key }}"><h3 class="intro-label" id="intro-{{ $key }}">{{ $label }}</h3>
+                            <ul class="pf-tags">@foreach (array_values($p->{$key}) as $item)<li class="pf-tag">{{ $item }}</li>@endforeach</ul>
+                        </section>
+                    @endforeach
+                </div>
+            @endif
+            @if ($p->hope)
+                <section class="intro-block" aria-labelledby="intro-hope"><h3 class="intro-label" id="intro-hope">期待認識的人</h3><p class="prose">{!! nl2br(e($p->hope)) !!}</p></section>
+            @endif
+        </div>
     @endif
     @php($love = \App\Support\LoveHistory::displayRows($p->love_history))
     @if (! empty($love))

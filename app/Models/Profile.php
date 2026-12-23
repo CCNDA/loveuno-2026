@@ -188,7 +188,7 @@ class Profile extends Model
     // 「自我介紹」分頁有沒有東西可以看
     public function hasIntroduction(): bool
     {
-        return ($this->headline ?? '') !== '' || $this->intro || ($this->verse_book ?? '') !== ''
+        return ($this->headline ?? '') !== '' || $this->intro || ($this->verse_book ?? '') !== '' || ($this->verse_text ?? '') !== ''
             || ! empty($this->hobbies) || ! empty($this->sports) || ! empty($this->languages) || $this->hope;
     }
 

@@ -111,4 +111,42 @@ class ProfileGroupsTest extends TestCase
         $this->assertStringNotContainsString('<script>x</script>', $html);
         $this->assertStringContainsString('&lt;b&gt;台北&lt;/b&gt;', $html);
     }
+
+    // 12/23 熊叔叔「排版需要更舒適的呈現方式」：每組一張小卡、標籤在上值在下；長值跨欄；自我介紹段落＋小膠囊
+    public function test_comfortable_layout_markup(): void
+    {
+        $u = $this->member(['church' => '台中恩典浸信會', 'church_visible' => true, 'hobbies' => ['音樂欣賞', '戶外活動'], 'languages' => ['國語'], 'hope' => '真誠、愛主、願意溝通。']);
+        $html = $this->actingAs($u)->get(route('members.show', $u))->assertOk()->getContent();
+        $this->assertSame(3, substr_count($html, '<dl class="pf-grid">'));
+        $this->assertStringContainsString('<div class="pf-item is-wide"><dt>教會</dt><dd>台中恩典浸信會</dd></div>', $html);
+        $this->assertStringContainsString('<div class="pf-item"><dt>職業</dt><dd>老師</dd></div>', $html);
+        $this->assertStringContainsString('<h3 class="intro-label" id="intro-about">簡介</h3><p class="prose">', $html);
+        $this->assertStringContainsString('<li class="pf-tag">音樂欣賞</li><li class="pf-tag">戶外活動</li>', $html);
+        $this->assertStringContainsString('<h3 class="intro-label" id="intro-hope">期待認識的人</h3><p class="prose">真誠、愛主、願意溝通。</p>', $html);
+        $this->assertStringNotContainsString('id="intro-sports"', $html); // 沒填的不列
+        $intro = substr($html, strpos($html, 'id="member-intro"'));
+        $this->assertStringNotContainsString('<dl class="profile-list">', $intro); // 戀愛履歷沒填，自我介紹卡不再用左右兩欄清單
+    }
+
+    // 小布 12/23：舊站只有經文、沒有書卷也沒有其他自我介紹 → 有經句框，不可同時說「還沒有寫自我介紹」
+    public function test_verse_text_only_counts_as_introduction(): void
+    {
+        $u = User::factory()->create();
+        Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990, 'verse_book' => '', 'verse_text' => '凡勞苦擔重擔的人可以到我這裡來。']);
+        $this->assertTrue($u->profile->hasIntroduction());
+        $html = $this->actingAs($u)->get(route('members.show', $u))->assertOk()->getContent();
+        $this->assertStringContainsString('class="verse-card"', $html);
+        $this->assertStringNotContainsString('這位會員還沒有寫自我介紹。', $html);
+    }
+
+    // 小布 12/23：color-mix() 前要有固定色退路
+    public function test_color_mix_backgrounds_have_fallback(): void
+    {
+        $css = file_get_contents(public_path('css/app.css'));
+        foreach (['.pf-group {', '.verse-card {', '.pf-tag {'] as $sel) {
+            $rule = substr($css, strpos($css, "\n" . $sel), 400);
+            $rule = substr($rule, 0, strpos($rule, '}'));
+            $this->assertMatchesRegularExpression('/background: #[0-9a-f]{6}; background: color-mix\(/', $rule, $sel);
+        }
+    }
 }
