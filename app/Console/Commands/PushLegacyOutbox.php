@@ -24,7 +24,7 @@ use Throwable;
 //   原本兩端都空寫 0、0，在舊站等於誰都配不到，小布 11/24 審查 c）。匯入時剛好等於上下限的那一端再變回空白（對稱，不來回打轉）
 // - 照順序：同一筆（model＋record_id）前面還有沒送成功的（pending／failed），後面的這一輪先不送，
 //   不然下一輪重送舊的那筆會把新內容蓋回去（小布 11/21 審查 🟠3）；failed 的要人處理後才會放行
-// - 同一時間只跑一支（storage/framework/legacy-push-outbox.lock 的 flock；拿不到就印一行、回 0）：
+// - 同一時間只跑一支（storage/framework/legacy-push-outbox.lock 的 flock；被另一支佔住就印一行、回 0；flock 其他失敗回 4）：
 //   兩支同時跑會都查到「舊站沒有」各寫一份（小布 12/23 審查在 bruno-lab 重現）；--dry-run 不寫，不拿鎖
 //   鎖檔開不了 → 印 🔴、結束碼 4（EXIT_LOCK_UNAVAILABLE），不能安靜停掉
 // - 日記新增重送時先找舊站有沒有一模一樣的一篇（上次 insert 成功、存回編號之前出錯），有就沿用（🟠4）
@@ -51,6 +51,13 @@ class PushLegacyOutbox extends Command
 
     // 鎖檔開不了（例：有人 sudo 手動跑過、鎖檔變 root 擁有）專用的結束碼：beta-sync.sh 看到就 🔴、exit 1（小布 12/23 複審）
     public const EXIT_LOCK_UNAVAILABLE = 4;
+
+    /**
+     * 測試用替身：fn($fh, &$wouldBlock): bool。null＝用真的 flock（正式一律 null）。
+     *
+     * @var (\Closure(resource, int&): bool)|null
+     */
+    public static ?\Closure $flockUsing = null;
 
     public static function fit(?string $s): string
     {
@@ -117,11 +124,22 @@ class PushLegacyOutbox extends Command
 
             return self::EXIT_LOCK_UNAVAILABLE;
         }
-        if (! flock($fh, LOCK_EX | LOCK_NB)) {
+        // flock 回 false 有兩種：真的被另一支佔住（第三參數 would_block=1）→ 跳過、回 0；
+        // 其他（檔案系統不支援、NFS、I/O 錯誤…）→ 不能當成「另一支在跑」安靜跳過，印 🔴、回 4，beta-sync 才會報（大沈 12/24 審查）
+        $wouldBlock = 0;
+        $got = self::$flockUsing !== null
+            ? (self::$flockUsing)($fh, $wouldBlock)
+            : flock($fh, LOCK_EX | LOCK_NB, $wouldBlock);
+        if (! $got) {
             fclose($fh);
-            $this->info('回寫：另一支 legacy:push-outbox 正在跑，這次跳過');
+            if ($wouldBlock) {
+                $this->info('回寫：另一支 legacy:push-outbox 正在跑，這次跳過');
 
-            return self::SUCCESS;
+                return self::SUCCESS;
+            }
+            $this->error('🔴 回寫：鎖檔 ' . self::lockPath() . ' 上鎖失敗（不是被另一支佔住），這次一筆都沒送');
+
+            return self::EXIT_LOCK_UNAVAILABLE;
         }
         try {
             return $this->pushAll();

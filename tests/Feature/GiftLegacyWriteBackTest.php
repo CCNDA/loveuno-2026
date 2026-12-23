@@ -33,6 +33,7 @@ class GiftLegacyWriteBackTest extends TestCase
 
     protected function tearDown(): void
     {
+        PushLegacyOutbox::$flockUsing = null;
         DB::connection('legacy')->statement('DROP TABLE IF EXISTS `gift`');
         parent::tearDown();
     }
@@ -331,6 +332,54 @@ class GiftLegacyWriteBackTest extends TestCase
         }
         $this->push(); // 鎖放掉之後照常寫
         $this->assertSame(1, DB::connection('legacy')->table('gift')->count());
+    }
+
+    // 大沈 12/24：fopen 成功、flock 回 false 但 would_block=0（不是被佔住）→ 不能當「另一支在跑」回 0，要 🔴、回 4、什麼都不寫
+    public function test_flock_fails_without_would_block_exits_4_and_writes_nothing(): void
+    {
+        $a = $this->member(2000111);
+        $b = $this->member(2000112);
+        DB::table('legacy_outbox')->delete();
+        $g = $this->send($a, $b, 6, '鎖失敗');
+        PushLegacyOutbox::$flockUsing = function ($fh, &$wouldBlock) {
+            $wouldBlock = 0;
+
+            return false;
+        };
+        try {
+            $this->artisan('legacy:push-outbox')->expectsOutputToContain('上鎖失敗')->assertExitCode(PushLegacyOutbox::EXIT_LOCK_UNAVAILABLE);
+        } finally {
+            PushLegacyOutbox::$flockUsing = null;
+        }
+        $this->assertSame(0, DB::connection('legacy')->table('gift')->count(), '舊站沒寫');
+        $this->assertNull(DB::table('gifts')->where('id', $g->id)->value('legacy_id'));
+        $o = $this->outbox();
+        $this->assertSame('pending', $o->status);
+        $this->assertSame(0, (int) $o->attempts);
+        $this->push(); // 替身拿掉就恢復
+        $this->assertSame(1, DB::connection('legacy')->table('gift')->count());
+    }
+
+    // 同一個替身、would_block=1（真的被佔住）→ 照舊跳過、回 0、什麼都不寫
+    public function test_flock_would_block_skips_with_exit_0(): void
+    {
+        $a = $this->member(2000113);
+        $b = $this->member(2000114);
+        DB::table('legacy_outbox')->delete();
+        $g = $this->send($a, $b, 6, '鎖忙');
+        PushLegacyOutbox::$flockUsing = function ($fh, &$wouldBlock) {
+            $wouldBlock = 1;
+
+            return false;
+        };
+        try {
+            $this->artisan('legacy:push-outbox')->expectsOutputToContain('正在跑')->assertSuccessful();
+        } finally {
+            PushLegacyOutbox::$flockUsing = null;
+        }
+        $this->assertSame(0, DB::connection('legacy')->table('gift')->count(), '舊站沒寫');
+        $this->assertNull(DB::table('gifts')->where('id', $g->id)->value('legacy_id'));
+        $this->assertSame('pending', $this->outbox()->status);
     }
 
     // 自己不算「已被綁走」：另一支先寫好、存回編號後，這支（手上還是舊快照）核對到的是自己綁的那筆 → 沿用，不報假的轉人工
