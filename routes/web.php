@@ -106,6 +106,8 @@ Route::middleware('auth')->group(function () {
 // 個人檔案與日記都要登入、email 已驗證才能看（舊站 2026-10-28 起也是要登入）
 // auth.session：換密碼後其他裝置的 session 會失效（logoutOtherDevices 要配這個才有用）
 // 手機認證：電郵驗證好了、手機還沒驗證的人來這裡
+// POST /push/peek（推播內容不靠登入）不開 session，註冊在 bootstrap/app.php 的 then:
+
 Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::get('/phone/verify', [PhoneVerifyController::class, 'show'])->name('phone.notice');
     Route::post('/phone/send', [PhoneVerifyController::class, 'send'])->middleware('throttle:10,60,phone-send')->name('phone.send');

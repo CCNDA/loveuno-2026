@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="{{ asset('css/huninn.css') }}?v={{ $appVersion }}">
     @endif
     <script src="{{ asset('js/tz.js') }}?v={{ $appVersion }}" defer></script>
+    <script src="{{ asset('js/sw-update.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/error-focus.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/motion.js') }}?v={{ $appVersion }}" defer></script>
     <script src="{{ asset('js/once.js') }}?v={{ $appVersion }}" defer></script>
