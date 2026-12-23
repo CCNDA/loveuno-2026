@@ -86,7 +86,7 @@ class DiaryWriteController extends Controller
     {
         $data = $request->validate([
             'title' => ['nullable', 'string', 'max:150'],
-            'body' => ['nullable', 'string', 'max:10000'],
+            'body' => ['nullable', 'string', new \App\Rules\LuMax(10000)],
             'visibility' => ['nullable', 'in:public,private'],
             'is_prayer' => ['nullable', 'boolean'],
             'draft_token' => ['nullable', 'string', 'alpha_num', 'max:40'],
@@ -146,7 +146,7 @@ class DiaryWriteController extends Controller
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:150'],
-            'body' => ['required', 'string', 'max:10000'],
+            'body' => ['required', 'string', new \App\Rules\LuMax(10000)],
             'visibility' => ['required', 'in:public,private'],
             'is_prayer' => ['nullable', 'boolean'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:min_width=200,min_height=200,max_width=6000,max_height=6000'],

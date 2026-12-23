@@ -1810,6 +1810,14 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .lu-editor[aria-invalid="true"] { border-color: var(--error); }
 .lu-editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
 .lu-editor .lu-emoji { vertical-align: -0.45em; }
+/* 首頁牆快速留言：單行編輯框長得跟原本的圓角輸入框一樣；表情鈕只有 JS 開著才出現；共用面板排在留言表單下面 */
+.wall-comment-form .lu-editor-single { flex: 1; min-width: 0; min-height: 44px; padding: 6px 10px 6px 20px; border: 1px solid transparent; border-radius: 20px; background: #f1eee8; line-height: 1.9; white-space: pre-wrap; }
+.wall-comment-form .lu-editor-single:focus { border-color: var(--brand); }
+.wall-comment-form .lu-editor-single:empty::before { color: #6b5f57; }
+.emoji-toggle-mini { display: none; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }
+.lu-emoji-js .emoji-toggle-mini { display: inline-grid; }
+.emoji-toggle-mini:hover, .emoji-toggle-mini[aria-expanded="true"] { background: var(--banner); }
+.emoji-shared .emoji-panel { margin: 8px 0 4px; }
 .emoji-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 8px; background: var(--header); }
 .emoji-tabs [role=tab] { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--header-text); font: inherit; cursor: pointer; }
 .emoji-tabs [role=tab][aria-selected=true] { background: var(--surface); font-weight: 700; }

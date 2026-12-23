@@ -1,10 +1,12 @@
 // 寫心情日記：字數（標題 0/150、內文 0/10000），首頁 ✏️ 跳出對話框（<dialog>，Esc 關、焦點回原按鈕由瀏覽器處理）
 (function () {
+    // 字數：一個愛諾園表情代碼算 1 字（js/emoji-picker.js 的 luLen；emoji-picker.js 比較晚載入，所以用的時候才查）
+    function luLen(v) { return window.luLen ? window.luLen(v) : Array.from(v).length; }
     Array.prototype.forEach.call(document.querySelectorAll('[data-count]'), function (el) {
         var out = document.getElementById(el.id + '-count');
         if (!out) { return; }
         var n = out.querySelector('span');
-        el.addEventListener('input', function () { n.textContent = Array.from(el.value).length; });
+        el.addEventListener('input', function () { n.textContent = luLen(el.value); });
     });
     var dlg = document.getElementById('write-dialog');
     if (!dlg || typeof dlg.showModal !== 'function') { return; } // 沒有 <dialog> 的舊瀏覽器：連結照舊到寫心情日記頁
@@ -16,8 +18,9 @@
         var d = drafts[kind], t = document.getElementById('w-title'), b = document.getElementById('w-body'), note = document.getElementById('w-draft-note');
         if (!d || !t || !b || t.value !== '' || b.value !== '') { return; }
         t.value = d.title || ''; b.value = d.body || '';
+        if (b.luEditor) { b.luEditor.refresh(); } // 內文是表情編輯框（js/emoji-picker.js）：草稿存的是代碼，帶回時換成圖
         var v = document.getElementById('w-visibility'); if (v && d.visibility) { v.value = d.visibility; }
-        [t, b].forEach(function (el) { var out = document.getElementById(el.id + '-count'); if (out) { out.querySelector('span').textContent = Array.from(el.value).length; } });
+        [t, b].forEach(function (el) { var out = document.getElementById(el.id + '-count'); if (out) { out.querySelector('span').textContent = luLen(el.value); } });
         if (note) { note.textContent = '已經帶入您今天 ' + d.time + ' 自動存的草稿（只有您自己看得到，今天半夜 12 點前沒發佈會自動清掉）。不要了就把標題和內文清空。'; }
     }
     Array.prototype.forEach.call(document.querySelectorAll('[data-write-dialog]'), function (a) {
@@ -32,6 +35,21 @@
     });
     dlg.querySelector('[data-close]').addEventListener('click', function () { dlg.close(); });
     // 預覽（設計稿）：用 textContent 放字，不會把內容當 HTML；照片用本機網址，不上傳
+    // 預覽內文：表情代碼換成選擇器裡同一張小圖（白名單＝面板上有的；其他照原字），全部用 DOM 節點、不用 innerHTML
+    function previewBody(el, text) {
+        el.textContent = '';
+        var re = /\[lu:(?:char|obj)-[a-z_]+\]/g, last = 0, m;
+        while ((m = re.exec(text)) !== null) {
+            var src = dlg.querySelector('[data-emoji="' + m[0] + '"] img');
+            if (!src) { continue; }
+            el.appendChild(document.createTextNode(text.slice(last, m.index)));
+            var img = document.createElement('img');
+            img.className = 'lu-emoji'; img.src = src.getAttribute('src'); img.alt = src.alt; img.width = 28; img.height = 28;
+            el.appendChild(img);
+            last = m.index + m[0].length;
+        }
+        el.appendChild(document.createTextNode(text.slice(last)));
+    }
     var pbtn = dlg.querySelector('.write-preview-btn'), pv = document.getElementById('write-preview');
     if (pbtn && pv) {
         pbtn.hidden = false;
@@ -42,7 +60,7 @@
                 tag.textContent = prayer ? '代禱事項' : '心情日記';
                 tag.className = 'write-preview-tag tag ' + (prayer ? 'tag-prayer' : 'tag-diary'); // 跟牆上的標籤同色
                 pv.querySelector('.write-preview-heading').textContent = document.getElementById('w-title').value || '（還沒寫標題）';
-                pv.querySelector('.write-preview-body').textContent = document.getElementById('w-body').value || '（還沒寫內文）';
+                previewBody(pv.querySelector('.write-preview-body'), document.getElementById('w-body').value || '（還沒寫內文）');
                 var f = document.getElementById('w-image').files[0], img = pv.querySelector('.write-preview-img');
                 if (f) { img.src = URL.createObjectURL(f); img.hidden = false; } else { img.hidden = true; }
             }

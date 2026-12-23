@@ -83,7 +83,7 @@ class DiaryEmojiTest extends TestCase
         $this->assertStringNotContainsString('[lu:char-good_morning]', $list);
     }
 
-    public function test_comment_form_has_the_picker_and_diary_body_form_not_yet(): void
+    public function test_comment_form_has_the_picker(): void
     {
         $me = $this->member('我');
         $other = $this->member('朋友');
@@ -96,9 +96,51 @@ class DiaryEmojiTest extends TestCase
         $this->assertStringContainsString('aria-controls="emoji-body"', $show);
         $this->assertStringContainsString('js/emoji-picker.js', $show);
         $this->assertStringNotContainsString(' popover', $show, '面板不用 popover（不蓋住輸入框）');
+    }
 
-        // 日記本文有草稿自動存、預覽，先不加（等小秘確認做法）
-        $this->assertStringNotContainsString('data-emoji-for', $this->actingAs($me)->get(route('diaries.create'))->getContent());
+    // 熊叔叔 12/23 TG「甲 兩個都要加」：日記本文寫作框（寫日記頁、首頁對話框、編輯）＋首頁牆每篇的快速留言（整頁共用一個面板）
+    public function test_diary_body_forms_and_wall_quick_comments_have_the_picker(): void
+    {
+        $me = $this->member('我');
+        $other = $this->member('朋友');
+        $this->befriend($me, $other);
+        $d1 = $this->diary($other, '第一篇');
+        $d2 = $this->diary($other, '第二篇');
+
+        $create = $this->actingAs($me)->get(route('diaries.create'))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($create, 'data-emoji-for="body"'), '寫日記頁');
+        $this->assertStringContainsString('js/emoji-picker.js', $create);
+
+        $edit = $this->actingAs($other)->get(route('diaries.edit', $d1))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($edit, 'data-emoji-for="body"'), '編輯日記');
+
+        $wall = $this->actingAs($me)->get('/')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($wall, 'data-emoji-for="w-body"'), '首頁寫日記對話框');
+        $this->assertSame(1, substr_count($wall, 'data-emoji-shared'), '快速留言整頁只有一個共用面板');
+        $this->assertSame(1, substr_count($wall, 'id="emoji-shared"'));
+        $this->assertSame(192, substr_count($wall, 'data-emoji="[lu:'), '對話框 96＋共用 96，不是每篇一份');
+        $this->assertStringContainsString('data-emoji-target="comment-body-' . $d1->id . '"', $wall);
+        $this->assertStringContainsString('data-emoji-target="comment-body-' . $d2->id . '"', $wall);
+        $this->assertStringContainsString('js/emoji-picker.js', $wall);
+
+        $tab = $this->actingAs($me)->get(route('members.show', $other) . '?tab=diary')->assertOk()->getContent();
+        $this->assertSame(1, substr_count($tab, 'data-emoji-shared'), '個人頁日記牆也共用一個面板');
+        $this->assertStringContainsString('data-emoji-target="comment-body-' . $d1->id . '"', $tab);
+        $this->assertStringContainsString('js/emoji-picker.js', $tab);
+    }
+
+    public function test_diary_body_and_draft_count_emoji_as_one_and_keep_codes(): void
+    {
+        $me = $this->member('我');
+        $ok = str_repeat('好', 9999) . '[lu:char-amen]';
+        $this->actingAs($me)->patchJson(route('diaries.draft.patch'), ['title' => '草稿', 'body' => '早安[lu:char-good_morning]', 'visibility' => 'public', 'is_prayer' => '0', 'draft_token' => 'tokenEmo1'])->assertOk();
+        $this->assertSame('早安[lu:char-good_morning]', \App\Models\DiaryDraft::where('user_id', $me->id)->value('body'), '草稿存代碼');
+        $this->actingAs($me)->get(route('diaries.create'))->assertOk()->assertSee('早安[lu:char-good_morning]', false); // 帶回草稿：textarea 是代碼，JS 再畫成圖
+
+        $this->actingAs($me)->post('/diaries', ['title' => '滿', 'body' => $ok, 'visibility' => 'public'])->assertSessionHasNoErrors();
+        $this->assertSame($ok, Diary::where('title', '滿')->value('body'));
+        $this->actingAs($me)->post('/diaries', ['title' => '超過', 'body' => $ok . '好', 'visibility' => 'public'])->assertSessionHasErrors('body');
+        $this->assertSame(0, Diary::where('title', '超過')->count());
     }
 
     public function test_length_counts_each_emoji_as_one_character(): void

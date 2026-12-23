@@ -95,6 +95,8 @@
         </ol>
         {{ $diaries->links('partials.pagination') }}
         <script src="{{ asset('js/wall-expand.js') }}?v={{ $appVersion }}" defer></script>
+        @include('partials.emoji-panel-shared')
+        <script src="{{ asset('js/emoji-picker.js') }}?v={{ $appVersion }}" defer></script>
     @endif
 </div>
 @else

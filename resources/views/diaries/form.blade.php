@@ -46,6 +46,7 @@
     <button type="submit" class="button pill-submit">{{ $diary->exists ? '存檔' : '發佈' }}</button>
 </form>
 <script src="{{ asset('js/write-dialog.js') }}?v={{ $appVersion }}" defer></script>
+<script src="{{ asset('js/emoji-picker.js') }}?v={{ $appVersion }}" defer></script>
 
 @if ($diary->exists)
     <ul class="rel-actions danger-zone"><li><a href="{{ route('diaries.delete', $diary) }}"><img class="badge-icon" src="{{ asset('images/brand/trash-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span>刪掉這篇日記</span></a></li></ul>
