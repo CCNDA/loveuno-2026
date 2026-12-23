@@ -15,7 +15,8 @@ class NoIndex
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);
-        if (config('loveuno.seo_noindex')) {
+        // 整站開關（公測站），或登入／註冊／回饋這類頁（正式站也不收；App\Support\Seo::NOINDEX_ROUTES）
+        if (config('loveuno.seo_noindex') || \App\Support\Seo::noindexRoute($request)) {
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
         }
 
