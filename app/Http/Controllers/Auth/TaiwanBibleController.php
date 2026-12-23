@@ -28,7 +28,7 @@ class TaiwanBibleController extends Controller
             $request->session()->regenerate();
             $request->session()->forget(TaiwanBibleLogin::SESSION_KEY);
 
-            return redirect()->route('home');
+            return self::go('home');
         }
         if (isset($r['pending'])) {
             if (Auth::check()) { // 已經登入別的帳號：先登出，綁定一定要在綁定頁重新輸入帳密
@@ -39,10 +39,17 @@ class TaiwanBibleController extends Controller
                 $request->session()->put(TaiwanBibleLogin::SESSION_KEY, $pending);
             }
 
-            return redirect()->route('taiwanbible.bind');
+            return self::go('taiwanbible.bind');
         }
 
-        return redirect()->route('home');
+        return self::go('home');
+    }
+
+    // 用相對路徑導頁：台灣聖經網打的是 /index.php，Laravel 會把 /index.php 當網站根目錄，
+    // redirect()->route() 會變成 /index.php/auth/taiwanbible/bind（2026-12-23 實打發現）
+    private static function go(string $name): RedirectResponse
+    {
+        return redirect()->away(route($name, [], false));
     }
 
     public function bind(Request $request): View|RedirectResponse
