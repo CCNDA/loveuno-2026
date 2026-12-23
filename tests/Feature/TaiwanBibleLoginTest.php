@@ -314,6 +314,33 @@ class TaiwanBibleLoginTest extends TestCase
         $this->assertSame(0, DB::table('taiwanbible_links')->count());
     }
 
+    public function test_login_sets_script_and_switching_account_clears_old_session(): void
+    {
+        // 小雙審 ②：跟 LoginController::store 一樣記顯示語言；原本登入別人要整個登出再換
+        $u = $this->member();
+        $u->forceFill(['script' => 'hans'])->save();
+        $this->link($u);
+        $other = $this->member('o@example.com');
+        $this->actingAs($other)->withSession(['other_stuff' => 'old-session-data']);
+        $this->post('/', ['tbt' => $this->token()])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($u);
+        $this->assertSame('hans', session('script'));
+        $this->assertNull(session('other_stuff'));
+    }
+
+    public function test_beta_readonly_does_not_write_link(): void
+    {
+        // 小雙審 ③：唯讀時解除綁定被擋，綁定也不能寫
+        $u = $this->member();
+        $this->post('/', ['tbt' => $this->token()]);
+        $k = session(TaiwanBibleLogin::SESSION_KEY)['k'];
+        config(['loveuno.beta_readonly' => true]);
+        $this->post(route('login.store'), ['email' => $u->email, 'password' => 'secret-pass-1', 'tbt_k' => $k, 'tbt_confirm' => '1'])
+            ->assertSessionHas('status', \App\Http\Middleware\BetaReadonly::MESSAGE);
+        $this->assertAuthenticatedAs($u);
+        $this->assertSame(0, DB::table('taiwanbible_links')->count());
+    }
+
     public function test_get_entry_shares_tbt_entry_throttle_with_post(): void
     {
         $u = $this->member();

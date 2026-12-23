@@ -28,9 +28,15 @@ class TaiwanBibleController extends Controller
         }
         $r = TaiwanBibleLogin::process($token);
         if (isset($r['login'])) {
+            if (Auth::check() && Auth::id() !== $r['login']->id) { // 原本登入別人：先整個登出，不帶舊 session 的東西過去（小雙審 1b200e4 ②）
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
             Auth::login($r['login']);
             $request->session()->regenerate();
             $request->session()->forget(TaiwanBibleLogin::SESSION_KEY);
+            $request->session()->put('script', $r['login']->script ?: 'hant'); // 跟 LoginController::store 一樣：帳號設定的「顯示語言」
 
             return self::go('home');
         }

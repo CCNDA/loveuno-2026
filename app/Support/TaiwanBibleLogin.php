@@ -270,6 +270,11 @@ class TaiwanBibleLogin
 
                 return '';
             }
+            if (config('loveuno.beta_readonly')) { // 公測唯讀：解除綁定被擋，綁定也不寫（小雙審 1b200e4 ③）
+                self::log('bind_beta_readonly');
+
+                return \App\Http\Middleware\BetaReadonly::MESSAGE;
+            }
             $byU = DB::table('taiwanbible_links')->where('u', $p['u'])->first();
             if ($byU) {
                 if ((int) $byU->user_id === (int) $user->id) {
