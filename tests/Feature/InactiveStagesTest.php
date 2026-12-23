@@ -235,5 +235,66 @@ class InactiveStagesTest extends TestCase
             ->filter(fn ($e) => str_contains((string) $e->command, 'members:inactive-stages'));
         $this->assertCount(1, $events);
         $this->assertSame('30 4 * * *', $events->first()->expression);
+        $this->assertTrue($events->first()->withoutOverlapping);
+    }
+
+    // 小鹿 12/20 反例：兩支同時跑，都在候選查詢拿到同一個 inactive_stage=0 的人，之後才各自 apply。
+    // 兩支各拿一份候選名單（模擬交錯），第一支領取後，第二支拿舊名單 apply 要領不到、不寄。
+    public function test_two_runs_with_same_candidate_mail_only_once(): void
+    {
+        $u = $this->idle(200);
+        $now = now();
+        $a = \App\Console\Commands\InactiveStages::candidates(1, $now)->get();
+        $b = \App\Console\Commands\InactiveStages::candidates(1, $now)->get();
+        $this->assertSame([$u->id], $a->pluck('id')->all());
+        $this->assertSame([$u->id], $b->pluck('id')->all());
+
+        $this->assertTrue(\App\Console\Commands\InactiveStages::apply($a->first(), 1, $now));
+        $this->assertFalse(\App\Console\Commands\InactiveStages::apply($b->first(), 1, $now));
+
+        Notification::assertSentToTimes($u, InactiveReminder::class, 1);
+        $this->assertSame(1, (int) $u->fresh()->inactive_stage);
+    }
+
+    // 小鹿 12/20 第二輪反例：排程查完名單後會員登入了，再拿舊名單 apply → 不寄、不設段數、不藏
+    public function test_member_who_logs_in_after_candidate_query_is_not_claimed(): void
+    {
+        $half = $this->idle(200);
+        $year = $this->idle(400);
+        $now = now();
+        $a = \App\Console\Commands\InactiveStages::candidates(1, $now)->get()->first();
+        $b = \App\Console\Commands\InactiveStages::candidates(2, $now)->get()->first();
+        $this->assertSame([$half->id, $year->id], [$a->id, $b->id]);
+
+        $half->forceFill(['last_login_at' => now()])->save();   // 查完名單才登入
+        $year->forceFill(['last_login_at' => now()])->save();
+
+        $this->assertFalse(\App\Console\Commands\InactiveStages::apply($a, 1, $now));
+        $this->assertFalse(\App\Console\Commands\InactiveStages::apply($b, 2, $now));
+        Notification::assertNothingSent();
+        $this->assertSame(0, (int) $half->fresh()->inactive_stage);
+        $this->assertSame(0, (int) $year->fresh()->inactive_stage);
+        $this->assertFalse((bool) $year->fresh()->legacy_dormant_hidden, '一年那段不能被藏起來');
+    }
+
+    // 查完名單後被停權／刪除，也一樣領不到
+    public function test_member_suspended_after_candidate_query_is_not_claimed(): void
+    {
+        $u = $this->idle(200);
+        $a = \App\Console\Commands\InactiveStages::candidates(1, now())->get()->first();
+        $u->forceFill(['suspended_at' => now()])->save();
+        $this->assertFalse(\App\Console\Commands\InactiveStages::apply($a, 1, now()));
+        Notification::assertNothingSent();
+    }
+
+    // 領不到的人也不列進給管理員的摘要
+    public function test_lost_claim_not_listed_in_summary(): void
+    {
+        $u = $this->idle(200);
+        $stale = \App\Console\Commands\InactiveStages::candidates(1, now())->get()->first();
+        \App\Models\User::whereKey($u->id)->update(['inactive_stage' => 1, 'inactive_stage_at' => now()]);
+
+        $this->assertFalse(\App\Console\Commands\InactiveStages::apply($stale, 1, now()));
+        Notification::assertNotSentTo($u, InactiveReminder::class);
     }
 }

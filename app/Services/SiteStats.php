@@ -1,0 +1,337 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+
+// 愛諾園現況統計（熊叔叔 2026-12-20 TG「統計公開資料，針對交友網站現況公示分析」「前台只顯示數據，後台要顯示說明和經營提醒」；
+// Asana 1221684498503589）。
+// 整套查詢在正式庫約 15 秒，所以不在開頁時算：每天排程 stats:snapshot 算一次存成 JSON，前台、後台都只讀那份。
+// 只存彙總數字，不存任何會員 ID、名字。前台每格少於 10 人顯示「少於 10」（cell()），比例的分母少於 10 不顯示（pct()）。
+// 前台的人數、份數都四捨五入到 5 的倍數（shown()）：不同表格、不同天的數字相減，算不出「多了 1 個人」（小鹿 12/20 跨模型審查）。
+class SiteStats
+{
+    public const FILE = 'site-stats.json';
+
+    /**
+     * 前台那份：每月第一次排程時從當天的整份挑出公開欄位另存，整個月不變（小鹿 12/20 第二輪：每天更新的話，
+     * 知道「這兩天只有一個人變動」的人能從數字跳動推回那個人；改成一個月一份，並且只放人口組成這類不隨單一互動跳動的數字）。
+     * 回應比例、最近登入這種「個人行為」的數字不公開，只在後台。
+     */
+    public const PUBLIC_FILE = 'site-stats-public.json';
+
+    public const PUBLIC_KEYS = ['computed_at', 'members', 'age', 'region', 'marital', 'yearly', 'love_stories'];
+
+    public const MIN_CELL = 10;
+
+    /** 前台數字取到幾的倍數 */
+    public const ROUND_TO = 5;
+
+    /** 次要遮蔽的格子（本身不少於 10，是為了保護別格才遮）寫這個，不寫「少於 10」以免寫錯（小鹿 12/20） */
+    public const SECONDARY = '不公開';
+
+
+    /** 回應比例只算「已經有時間回」的：禮物送出滿 30 天、紙條話題開了滿 14 天（小布 12/20 審查 A） */
+    public const GIFT_BACK_DAYS = 30;
+
+    public const NOTE_WAIT_DAYS = 14;
+
+    /** 經營提醒的門檻（小布 12/20 建議集中一處；熊叔叔要調整只改這裡） */
+    public const REMIND = [
+        'phone_pct' => 60,       // 手機認證還有效的比例低於這個 %
+        'young_share' => 0.1,    // 29 歲以下佔比低於這個
+        'gift_back_ratio' => 1.5, // 女生回禮率是男生的幾倍以上
+        'top10_pct' => 40,       // 前 10% 女生拿走的禮物 % 以上
+        'young_got_pct' => 40,   // 29 歲以下男生一年內收過禮物的 % 低於這個
+        'yearly_drop' => 0.8,    // 今年照天數換算不到去年的幾成
+    ];
+
+    // 「活躍交友會員」：沒刪除、沒停權、一年內有登入；舊站搬來的只算交友會員（舊站 status 2），新版註冊的沒有舊站狀態也算
+    // 管理員、示範帳號、小芯的兩個測試帳號（網站測試員一、二；舊站編號 1020171、1020290）不算會員（小布 12/20 審查第 2 點）
+    private const DATING = "u.deleted_at is null and u.suspended_at is null and (u.legacy_status is null or u.legacy_status = 2)"
+        . " and u.is_demo = 0 and u.is_admin = 0 and (u.legacy_id is null or u.legacy_id not in (1020171, 1020290))";
+
+    private const ACTIVE = self::DATING . ' and u.last_login_at >= now() - interval 365 day';
+
+    private const REGION = "case
+ when p.live_place in ('台北市','新北市','台北縣','基隆市','桃園縣','桃園市','新竹市','新竹縣','宜蘭縣') then '北部'
+ when p.live_place in ('苗栗縣','台中市','台中縣','彰化縣','南投縣','雲林縣') then '中部'
+ when p.live_place in ('嘉義市','嘉義縣','台南市','台南縣','高雄市','高雄縣','屏東縣') then '南部'
+ when p.live_place in ('花蓮縣','台東縣') then '東部'
+ when p.live_place in ('澎湖縣','金門縣','連江縣') then '離島'
+ when p.live_place in ('香港','澳門') then '港澳'
+ when p.live_place = '中國大陸' then '中國大陸'
+ when p.live_place = '' or p.live_place is null then '沒填'
+ else '其他海外' end";
+
+    public const REGIONS = ['北部', '中部', '南部', '東部', '離島', '港澳', '中國大陸', '其他海外', '沒填'];
+
+    // 婚姻固定四類、固定順序（小雙 12/22 跨模型審必修）：不照資料庫有什麼就列什麼，
+    // 免得 0→1 人時多出一列、稀有值（已婚、舊資料字串）成為列名、少數格的排序洩漏大小
+    public const MARITALS = ['未婚', '離婚', '喪偶', '其他或沒填'];
+
+    public const AGE_BANDS = ['29 歲以下', '30～39 歲', '40～49 歲', '50～59 歲', '60 歲以上'];
+
+    private const AGE_BAND = "case when a < 30 then '29 歲以下' when a < 40 then '30～39 歲' when a < 50 then '40～49 歲' when a < 60 then '50～59 歲' else '60 歲以上' end";
+
+    // 兩個人都是男或女、而且不同性別（異性之間的禮物）
+    private const OPPOSITE = "ps.gender in ('男','女') and pr.gender in ('男','女') and ps.gender <> pr.gender";
+
+    /** 算一次全部數字（排程用；正式庫約 15 秒） */
+    public static function compute(): array
+    {
+        $one = fn (string $sql) => (array) (DB::selectOne($sql) ?? []);
+        $all = fn (string $sql) => array_map(fn ($r) => (array) $r, DB::select($sql));
+        $byGender = function (array $rows, string $key = 'g'): array {
+            $out = [];
+            foreach ($rows as $r) {
+                if (in_array($r[$key], ['男', '女'], true)) {
+                    $out[$r[$key] === '男' ? 'm' : 'f'] = $r;
+                }
+            }
+
+            return $out;
+        };
+        $age = "(year(now()) - cast(p.birth_year as signed))";
+
+        $m = $byGender($all("select p.gender g, count(*) n,
+                sum(p.photo_path is not null and p.photo_status = 'approved') photo,
+                sum(u.phone_verified_at >= now() - interval 12 month) phone,
+                sum(p.church <> '') church
+            from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . ' group by p.gender'));
+        $members = ['m' => (int) ($m['m']['n'] ?? 0), 'f' => (int) ($m['f']['n'] ?? 0)];
+        $members['total'] = $members['m'] + $members['f'];
+        foreach (['photo', 'phone', 'church'] as $k) {
+            $members[$k] = ['m' => (int) ($m['m'][$k] ?? 0), 'f' => (int) ($m['f'][$k] ?? 0)];
+        }
+
+        $logins = $one("select sum(u.last_login_at >= now() - interval 7 day) d7, sum(u.last_login_at >= now() - interval 30 day) d30,
+                sum(u.last_login_at >= now() - interval 90 day) d90, sum(u.last_login_at >= now() - interval 365 day) d365
+            from users u join profiles p on p.user_id = u.id where " . self::DATING . " and p.gender in ('男','女')");
+
+        $ageRows = $all("select band, sum(g = '男') m, sum(g = '女') f from (select p.gender g, " . str_replace('a <', "$age <", self::AGE_BAND) . " band
+            from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.birth_year > 1900 and p.gender in ('男','女')) t group by band");
+        $ageAvg = $byGender($all("select p.gender g, round(avg($age), 1) a from users u join profiles p on p.user_id = u.id
+            where " . self::ACTIVE . ' and p.birth_year > 1900 group by p.gender'));
+
+        $regionRows = $all('select r, count(*) n from (select ' . self::REGION . " r from users u join profiles p on p.user_id = u.id
+            where " . self::ACTIVE . " and p.gender in ('男','女')) t group by r");
+        $maritalMap = collect($all("select case when p.marital = '未婚' then '未婚' when p.marital = '離婚' then '離婚' when p.marital = '喪偶' then '喪偶' else '其他或沒填' end k, count(*) n
+            from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.gender in ('男','女') group by k"))->keyBy('k');
+
+        $from = (int) date('Y') - 4;
+        $gy = collect($all("select year(sent_on) y, count(*) gifts, count(distinct sender_id) senders from gifts where sent_on >= '$from-01-01' group by y"))->keyBy('y');
+        $ny = collect($all("select year(created_at) y, count(*) notes from notes where created_at >= '$from-01-01' group by y"))->keyBy('y');
+        $yearly = [];
+        for ($y = $from; $y <= (int) date('Y'); $y++) {
+            $yearly[] = ['year' => $y, 'gifts' => (int) ($gy[$y]['gifts'] ?? 0), 'notes' => (int) ($ny[$y]['notes'] ?? 0), 'senders' => (int) ($gy[$y]['senders'] ?? 0)];
+        }
+
+        // 紙條：近 24 個月、而且開了滿 14 天的話題（主題那一張 id = thread_id），對方有沒有回；people＝開話題的人數（前台門檻看人數）
+        $noteReply = $byGender($all("select ps.gender g, count(*) n, count(distinct t.sender_id) people, round(100 * avg(t.replied), 1) pct from (
+                select r.sender_id, exists(select 1 from notes x where x.thread_id = r.id and x.sender_id <> r.sender_id) replied
+                from notes r where r.id = r.thread_id and r.created_at >= now() - interval 24 month
+                    and r.created_at < now() - interval " . self::NOTE_WAIT_DAYS . ' day) t
+            join profiles ps on ps.user_id = t.sender_id group by ps.gender'));
+
+        // 禮物：近 24 個月、而且送出滿 30 天（對方回送的期限已過）的異性之間，對方 30 天內有沒有回送；people＝送禮人數
+        $giftBack = $byGender($all("select g, count(*) n, count(distinct sender_id) people, round(100 * avg(back), 1) pct from (
+                select ps.gender g, g.sender_id, exists(select 1 from gifts g2 where g2.sender_id = g.recipient_id and g2.recipient_id = g.sender_id
+                    and g2.sent_on between g.sent_on and g.sent_on + interval 30 day) back
+                from gifts g join profiles ps on ps.user_id = g.sender_id join profiles pr on pr.user_id = g.recipient_id
+                where g.sent_on >= curdate() - interval 24 month and g.sent_on <= curdate() - interval " . self::GIFT_BACK_DAYS . ' day and ' . self::OPPOSITE . ') t group by g'));
+
+        $gapRows = $byGender($all("select ps.gender g, count(*) n,
+                round(avg(cast(pr.birth_year as signed) - cast(ps.birth_year as signed)), 1) younger,
+                round(100 * avg(ps.birth_year < pr.birth_year), 1) older_pct
+            from gifts g join profiles ps on ps.user_id = g.sender_id join profiles pr on pr.user_id = g.recipient_id
+            where g.sent_on >= curdate() - interval 24 month and " . self::OPPOSITE . ' and ps.birth_year > 1900 and pr.birth_year > 1900
+            group by ps.gender'));
+
+        $gotRows = $all('select g, band, count(*) n, round(100 * avg(got), 1) pct from (select p.gender g, ' . str_replace('a <', "$age <", self::AGE_BAND) . " band,
+                exists(select 1 from gifts x where x.recipient_id = u.id and x.sent_on >= curdate() - interval 12 month) got
+            from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.birth_year > 1900 and p.gender in ('男','女')) t group by g, band");
+
+        $top10 = $byGender($all("select gender g, count(*) people, round(100 * sum(case when rk <= ceil(cnt * 0.1) then n else 0 end) / sum(n), 1) pct from (
+                select pr.gender, x.n, row_number() over (partition by pr.gender order by x.n desc) rk, count(*) over (partition by pr.gender) cnt
+                from (select recipient_id, count(*) n from gifts where sent_on >= curdate() - interval 12 month group by recipient_id) x
+                join profiles pr on pr.user_id = x.recipient_id where pr.gender in ('男','女')) t group by gender"));
+
+        $pref = $byGender($all("select p.gender g, count(*) n,
+                round(avg(cast(p.pref_age_min as signed) - $age), 1) lo, round(avg(cast(p.pref_age_max as signed) - $age), 1) hi
+            from users u join profiles p on p.user_id = u.id
+            where " . self::ACTIVE . ' and p.birth_year > 1900 and p.pref_age_min > 0 and p.pref_age_max > 0 group by p.gender'));
+
+        $cross = $one("select count(*) n, round(100 * avg(rs <> rr), 1) pct from (
+                select " . str_replace('p.', 'ps.', self::REGION) . ' rs, ' . str_replace('p.', 'pr.', self::REGION) . " rr
+                from gifts g join profiles ps on ps.user_id = g.sender_id join profiles pr on pr.user_id = g.recipient_id
+                where g.sent_on >= curdate() - interval 24 month and " . self::OPPOSITE . ") t where rs <> '沒填' and rr <> '沒填'");
+
+        $signups = array_map(fn ($r) => ['year' => (int) $r['y'], 'n' => (int) $r['n'], 'pct' => (float) $r['pct']],
+            $all("select year(u.created_at) y, count(*) n, round(100 * avg(u.last_login_at >= now() - interval 365 day), 1) pct
+                from users u where u.deleted_at is null and u.created_at is not null group by y order by y"));
+
+        $mf = $one("select sum(ps.gender = '男') mf, sum(ps.gender = '女') fm from gifts g
+            join profiles ps on ps.user_id = g.sender_id join profiles pr on pr.user_id = g.recipient_id
+            where g.sent_on >= curdate() - interval 24 month and " . self::OPPOSITE);
+
+        $pair = fn (array $rows, array $keys) => ['m' => array_map(fn ($k) => isset($rows['m'][$k]) ? (float) $rows['m'][$k] : null, array_combine($keys, $keys)),
+            'f' => array_map(fn ($k) => isset($rows['f'][$k]) ? (float) $rows['f'][$k] : null, array_combine($keys, $keys))];
+        $ageMap = collect($ageRows)->keyBy('band');
+        $regionMap = collect($regionRows)->keyBy('r');
+        $got = [];
+        foreach ($gotRows as $r) {
+            $got[$r['g'] === '男' ? 'm' : 'f'][$r['band']] = ['n' => (int) $r['n'], 'pct' => (float) $r['pct']];
+        }
+
+        return [
+            'computed_at' => now()->toIso8601String(),
+            'members' => $members,
+            'logins' => array_map('intval', array_merge(['d7' => 0, 'd30' => 0, 'd90' => 0, 'd365' => 0], array_filter($logins, fn ($v) => $v !== null))),
+            'age' => array_map(fn ($b) => ['band' => $b, 'm' => (int) ($ageMap[$b]['m'] ?? 0), 'f' => (int) ($ageMap[$b]['f'] ?? 0)], self::AGE_BANDS),
+            'avg_age' => ['m' => isset($ageAvg['m']) ? (float) $ageAvg['m']['a'] : null, 'f' => isset($ageAvg['f']) ? (float) $ageAvg['f']['a'] : null],
+            'region' => array_map(fn ($r) => ['name' => $r, 'n' => (int) ($regionMap[$r]['n'] ?? 0)], self::REGIONS),
+            'marital' => array_map(fn ($k) => ['name' => $k, 'n' => (int) ($maritalMap[$k]['n'] ?? 0)], self::MARITALS),
+            'yearly' => $yearly,
+            'note_reply' => $pair($noteReply, ['n', 'people', 'pct']),
+            'gift_back' => $pair($giftBack, ['n', 'people', 'pct']),
+            'gift_direction' => ['mf' => (int) ($mf['mf'] ?? 0), 'fm' => (int) ($mf['fm'] ?? 0)],
+            'age_gap' => $pair($gapRows, ['n', 'younger', 'older_pct']),
+            'got_gift' => $got,
+            'top10' => $pair($top10, ['people', 'pct']),
+            'pref' => $pair($pref, ['n', 'lo', 'hi']),
+            'cross_region' => ['n' => (int) ($cross['n'] ?? 0), 'pct' => isset($cross['pct']) ? (float) $cross['pct'] : null],
+            'signups' => $signups,
+            'love_stories' => (int) DB::table('love_stories')->where('status', 'approved')->count(),
+        ];
+    }
+
+    public static function snapshot(): array
+    {
+        $data = self::compute();
+        $disk = Storage::disk('local');
+        $disk->put(self::FILE, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+
+        // 前台那份一個月換一次：還沒有、或上一份不是這個月算的才換
+        $pub = self::latestPublic();
+        if ($pub === null || substr((string) $pub['computed_at'], 0, 7) !== substr((string) $data['computed_at'], 0, 7)) {
+            $disk->put(self::PUBLIC_FILE, json_encode(array_intersect_key($data, array_flip(self::PUBLIC_KEYS)), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        }
+
+        return $data;
+    }
+
+    /** 前台用：這個月的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
+    public static function latestPublic(): ?array
+    {
+        $disk = Storage::disk('local');
+        if (! $disk->exists(self::PUBLIC_FILE)) {
+            return null;
+        }
+        $data = json_decode((string) $disk->get(self::PUBLIC_FILE), true);
+
+        return is_array($data) && isset($data['members']) ? $data : null;
+    }
+
+    /** 最近一次排程算好的數字；還沒算過回 null */
+    public static function latest(): ?array
+    {
+        $disk = Storage::disk('local');
+        if (! $disk->exists(self::FILE)) {
+            return null;
+        }
+        $data = json_decode((string) $disk->get(self::FILE), true);
+
+        return is_array($data) && isset($data['members']) ? $data : null;
+    }
+
+    /** 前台用：四捨五入到 5 的倍數（已經確定不少於 10 才會用到，結果也不會少於 10） */
+    public static function shown(int $n): string
+    {
+        return number_format(self::ROUND_TO * (int) round($n / self::ROUND_TO));
+    }
+
+    /** 前台用：少於 10 人不顯示確切數字，其他取到 5 的倍數 */
+    public static function cell(?int $n): string
+    {
+        return ($n ?? 0) < self::MIN_CELL ? '少於 ' . self::MIN_CELL : self::shown((int) $n);
+    }
+
+    /** 這個前台字是被遮的（不是數字） */
+    public static function hidden(string $text): bool
+    {
+        return str_starts_with($text, '少於') || $text === self::SECONDARY || $text === '—';
+    }
+
+    /**
+     * 前台用：一組加起來等於公開總數的格子（地區、婚姻、弟兄／姊妹）。只遮一格的話，總數減掉其他格就算得出來，
+     * 所以只有一格少於 10 時，連最小的另一格一起遮（次要遮蔽）。回傳跟輸入同樣的 key，值是要顯示的字：
+     * 本身少於 10 的寫「少於 10」，次要遮蔽的寫「不公開」（它其實不少於 10，小鹿 12/20），其他取到 5 的倍數。
+     *
+     * @param  array<array-key,int>  $ns
+     * @return array<array-key,string>
+     */
+    public static function cells(array $ns): array
+    {
+        $hide = array_map(fn ($n) => $n < self::MIN_CELL, $ns);
+        if (count($ns) > 1 && count(array_filter($hide)) === 1) {
+            $rest = array_filter($ns, fn ($n, $k) => ! $hide[$k], ARRAY_FILTER_USE_BOTH);
+            $hide[array_search(min($rest), $rest, true)] = true;
+        }
+        $out = [];
+        foreach ($ns as $k => $n) {
+            $out[$k] = ! $hide[$k] ? self::shown($n) : ($n < self::MIN_CELL ? '少於 ' . self::MIN_CELL : self::SECONDARY);
+        }
+
+        return $out;
+    }
+
+    /** 前台用：比例的分母少於 10 不顯示 */
+    public static function pct(?float $pct, ?int $base): string
+    {
+        return $pct === null || ($base ?? 0) < self::MIN_CELL ? '—' : rtrim(rtrim(number_format($pct, 1), '0'), '.') . '%';
+    }
+
+    /** 後台的經營提醒：照數字自動產生，門檻在上面的 REMIND */
+    public static function reminders(array $s): array
+    {
+        $out = [];
+        $mem = $s['members'];
+        $rate = fn (int $a, int $b) => $b > 0 ? round(100 * $a / $b) : null;
+        $pm = $rate($mem['phone']['m'], $mem['m']);
+        $pf = $rate($mem['phone']['f'], $mem['f']);
+        $lim = self::REMIND['phone_pct'];
+        if (($pm !== null && $pm < $lim) || ($pf !== null && $pf < $lim)) {
+            $who = implode('、', array_filter([$pm !== null ? "男生 {$pm}%" : null, $pf !== null ? "女生 {$pf}%" : null]));
+            $out[] = "手機認證還有效的只有{$who}（低於 " . ($lim / 10) . ' 成）。新版要手機認證才能用會員功能，請用公告或簡訊提醒會員重新認證，不然正式上線後活躍會員會掉一大截。';
+        }
+        $young = $s['age'][0]['m'] + $s['age'][0]['f'];
+        $ageTotal = array_sum(array_map(fn ($a) => $a['m'] + $a['f'], $s['age']));
+        if ($ageTotal > 0 && $young / $ageTotal < self::REMIND['young_share']) {
+            $out[] = '29 歲以下的活躍交友會員只有 ' . $young . ' 人（佔 ' . round(100 * $young / $ageTotal) . '%，低於 1 成），年輕族群要另外經營（教會青年團契、校園）。';
+        }
+        $gm = $s['gift_back']['m']['pct'] ?? null;
+        $gf = $s['gift_back']['f']['pct'] ?? null;
+        if ($gm !== null && $gf !== null && $gf >= self::REMIND['gift_back_ratio'] * $gm) {
+            $out[] = "女生主動送禮，30 天內收到回禮的有 {$gf}%，是男生（{$gm}%）的 1.5 倍以上。可以在新版放「主動打個招呼」的提示，鼓勵姊妹先開口。";
+        }
+        $tf = $s['top10']['f']['pct'] ?? null;
+        if ($tf !== null && $tf >= self::REMIND['top10_pct']) {
+            $out[] = "收禮最多的前 10% 女生拿走了 {$tf}% 的禮物（4 成以上），曝光很集中。推薦名單可以輪替、讓新會員和較少被看見的人也排得到前面。";
+        }
+        $ym = $s['got_gift']['m']['29 歲以下'] ?? null;
+        if ($ym !== null && $ym['n'] >= self::MIN_CELL && $ym['pct'] < self::REMIND['young_got_pct']) {
+            $out[] = "29 歲以下的男生，一年內收過禮物的只有 {$ym['pct']}%（不到 4 成），很容易覺得沒人理而離開。可以考慮給新會員的見面禮、或推薦給年齡相近的姊妹。";
+        }
+        $y = $s['yearly'];
+        if (count($y) >= 2) {
+            [$prev, $cur] = [$y[count($y) - 2], $y[count($y) - 1]];
+            if ($prev['gifts'] > 0 && $cur['gifts'] < self::REMIND['yearly_drop'] * $prev['gifts'] * (int) date('z') / 365) {
+                $out[] = "今年到目前的禮物 {$cur['gifts']} 份，照天數換算比去年（{$prev['gifts']} 份）少 2 成以上，互動在下滑，可以安排活動或公告帶動。";
+            }
+        }
+
+        return $out;
+    }
+}

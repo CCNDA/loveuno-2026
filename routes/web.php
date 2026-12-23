@@ -41,6 +41,8 @@ Route::view('/faq', 'pages.faq')->name('faq');
 Route::view('/terms', 'pages.terms')->name('terms');
 Route::view('/privacy', 'pages.privacy')->name('privacy');
 Route::get('/contact', [\App\Http\Controllers\PageController::class, 'contact'])->name('contact');
+// 愛諾園現況（熊叔叔 12/20：前台只放數字；數字每天排程算好，見 App\Services\SiteStats）
+Route::get('/stats', [\App\Http\Controllers\PageController::class, 'stats'])->name('stats');
 // 回報問題／建議（熊叔叔 11/2 TG fb-A）：沒登入也能送——登入頁、註冊、錯誤頁是最常卡住的地方（兩面審查 11/2）。
 // 一小時 30 則（登入的照會員、沒登入的照 IP）：小布、小霏照檢測表逐項回報也夠用
 Route::get('/feedback', [\App\Http\Controllers\FeedbackController::class, 'create'])->name('feedback.create');
@@ -222,7 +224,8 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
     Route::post('/diaries/{diary}/pray', [DiaryInteractionController::class, 'pray'])->whereNumber('diary')->middleware('throttle:60,10,diary-pray')->name('diaries.pray');
     Route::post('/diaries/{diary}/comments', [DiaryInteractionController::class, 'comment'])->whereNumber('diary')->middleware('throttle:20,10,diary-comment')->middleware('once')->name('diaries.comments.store');
     Route::delete('/diaries/{diary}/comments/{comment}', [DiaryInteractionController::class, 'destroyComment'])->whereNumber(['diary', 'comment'])->name('diaries.comments.destroy');
-    Route::get('/diaries/{diary}/image', [DiaryInteractionController::class, 'image'])->whereNumber('diary')->name('diaries.image');
+    // 日記附圖也算讀圖額度（熊叔叔 12/19 晚 TG 第二批 #16「加」；小布 PR #19 審查建議）
+    Route::get('/diaries/{diary}/image', [DiaryInteractionController::class, 'image'])->whereNumber('diary')->middleware('throttle:180,1,photo-read')->name('diaries.image');
 
     // 大頭照（上傳要審核；檔案經過 PhotoController 檢查權限才送出）
     Route::get('/me/photo', [PhotoController::class, 'edit'])->defaults('kind', 'photo')->name('photo.edit');
@@ -264,10 +267,12 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
         Route::post('/members/{user}/role', [\App\Http\Controllers\Admin\MemberAdminController::class, 'role'])->whereNumber('user')->name('admin.members.role');
         Route::post('/members/{user}/notes', [\App\Http\Controllers\Admin\MemberAdminController::class, 'note'])->whereNumber('user')->name('admin.members.notes'); // 內部備註：只有新增
         Route::post('/members/{user}/delete', [\App\Http\Controllers\Admin\MemberAdminController::class, 'destroy'])->whereNumber('user')->name('admin.members.delete');
+        Route::get('/stats', [\App\Http\Controllers\Admin\StatsController::class, 'index'])->name('admin.stats');
         Route::get('/feedback', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'index'])->name('admin.feedback');
         Route::get('/feedback/export', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'export'])->name('admin.feedback.export');
         Route::post('/feedback/{feedback}/status', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'status'])->whereNumber('feedback')->name('admin.feedback.status');
         Route::get('/feedback/{feedback}/screenshot', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'screenshot'])->whereNumber('feedback')->name('admin.feedback.screenshot');
+        Route::post('/feedback/{feedback}/reply', [\App\Http\Controllers\Admin\FeedbackAdminController::class, 'reply'])->whereNumber('feedback')->middleware('throttle:60,60')->name('admin.feedback.reply');
         Route::get('/reports', [ReportReviewController::class, 'index'])->name('admin.reports');
         Route::post('/reports/{report}/close', [ReportReviewController::class, 'close'])->whereNumber('report')->name('admin.reports.close');
         Route::get('/reports/{report}/screenshot', [ReportReviewController::class, 'screenshot'])->whereNumber('report')->name('admin.reports.screenshot');

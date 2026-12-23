@@ -47,12 +47,14 @@ class InactiveStages extends Command
         $done = [];
         foreach ([self::TWO_YEARS, self::YEAR, self::HALF] as $stage) {
             $users = self::candidates($stage, $now)->get();
+            $ids = [];
             foreach ($users as $u) {
-                if (! $dry) {
-                    self::apply($u, $stage, $now);
+                // 只算真的領到的：別的行程先領走的人不寄、也不列進摘要（小鹿 12/20 跨模型審查）
+                if ($dry || self::apply($u, $stage, $now)) {
+                    $ids[] = $u->id;
                 }
             }
-            $done[$stage] = $users->pluck('id')->all();
+            $done[$stage] = $ids;
             $this->info(sprintf('%s第 %d 段：%d 人 %s', $dry ? '（試跑）' : '', $stage, count($done[$stage]), implode(',', $done[$stage])));
         }
         $this->info("回來登入過、段數歸零：{$reset} 人");
@@ -84,6 +86,18 @@ class InactiveStages extends Command
 
     public static function candidates(int $stage, Carbon $now): Builder
     {
+        $q = self::eligible($stage, $now);
+
+        // 一年那段舊站是最近的先（login_date DESC），其他舊的先
+        $q->orderBy('last_login_at', $stage === self::YEAR ? 'desc' : 'asc')->orderBy('id');
+
+        return $q->limit(max(0, (int) config("loveuno.inactive_stages.limits.{$stage}", 0)));
+    }
+
+    // 這一段的資格條件（不含排序、每天上限）。candidates() 拿它挑人，apply() 領取時也用同一組條件再核一次：
+    // 查完名單到真的寄之間，會員可能剛好登入、被停權、被刪（小鹿 12/20 跨模型審查第二輪）
+    public static function eligible(int $stage, Carbon $now): Builder
+    {
         [$from, $to] = self::window($stage, $now);
         $q = User::query()
             ->whereNull('deleted_at')
@@ -103,28 +117,36 @@ class InactiveStages extends Command
             $q->where('legacy_dormant_hidden', false)->where('legacy_profile_hidden', false);
         }
 
-        // 一年那段舊站是最近的先（login_date DESC），其他舊的先
-        $q->orderBy('last_login_at', $stage === self::YEAR ? 'desc' : 'asc')->orderBy('id');
-
-        return $q->limit(max(0, (int) config("loveuno.inactive_stages.limits.{$stage}", 0)));
+        return $q;
     }
 
-    // 先改資料再寄信：信寄失敗不會明天又寄一次
-    public static function apply(User $u, int $stage, Carbon $now): void
+    // 先改資料再寄信：信寄失敗不會明天又寄一次。
+    // 改資料用一句帶條件的 UPDATE 領取（段數還比這段小才改）：兩支同時跑、都查到同一個人時，
+    // 只有一支改得到（影響 1 列），另一支影響 0 列就不寄（小鹿 12/20 跨模型審查：候選查詢和更新之間不是原子的）。
+    // 回傳 true＝這次領到、有處理。
+    public static function apply(User $u, int $stage, Carbon $now): bool
     {
         $fill = ['inactive_stage' => $stage, 'inactive_stage_at' => $now];
         if ($stage >= self::YEAR) {
             $fill['legacy_dormant_hidden'] = true;
         }
-        $u->forceFill($fill)->save();
+        // 一句 UPDATE 同時核對資格（最後登入時間還在這段的時間窗、沒停權沒刪、段數還比這段小）：
+        // 會員在查名單之後登入了，這裡就影響 0 列，不寄、也不藏
+        $claimed = self::eligible($stage, $now)->whereKey($u->getKey())->update($fill);
+        if ($claimed !== 1) {
+            return false;
+        }
+        $u->forceFill($fill)->syncOriginal();
 
         if ($stage === self::TWO_YEARS) {
-            return; // 兩年不寄信（熊叔叔 2026-12-17 暫停，另議）
+            return true; // 兩年不寄信（熊叔叔 2026-12-17 暫停，另議）
         }
         try {
             $u->notify(new InactiveReminder($stage));
         } catch (\Throwable $e) {
             Log::warning('members:inactive-stages 寄信失敗', ['user_id' => $u->id, 'stage' => $stage, 'error' => $e->getMessage()]);
         }
+
+        return true;
     }
 }

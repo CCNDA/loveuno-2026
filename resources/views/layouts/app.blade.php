@@ -121,6 +121,7 @@
                 <li><a href="{{ route('about') }}">關於愛諾園</a></li>
                 <li><a href="{{ route('news.index') }}">站務公告</a></li>
                 <li><a href="{{ route('love-stories.index') }}">愛的見證</a></li>
+                <li><a href="{{ route('stats') }}">愛諾園現況</a></li>
                 <li><a href="{{ route('faq') }}">常見問題</a></li>
                 <li><a href="{{ route('contact') }}">聯絡我們</a></li>
                 {{-- 回報問題／建議（熊叔叔 11/2 fb-A）：每一頁都有（沒登入也有），帶著現在這一頁；開新分頁，原頁寫到一半的不會不見；回報頁本身不放 --}}
