@@ -17,7 +17,11 @@ class FriendController extends Controller
         $rows = Friendship::where(fn ($q) => $q->where('user_id', $me->id)->orWhere('friend_id', $me->id))
             ->orderByDesc('level')->orderByDesc('leveled_at')->get();
         $blocked = $me->blockRelatedIds();
-        $users = User::with('profile')->whereIn('id', $rows->map->otherThan($me))->whereNotIn('id', $blocked)->active()->get()->keyBy('id');
+        $users = User::with('profile')->whereIn('id', $rows->map->otherThan($me))->whereNotIn('id', $blocked)
+            // 跟會員頁（MemberController@show）同一套可見條件：停用、舊站關檔、信箱沒驗證、手機認證過期、還沒開通的不列，
+            // 不然名單上點進去是 404（會員 #1017806 反映；熊叔叔 12/24 選甲「只是不顯示」，關係不刪；Asana 1221820495170009）
+            ->active()->whereNotNull('email_verified_at')->phoneVerified()->opened()
+            ->get()->keyBy('id');
 
         // 真實好友、聊天好友、普通好友，各一組
         $groups = [];
