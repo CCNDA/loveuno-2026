@@ -37,9 +37,13 @@ class DiaryNotify
             if (DiaryAmenNotice::where('diary_id', $diary->id)->whereJsonContains('actor_ids', (int) $actor->id)->exists()) {
                 return null;
             }
+            // 這裡不再 lockForUpdate：上面已經鎖住日記那一列，同一篇的通知只會一個一個寫，不用再鎖。
+            // 原本加的 FOR UPDATE 在「還沒有通知」時鎖的是索引空隙（gap lock），同一人同一瞬間對兩篇不同日記按阿們，
+            // 兩邊都鎖住同一段空隙、再各自 INSERT → 1213 deadlock，其中一位作者收不到通知
+            //（上線前檢測表 2-29 附帶發現：40 個阿們只寫 35 筆；tools/race/amen_notice_race.php 可重現）
             $open = DiaryAmenNotice::where('diary_id', $diary->id)
                 ->where('created_at', '>=', now()->subMinutes(self::AMEN_MERGE_MINUTES))
-                ->latest('id')->lockForUpdate()->first();
+                ->latest('id')->first();
             if ($open) {
                 $open->actor_ids = array_values(array_unique([...$open->actor_ids, (int) $actor->id]));
                 $open->updated_at = now();
@@ -50,7 +54,7 @@ class DiaryNotify
             DiaryAmenNotice::create(['diary_id' => $diary->id, 'user_id' => $author->id, 'actor_ids' => [(int) $actor->id]]);
 
             return true;
-        });
+        }, 3); // 還是遇到 deadlock／序列化失敗（例如每天清通知的排程同時在刪）就整段重來，最多 3 次
 
         if ($isNew && $author->notify_email) { // 回應送出後才寄，不拖慢按鈕
             $what = $diary->is_prayer ? '代禱事項的新「為你禱告」' : '心情日記的新「阿們」';
