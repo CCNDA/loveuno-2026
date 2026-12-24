@@ -103,4 +103,42 @@ class FriendTest extends TestCase
         $this->assertNull(Friendship::between($me, $plain));
         $this->actingAs($me)->get('/friends')->assertSee('普通好友（0）')->assertDontSee(route('members.show', $plain), false); // 提示訊息裡有名字，所以看連結
     }
+
+    // 會員 #1017806 反映：已關閉的帳號還在好友名單上，點進去是 404（熊叔叔 12/24 選甲「只是不顯示」；Asana 1221820495170009）
+    public function test_friends_page_hides_accounts_members_cannot_open_but_keeps_the_friendship(): void
+    {
+        $me = $this->member('我');
+        $open = $this->member('開著的朋友');
+        $hidden = [
+            '停用的朋友' => ['is_active' => false],
+            '舊站關檔的朋友' => ['legacy_profile_hidden' => true],
+            '久未登入的朋友' => ['legacy_dormant_hidden' => true],
+            '信箱沒驗證的朋友' => ['email_verified_at' => null],
+            '手機過期的朋友' => ['phone_verified_at' => now()->subMonthsNoOverflow(13)],
+            '還沒開通的朋友' => ['profile_completed_at' => null],
+        ];
+        Friendship::raise($me, $open, 1);
+        $users = [];
+        foreach ($hidden as $name => $attrs) {
+            $u = $this->member($name);
+            $u->forceFill($attrs)->save();
+            Friendship::raise($u, $me, 1);
+            $users[$name] = $u;
+        }
+
+        $page = $this->actingAs($me)->get('/friends')->assertOk()
+            ->assertSee('普通好友（1）')->assertSee('開著的朋友')->assertSee(route('members.show', $open), false);
+        foreach ($users as $name => $u) {
+            $page->assertDontSee($name)->assertDontSee(route('members.show', $u), false);
+            // 跟會員頁一致：名單上不列的，點進去本來就是 404
+            $this->actingAs($me)->get(route('members.show', $u))->assertNotFound();
+            // 只是不顯示：關係還在，對方回來就會再出現
+            $this->assertNotNull(Friendship::between($me, $u), $name);
+        }
+        $this->actingAs($me)->get(route('members.show', $open))->assertOk();
+
+        // 重新開啟（例：舊站打開檔案）→ 回到名單
+        $users['舊站關檔的朋友']->forceFill(['legacy_profile_hidden' => false])->save();
+        $this->actingAs($me)->get('/friends')->assertSee('普通好友（2）')->assertSee('舊站關檔的朋友');
+    }
 }
