@@ -42,14 +42,16 @@ class WallReloadTopTest extends TestCase
 
     public function test_script_only_touches_reload_and_restores_auto_on_leave(): void
     {
-        $js = file_get_contents(public_path('js/wall-reload-top.js'));
-        // 只有重新整理才改 manual
-        $this->assertStringContainsString("nav.type === 'reload'", $js);
-        $this->assertStringContainsString('if (!reload) { return; }', $js);
-        $this->assertStringContainsString("history.scrollRestoration = 'manual';", $js);
+        // 拿掉註解後檢查關鍵字（不比對原始字串：只改空白、引號不會誤報；小布 12/24 建議）
+        $js = preg_replace(['#/\*.*?\*/#s', '#//[^\n]*#'], '', file_get_contents(public_path('js/wall-reload-top.js')));
+        $q = '[\'"]';
+        // 只有重新整理才改 manual：先判斷 reload、不是就 return，之後才設 manual
+        $this->assertMatchesRegularExpression("/\\.type\\s*===\\s*{$q}reload{$q}/", $js);
+        $this->assertMatchesRegularExpression('/if\s*\(\s*!\s*reload\s*\)\s*\{?\s*return\b/', $js);
+        $this->assertMatchesRegularExpression("/if\\s*\\(\\s*!\\s*reload\\s*\\)[\\s\\S]*scrollRestoration\\s*=\\s*{$q}manual{$q}/", $js);
         // 離開時改回 auto：按「上一頁」回來瀏覽器才會還原原本的位置
-        $this->assertStringContainsString("addEventListener('pagehide', function () { history.scrollRestoration = 'auto'; });", $js);
-        // 帶錨點（#d123）不動
-        $this->assertStringContainsString('location.hash) { return; }', $js);
+        $this->assertMatchesRegularExpression("/addEventListener\\(\\s*{$q}pagehide{$q}[\\s\\S]*?scrollRestoration\\s*=\\s*{$q}auto{$q}/", $js);
+        // 帶錨點（#d123）不動：判斷 location.hash 後 return
+        $this->assertMatchesRegularExpression('/location\.hash\s*\)\s*\{?\s*return\b/', $js);
     }
 }
