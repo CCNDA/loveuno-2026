@@ -5,8 +5,8 @@
 @section('content')
 @if (! \App\Support\Onboarding::done($user))
     {{-- 還沒開通：不顯示會員中心分頁（其他頁進不去），改顯示開通三步 --}}
-    <h1>填好個人資料和自我介紹就開通了</h1>
-    @include('partials.onboarding-steps', ['step' => 3])
+    <h1>填好個人資料、自我介紹，設定交友條件就開通了</h1>
+    @include('partials.onboarding-steps', ['step' => 3, 'sub' => 1])
 @else
 @include('center.tabs', ['current' => 'profile', 'sub' => 'info'])
 @endif

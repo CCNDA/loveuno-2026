@@ -42,7 +42,7 @@ class CenterController extends Controller
         // 先存新密碼，再呼叫 logoutOtherDevices：它會先用「傳進去的密碼」核對目前存的雜湊，
         // 核對過了才重算一次雜湊並讓其他裝置的 session 失效（要配 auth.session）。
         // 所以這裡看起來雜湊了兩次，但少了第一次存檔，核對會失敗、丟例外（兩面審查 10/29 討論過）。
-        $user->forceFill(['password' => Hash::make($request->input('password'))])->save();
+        $user->forceFill(['password' => Hash::make($request->input('password')), 'password_changed_at' => now()])->save();
         Auth::logoutOtherDevices($request->input('password'));
         // 其他裝置登出了，那些裝置開的推播也刪掉（小雙 12/21 審查：遺失的手機不然還能用 /push/peek 看到誰傳了紙條）；這次登入開的留著
         \App\Models\PushSubscription::where('user_id', $user->id)
@@ -153,6 +153,17 @@ class CenterController extends Controller
         $profile->forceFill(['preferences_saved_at' => now()])->save();
 
         Points::checkTasks($request->user());
+        $user = $request->user();
+        if (! \App\Support\Onboarding::done($user) && ! $request->routeIs('center.preferences.patch')) {
+            // 開通流程最後一步（熊叔叔 12/23）：按存檔才開通，開通了帶到自己的會員頁顯示歡迎；前兩步沒好就帶回沒好的那步
+            // 自動存檔（patch）只存不開通，不然改第一欄就被彈走、設不完
+            if ($welcome = \App\Support\Onboarding::completeAfterPreferences($user)) {
+                return redirect()->route('members.show', $user)->with('status', $welcome);
+            }
+            if (! \App\Support\Onboarding::done($user)) {
+                return \App\Support\Onboarding::redirectFor($user);
+            }
+        }
 
         return redirect()->route('center.preferences')->with('status', '交友條件存好了。');
     }

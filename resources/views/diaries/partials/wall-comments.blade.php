@@ -14,6 +14,8 @@
         <input id="comment-body-{{ $d->id }}" name="body" type="text" maxlength="500" placeholder="請輸入留言" required
                value="{{ $bag->any() ? old('body') : '' }}"
                @if ($bag->has('body')) aria-invalid="true" aria-describedby="comment-error-{{ $d->id }}" @endif>
+        {{-- 表情鈕：整頁共用一個面板（partials/emoji-panel-shared），按了把面板搬到這個表單下面；沒 JS 不出現（.lu-emoji-js） --}}
+        <button type="button" class="emoji-toggle-mini" data-emoji-target="comment-body-{{ $d->id }}" aria-controls="emoji-shared" aria-expanded="false"><img src="{{ \App\Support\LuEmoji::src('char', 'happy') }}" alt="" width="28" height="28" loading="lazy"><span class="visually-hidden" data-no-ui-terms>表情：留言給〈{{ $d->title }}〉</span></button>
         <button type="submit" class="icon-button"><img src="{{ asset('images/brand/return.svg') }}" alt="送出留言" width="36" height="36"></button>
     </form>
     @if ($bag->has('body'))<p id="comment-error-{{ $d->id }}" class="field-error" role="alert">{{ $bag->first('body') }}</p>@endif
@@ -32,8 +34,8 @@
                         @include('partials.avatar', ['user' => $c->user, 'size' => 'sm'])
                         <div class="comment-main">
                             <div class="comment-bubble">
-                                <p class="comment-head">@include('partials.member-name', ['u' => $c->user])</p>
-                                <p class="comment-body">{!! nl2br(\App\Support\Linkify::html($c->body)) !!}</p>
+                                <p class="comment-head">@include('partials.member-name', ['u' => $c->user]) @if ($c->isHidden())<span class="tag tag-hidden">管理員已隱藏，別人看不到</span>@endif</p>
+                                <p class="comment-body">{!! nl2br(\App\Support\LuEmoji::rich($c->body)) !!}</p>
                             </div>
                             <time class="comment-time" datetime="{{ $c->created_at->toIso8601String() }}">{{ $c->ago() }}</time>
                         </div>

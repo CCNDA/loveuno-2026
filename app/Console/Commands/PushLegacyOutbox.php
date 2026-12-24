@@ -59,6 +59,8 @@ class PushLegacyOutbox extends Command
      */
     public static ?\Closure $flockUsing = null;
 
+    public const LEGACY_TEXT_MAX = 65535; // 舊站 TEXT 欄位的位元組上限
+
     public static function fit(?string $s): string
     {
         return preg_replace('/[\x{10000}-\x{10FFFF}]/u', '□', (string) $s);
@@ -297,7 +299,8 @@ class PushLegacyOutbox extends Command
                     return 'skip：這篇已經在新版刪掉了';   // 新增還沒送就被刪：不要在舊站留一篇刪不掉的
                 }
                 $lid = ($old && $old->legacy_source === 'diary') ? (int) $old->legacy_id : (($p['legacy_source'] ?? null) === 'diary' ? (int) $p['legacy_id'] : null);
-                $status = ($p['visibility'] ?? 'public') === 'public' ? 0 : -1;
+                // 管理員隱藏的日記舊站也不公開，恢復後回公開（小布 12/23 PR #37 審查 1）
+                $status = ($p['visibility'] ?? 'public') === 'public' && empty($p['hidden_at']) ? 0 : -1;
                 if ($r->action === 'deleted') {
                     if ($lid === null) {
                         return 'skip：舊站本來就沒有這篇';
@@ -308,6 +311,14 @@ class PushLegacyOutbox extends Command
                 }
                 $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => nl2br(e(self::fit($p['body'] ?? '')), false),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
+                // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
+                // e() 讓引號變 6 倍、nl2br 讓換行變 5 倍，新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
+                // 照既有流程記 last_error、重試 5 次後 failed 交人工（小布 12/23 複審 65a430f 第 1 項）
+                foreach (['subject', 'content'] as $col) {
+                    if (strlen($row[$col]) > self::LEGACY_TEXT_MAX) {
+                        throw new \RuntimeException("舊站 diary.{$col} 放不下：" . strlen($row[$col]) . ' 位元組，上限 ' . self::LEGACY_TEXT_MAX . '（不寫，免得被截斷；請人工處理）');
+                    }
+                }
                 if ($lid !== null) {
                     $dry || $legacy->table('diary')->where('id', $lid)->update($row);
 

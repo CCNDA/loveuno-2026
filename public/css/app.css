@@ -324,6 +324,14 @@ html.side-menu-open { overflow: hidden; }
 
 /* 日記：代禱標籤、附圖、為你禱告／留言（設計稿 DiaryWall） */
 .tag-prayer { background: #cdeaf3; color: #05678a; font-weight: 700; }
+.tag-hidden { background: #fde2e1; color: #9b1c1c; font-weight: 700; } /* D-03：管理員隱藏的，作者自己看得到這個標示 */
+.button-danger { background: var(--error); color: #fff; }
+.content-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 8px; }
+.content-actions .form-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.content-actions .form-inline .field { display: flex; align-items: center; gap: 8px; margin: 0; }
+.content-actions .form-inline .field label { margin: 0; }
+.content-actions .form-inline .field input { width: 16em; }
+.content-delete summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; color: var(--error); }
 .tag-diary { background: #f6e3d6; color: #7a3b1d; font-weight: 700; } /* 心情日記：品牌暖色，對比 6.83:1（11/5 實算） */
 .wall-write { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .wall-filter ul { margin: 12px 0 0; } /* 設計稿 #0893c1 字對 #cdeaf3 只有 2.8:1，加深到 5.0:1 */
@@ -784,6 +792,46 @@ html.fs-large { font-size: 118.75%; }
 .profile-list dt { color: var(--muted); }
 .profile-list dd { margin: 0; max-width: 48em; line-height: 1.8; overflow-wrap: anywhere; }
 .profile-subtitle { margin: 28px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 1.05rem; font-weight: 400; color: var(--plum); } /* 小鹿 11/11：小標不要比卡片主標題（400）重 */
+
+/* ===== 會員檔案「乙」版面（熊叔叔 2026-12-19 選「乙＋合一頁」，票 1221054502905594；12/23「排版需要更舒適的呈現方式」重排）
+   顏色只用 ccnda-design-guide 第一節的愛諾園 token：棕 #8a4a32（--brand）、淺底粉 #EDBEB2，加上本檔既有的文字／線色變數。
+   圖示：members/partials/profile-icon.blade.php，圓底 #A86F55 白線（跟 images/brand/*-badge.svg 同一款）；裝飾用，旁邊都有文字 */
+.pi-icon { flex: none; width: 28px; height: 28px; color: #fff; }
+.pi-icon-bg { fill: #A86F55; }
+/* 速覽膠囊：卡片標題下一排重點，稍大、跟標題和下面小卡都留距 */
+.pf-quick { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 22px; padding: 0; list-style: none; }
+.pf-pill { display: inline-flex; align-items: center; min-height: 38px; padding: 0 18px; border: 1px solid #EDBEB2; border-radius: 999px; background: #fff; color: var(--brand); font-size: 1rem; font-weight: 600; line-height: 1.4; }
+/* 三小組：每組一張淡底圓角小卡 */
+.pf-groups { display: grid; gap: 16px; }
+.pf-group { padding: 18px 20px; border-radius: var(--radius); background: #fbefeb; background: color-mix(in srgb, #EDBEB2 22%, #fff); }
+.pf-group-title { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1.05rem; font-weight: 600; line-height: 1.4; color: var(--brand); }
+/* 卡內格子：小灰標籤在上、值在下（大一級、深色）；桌機 3 欄、平板與手機 2 欄，長值跨兩欄 */
+.pf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 24px; margin: 0; }
+.pf-item.is-wide { grid-column: span 2; }
+.pf-item dt { margin: 0 0 2px; color: var(--muted); font-size: .85rem; line-height: 1.6; }
+.pf-item dd { margin: 0; color: var(--text); font-size: 1.05rem; font-weight: 500; line-height: 1.65; overflow-wrap: anywhere; }
+/* 經句框：滿寬，跟下面段落對齊 */
+.verse-card { margin: 0 0 24px; padding: 16px 20px; border-radius: var(--radius); border-left: 4px solid #EDBEB2; background: #fbefeb; background: color-mix(in srgb, #EDBEB2 22%, #fff); }
+.verse-card-title { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--brand); font-weight: 600; }
+.verse-card blockquote { margin: 0; font-size: 1.05rem; line-height: 1.9; }
+.verse-card figcaption { margin-top: 6px; text-align: right; color: var(--muted); font-size: .95rem; }
+.verse-card blockquote + figcaption::before { content: "—— "; }
+/* 自我介紹：小標在上、段落在下；語言／興趣／運動並排小膠囊 */
+.intro-blocks { display: grid; gap: 22px; }
+.intro-label { margin: 0 0 6px; color: var(--muted); font-size: .9rem; font-weight: 400; line-height: 1.6; }
+.intro-block .prose { margin: 0; max-width: 46em; font-size: 1.05rem; line-height: 1.75; overflow-wrap: anywhere; }
+.intro-tags { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 18px 24px; }
+.pf-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pf-tag { display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 999px; background: #f8e5e0; background: color-mix(in srgb, #EDBEB2 35%, #fff); color: var(--text); font-size: .95rem; line-height: 1.4; }
+@media (max-width: 64rem) { .pf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+    .pf-quick { gap: 8px; margin-bottom: 18px; }
+    .pf-pill { min-height: 36px; padding: 0 14px; }
+    .pf-group { padding: 16px; }
+    .pf-grid { gap: 14px 16px; }
+    .verse-card { padding: 14px 16px; }
+    .intro-blocks { gap: 20px; }
+}
 .profile-list-qa { grid-template-columns: 14rem minmax(0, 1fr); }
 @media (max-width: 640px) {
     /* 11/11 小鹿：左欄照短標題（四個字）寬度，簡介拿到主要閱讀寬度；長標題（期待認識的人…）改上下排 */
@@ -1797,13 +1845,27 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .member-closed { color: var(--text); }
 .member-closed-note { margin-left: 2px; color: var(--muted, #7a6f6a); font-size: .82em; font-weight: 400; }
 
-/* 愛諾園表情（Asana 1221412822361407）：內文小圖＋選擇器面板（原生 popover，置中；手機也好按） */
+/* 愛諾園表情（Asana 1221412822361407）：內文小圖＋選擇器面板。12/23 改：面板排在輸入框下面、不蓋住；輸入框直接顯示圖（.lu-editor） */
 .lu-emoji { display: inline-block; width: 1.75em; height: 1.75em; vertical-align: -0.45em; margin: 0 .05em; }
 .emoji-picker { margin: 6px 0 0; }
 .emoji-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--brand-dark); font: inherit; cursor: pointer; }
 .emoji-toggle:hover { background: var(--banner); }
-.emoji-panel { width: min(92vw, 440px); max-height: min(70vh, 520px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); box-shadow: 0 10px 30px rgba(61, 42, 34, .25); overflow: auto; }
-.emoji-panel::backdrop { background: rgba(43, 33, 29, .25); }
+.emoji-panel { margin-top: 8px; max-height: min(45vh, 360px); padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); overflow: auto; overscroll-behavior: contain; }
+.emoji-panel[hidden] { display: none; }
+.emoji-toggle[aria-expanded="true"] { background: var(--banner); }
+.lu-editor { width: 100%; min-height: 48px; padding: 8px 12px; box-sizing: border-box; font: inherit; font-size: 1rem; line-height: 1.7; border: 2px solid #8c857b; border-radius: 8px; background: #fff; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.lu-editor:focus-visible { outline: 3px solid var(--focus, #1a5fb4); outline-offset: 2px; }
+.lu-editor[aria-invalid="true"] { border-color: var(--error); }
+.lu-editor:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.lu-editor .lu-emoji { vertical-align: -0.45em; }
+/* 首頁牆快速留言：單行編輯框長得跟原本的圓角輸入框一樣；表情鈕只有 JS 開著才出現；共用面板排在留言表單下面 */
+.wall-comment-form .lu-editor-single { flex: 1; min-width: 0; min-height: 44px; padding: 6px 10px 6px 20px; border: 1px solid transparent; border-radius: 20px; background: #f1eee8; line-height: 1.9; white-space: pre-wrap; }
+.wall-comment-form .lu-editor-single:focus { border-color: var(--brand); }
+.wall-comment-form .lu-editor-single:empty::before { color: #6b5f57; }
+.emoji-toggle-mini { display: none; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }
+.lu-emoji-js .emoji-toggle-mini { display: inline-grid; }
+.emoji-toggle-mini:hover, .emoji-toggle-mini[aria-expanded="true"] { background: var(--banner); }
+.emoji-shared .emoji-panel { margin: 8px 0 4px; }
 .emoji-tabs { position: sticky; top: 0; z-index: 1; display: flex; gap: 4px; padding: 8px; background: var(--header); }
 .emoji-tabs [role=tab] { min-height: 40px; padding: 4px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--header-text); font: inherit; cursor: pointer; }
 .emoji-tabs [role=tab][aria-selected=true] { background: var(--surface); font-weight: 700; }

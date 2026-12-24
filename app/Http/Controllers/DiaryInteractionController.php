@@ -77,7 +77,7 @@ class DiaryInteractionController extends Controller
         }
         // 心情日記牆一頁有 10 張卡片、10 個留言框：錯誤放在這一篇自己的 error bag，才知道是哪一張
         $v = Validator::make($request->all(), [
-            'body' => ['required', 'string', 'max:500'],
+            'body' => ['required', 'string', new \App\Rules\LuMax(500)],
         ], [], ['body' => '留言']);
         if ($v->fails()) {
             $to = $fromWall ? $cardUrl . '#d' . $diary->id : route('diaries.show', $diary) . '#comments-title';
@@ -85,7 +85,7 @@ class DiaryInteractionController extends Controller
             return redirect()->to($to)->withErrors($v, $fromWall ? 'comment' . $diary->id : 'default')->withInput();
         }
 
-        $comment = new DiaryComment(['body' => $v->validated()['body']]);
+        $comment = new DiaryComment(['body' => \App\Support\LuEmoji::normalize($v->validated()['body'])]);
         $comment->forceFill(['diary_id' => $diary->id, 'user_id' => $request->user()->id])->save();
         if (! $diary->isOwnedBy($request->user())) {
             Points::interact($request->user(), 'comment', 'c' . $comment->id); // 留言 +1，每天最多 3 次；自己的日記不算（D-13）

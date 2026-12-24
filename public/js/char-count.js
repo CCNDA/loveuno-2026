@@ -6,6 +6,6 @@
         if (!out || out.hasAttribute('data-bound')) { return; }
         out.setAttribute('data-bound', '1');
         var n = out.querySelector('span');
-        el.addEventListener('input', function () { n.textContent = Array.from(el.value).length; });
+        el.addEventListener('input', function () { n.textContent = window.luLen ? window.luLen(el.value) : Array.from(el.value).length; /* 表情一個算 1 字（js/emoji-picker.js） */ });
     });
 })();

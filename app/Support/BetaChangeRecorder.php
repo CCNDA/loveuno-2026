@@ -49,7 +49,7 @@ class BetaChangeRecorder
             'deleted' => [$clean($m->getOriginal()), null],
         };
         if ($action === 'updated' && $after === []) {
-            return; // 只改了不記的欄位（例如只換密碼）：記一筆「改了什麼表」就好，不留內容
+            return; // 只改了不記的欄位：不記。只換密碼時 updated_at 也會變，所以實際會留一筆 after 只有 updated_at 的紀錄（同一秒內就連這筆都沒有）
         }
         $actor = self::$importing ? 'sync' : (auth()->id() !== null ? 'user:' . auth()->id() : (app()->runningInConsole() ? 'console' : 'guest'));
         DB::table('beta_audits')->insert([

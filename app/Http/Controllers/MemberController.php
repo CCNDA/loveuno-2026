@@ -25,7 +25,7 @@ class MemberController extends Controller
         $filters = $request->validate(['name' => ['nullable', 'string', 'max:20']], [], ['name' => '暱稱']);
         $me = $request->user();
         // 11/5 起性別會照個人資料自動配異性，所以不能再用 preferenceFilter() 判斷「有沒有設」，改看會員自己填的欄位
-        if (! $me->profile?->preferences_saved_at && ! $me->profile?->hasExplicitPreferences()) {
+        if (! $me->profile?->hasSetPreferences()) {
             return view('members.index', ['members' => null, 'filters' => [], 'pref' => $me->profile]);
         }
         $members = $this->listable($me)
@@ -81,7 +81,7 @@ class MemberController extends Controller
                 // 跟心情日記牆同一套卡片：阿們數、我按過沒、留言（不含封鎖對象與停用帳號的）
                 ->with(['user.profile'])
                 ->withInteractions($viewer)
-                ->with(['comments' => fn ($q) => $q->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active())->with('user.profile')->orderBy('created_at')->orderBy('id')])
+                ->with(['comments' => fn ($q) => $q->shownTo($viewer)->whereNotIn('user_id', $viewer->blockRelatedIds())->whereHas('user', fn ($u) => $u->active())->with('user.profile')->orderBy('created_at')->orderBy('id')])
                 ->orderByDesc('published_on')->orderByDesc('id')->paginate(10)->withQueryString()
             : collect();
 

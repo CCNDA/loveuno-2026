@@ -138,5 +138,8 @@
         <p class="write-dialog-actions"><button type="button" class="pill-link write-preview-btn" aria-controls="write-preview" aria-expanded="false" hidden>預覽</button> <button type="submit" class="button pill-submit">發佈</button></p>
     </form>
 </dialog>
+{{-- 牆上每篇日記的快速留言共用一個表情面板 --}}
+@include('partials.emoji-panel-shared')
 <script src="{{ asset('js/write-dialog.js') }}?v={{ $appVersion }}" defer></script>
+<script src="{{ asset('js/emoji-picker.js') }}?v={{ $appVersion }}" defer></script>
 @endsection

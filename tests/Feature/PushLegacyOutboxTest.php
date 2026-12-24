@@ -150,6 +150,36 @@ class PushLegacyOutboxTest extends TestCase
         $this->assertSame(-1, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'), '刪除 → 舊站隱藏，不真的刪');
     }
 
+    // 小布 12/23 PR #37 審查 1：管理員隱藏的日記，回寫舊站也要不公開；恢復後回公開。留言不進回寫佇列
+    public function test_admin_hidden_diary_written_back_as_not_public_and_restored(): void
+    {
+        $u = $this->legacyMember(1000508);
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->actingAs($u)->post('/diaries', ['title' => '要被隱藏的', 'body' => '內容', 'visibility' => 'public'])->assertRedirect();
+        $d = Diary::where('user_id', $u->id)->firstOrFail();
+        $this->push();
+        $lid = $d->fresh()->legacy_id;
+        $this->assertSame(0, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'));
+
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'hide']), ['reason' => '廣告或詐騙'])->assertRedirect();
+        $this->assertNotNull($d->fresh()->hidden_at);
+        $this->push();
+        $this->assertSame(-1, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'), '隱藏 → 舊站不公開');
+        $this->assertSame('要被隱藏的', DB::connection('legacy')->table('diary')->where('id', $lid)->value('subject'), '標題不被清掉');
+
+        $this->actingAs($admin)->post(route('admin.content.diary', [$d, 'unhide']), ['reason' => '誤判'])->assertRedirect();
+        $this->push();
+        $this->assertSame(0, (int) DB::connection('legacy')->table('diary')->where('id', $lid)->value('status'), '恢復 → 舊站回公開');
+        $this->assertSame(1, DB::connection('legacy')->table('diary')->count());
+
+        // 留言沒有回寫舊站：隱藏留言不會排進回寫佇列
+        $c = new \App\Models\DiaryComment(['body' => '留言']);
+        $c->forceFill(['diary_id' => $d->id, 'user_id' => $u->id])->save();
+        $this->actingAs($admin)->post(route('admin.content.comment', [$c, 'hide']), ['reason' => '騷擾或人身攻擊'])->assertRedirect();
+        $this->assertSame(0, DB::table('legacy_outbox')->where('model', 'DiaryComment')->count());
+    }
+
     public function test_diary_created_then_deleted_before_push_leaves_nothing_on_legacy(): void
     {
         $u = $this->legacyMember(1000504);
@@ -183,6 +213,36 @@ class PushLegacyOutboxTest extends TestCase
         $f->delete();
         $this->push();
         $this->assertSame(0, DB::connection('legacy')->table('relationship')->count());
+    }
+
+    // 小布 12/23 複審 65a430f 第 1 項：舊站 TEXT 放不下的不能被安靜截斷還標 sent
+    public function test_diary_too_long_for_legacy_text_is_error_not_truncated(): void
+    {
+        $u = $this->legacyMember(1000509);
+        // 一個 " 經 e() 變 &quot;（6 位元組）：10922 個＝65532 剛好放得下
+        $ok = Diary::forceCreate(['user_id' => $u->id, 'title' => '剛好', 'body' => str_repeat('"', 10922), 'visibility' => 'public', 'published_on' => now()->toDateString()]);
+        $this->push();
+        $this->assertSame('sent', DB::table('legacy_outbox')->where('model', 'Diary')->where('record_id', (string) $ok->id)->value('status'));
+        $this->assertSame(65532, strlen(DB::connection('legacy')->table('diary')->where('subject', '剛好')->value('content')));
+
+        // 多一個就超過 65535：不寫舊站、記原因、照既有重試 5 次後 failed
+        $big = Diary::forceCreate(['user_id' => $u->id, 'title' => '太長', 'body' => str_repeat('"', 10923), 'visibility' => 'public', 'published_on' => now()->toDateString()]);
+        $this->artisan('legacy:push-outbox')->assertFailed();
+        $row = DB::table('legacy_outbox')->where('model', 'Diary')->where('record_id', (string) $big->id)->first();
+        $this->assertSame('pending', $row->status);
+        $this->assertStringContainsString('65538', $row->last_error);
+        $this->assertSame(0, DB::connection('legacy')->table('diary')->where('subject', '太長')->count(), '沒有寫進舊站（不會被截斷）');
+        for ($i = 2; $i <= 5; $i++) {
+            $this->artisan('legacy:push-outbox')->assertFailed();
+        }
+        $row = DB::table('legacy_outbox')->where('id', $row->id)->first();
+        $this->assertSame(['failed', 5], [$row->status, (int) $row->attempts]);
+        $this->assertNull(Diary::find($big->id)->legacy_id);
+
+        // 已經在舊站的一篇改到太長：舊站保留原文，不被截斷版蓋掉
+        $ok->update(['body' => str_repeat("\n", 13200)]); // nl2br：每個換行變 <br>\n（5 位元組）＝66000
+        $this->artisan('legacy:push-outbox')->assertFailed();
+        $this->assertSame(65532, strlen(DB::connection('legacy')->table('diary')->where('subject', '剛好')->value('content')));
     }
 
     public function test_new_only_account_skipped_and_errors_retry_then_fail(): void

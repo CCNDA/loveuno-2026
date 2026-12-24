@@ -21,8 +21,10 @@
 <div class="field">
     <label for="{{ $px }}body">內文</label>
     <textarea id="{{ $px }}body" name="body" rows="{{ $px ? 6 : 12 }}" maxlength="10000" required placeholder="今天想寫些什麼" data-count
+              data-max-bytes="{{ \App\Rules\LuMax::MAX_BYTES }}" data-max-bytes-msg="內文太長了，請分成幾次寫（表情、標點、換行很多時，不到 10000 字也可能超過）。"
               aria-describedby="{{ $px }}body-count @error('body') body-error @enderror" @error('body') aria-invalid="true" @enderror>{{ old('body', $diary->body) }}</textarea>
-    <p id="{{ $px }}body-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('body', $diary->body ?? '')) }}</span>/10000</p>
+    <p id="{{ $px }}body-count" class="char-count" aria-live="off"><span>{{ \App\Support\LuEmoji::length(old('body', $diary->body ?? '')) }}</span>/10000</p>
+    @include('partials.emoji-picker', ['for' => $px . 'body'])
     @error('body')<p id="body-error" class="field-error">{{ $message }}</p>@enderror
 </div>
 

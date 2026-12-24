@@ -19,40 +19,70 @@
 {{-- 設計稿 Profile：「個人資料」「自我介紹」兩張白卡上下排 --}}
 <div class="card profile-section">
     <div class="profile-section-head"><h2 class="profile-section-title">個人資料</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.edit') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">編輯個人資料</span></a>@endif</div>
-    @php($rows = $p->detailRows())
-    @if (empty($rows))
+    {{-- 熊叔叔 12/19 選「乙＋合一頁」（票 1221054502905594）：最上面一排速覽膠囊，下面分三小組、每組標題配一個圖示 --}}
+    @php($groups = $p->detailGroups())
+    @if (empty($groups))
         <p>這位會員還沒有填個人資料。</p>
     @else
-        <dl class="profile">
-            @foreach ($rows as $dt => $dd)
-                {{-- is-wide：內容超過六個字（例如長職業），手機上這組跨整列，不要折成四行（小鹿 11/11） --}}
-                <div @class(['is-wide' => mb_strlen((string) $dd) > 6])><dt>{{ $dt }}</dt><dd>{{ $dd }}</dd></div>
+        @php($facts = $p->quickFacts())
+        @if (! empty($facts))
+            <ul class="pf-quick" aria-label="重點速覽">
+                @foreach ($facts as $label => $value)
+                    <li class="pf-pill"><span class="visually-hidden">{{ $label }}：</span>{{ $value }}</li>
+                @endforeach
+            </ul>
+        @endif
+        <div class="pf-groups">
+            @foreach ($groups as $group => $g)
+                <section class="pf-group" aria-labelledby="pf-group-{{ $loop->index }}">
+                    <h3 class="pf-group-title" id="pf-group-{{ $loop->index }}">@include('members.partials.profile-icon', ['name' => $g['icon']])<span>{{ $group }}</span></h3>
+                    {{-- 12/23 熊叔叔「排版需要更舒適的呈現方式」：每組一張淡底小卡，卡內小灰標籤在上、值在下；長值（教會、職業等超過六個字）跨兩欄 --}}
+                    <dl class="pf-grid">
+                        @foreach ($g['rows'] as $dt => $dd)
+                            <div @class(['pf-item', 'is-wide' => mb_strlen((string) $dd) > 6])><dt>{{ $dt }}</dt><dd>{{ $dd }}</dd></div>
+                        @endforeach
+                    </dl>
+                </section>
             @endforeach
-        </dl>
+        </div>
     @endif
 </div>
 
 <div class="card profile-section" id="member-intro">
     <div class="profile-section-head"><h2 class="profile-section-title">自我介紹</h2>@if ($isMe ?? false)<a class="section-edit" href="{{ route('profile.intro') }}"><img src="{{ asset('images/brand/edit-badge.svg') }}?v={{ $appVersion }}" alt="" width="24" height="24"><span class="visually-hidden">編輯自我介紹</span></a>@endif</div>
-    {{-- 設計稿 Profile 自我介紹卡：左欄標題、右欄內容一條清單；興趣等用「｜」分隔的文字（不再是膠囊＋小標題，熊叔叔 11/10「排版不舒服」） --}}
+    {{-- 12/23 熊叔叔「排版需要更舒適的呈現方式」：經句框滿寬；簡介、期待認識的人各自一段（小標在上），語言／興趣／運動用小膠囊並排
+         （11/10 他說過「膠囊＋小標題排版不舒服」改成「｜」分隔；這次改版是整張卡重排，膠囊改小、跟段落分開，給他看過圖才送審） --}}
     {{-- 舊站搬來的金句只有經文文字、沒有書卷（小布 11/22）：沒有書卷時直接用 verse_text --}}
     @php($vt = $p->verse_book !== '' ? ($p->verse_text !== '' ? $p->verse_text : (\App\Support\Bible::verse((string) $p->verse_book, (int) $p->verse_chapter, (int) $p->verse_verse) ?? '')) : (string) $p->verse_text)
-    @if ($p->intro || $p->hope || $p->verse_book !== '' || $vt !== '' || ! empty($p->hobbies) || ! empty($p->sports) || ! empty($p->languages))
-        <dl class="profile-list">
-            {{-- is-long：標題超過四個字的，手機上改成標題在上、內容在下（小鹿 11/11） --}}
-            @if ($p->intro)<div><dt>簡介</dt><dd class="prose">{!! nl2br(e($p->intro)) !!}</dd></div>@endif
-            @foreach ([['languages', '慣用語言'], ['hobbies', '興趣嗜好'], ['sports', '喜愛的運動']] as [$key, $label])
-                @if (! empty($p->{$key}))<div><dt @class(['is-long' => mb_strlen($label) > 4])>{{ $label }}</dt><dd @class(['is-long' => mb_strlen($label) > 4, 'tag-line'])>@foreach (array_values($p->{$key}) as $i => $item)<span class="tag-item">{{ $item }}@if ($i < count($p->{$key}) - 1)<span class="tag-sep" aria-hidden="true">｜</span>@endif</span>@endforeach</dd></div>@endif
-            @endforeach
-            @if ($p->hope)<div><dt class="is-long">期待認識的人</dt><dd class="prose is-long">{!! nl2br(e($p->hope)) !!}</dd></div>@endif
-            @if ($p->verse_book !== '' || $vt !== '')
-                {{-- 舊站搬來的只有書卷章節、沒有經文：當下從經文庫查（熊叔叔 11/6「最愛經句沒有顯示經句內容」） --}}
-                {{-- 書卷章節先組成一個字串：Blade 的 @endif@if 黏在一起時第二個 @if 不會被編譯（11/11 整頁 500） --}}
-                {{-- 11/30：沒有書卷時不組出處（原本章數是 0 會印出「（0）」） --}}
-                @php($verseRef = $p->verse_book !== '' ? trim($p->verse_book . ' ' . $p->verse_chapter . ($p->verse_verse ? ':' . $p->verse_verse : '')) : '')
-                <div><dt class="is-long">最愛的經句</dt><dd class="prose is-long">@if ($vt !== ''){!! nl2br(e($vt)) !!} @if ($verseRef !== '')（{{ $verseRef }}）@endif @else{{ $verseRef }}@endif</dd></div>
+    @if ($p->verse_book !== '' || $vt !== '')
+        {{-- 經句框（熊叔叔 12/19 選「乙」）：最愛的經句放在自我介紹卡最上面，框起來；舊站搬來的只有書卷章節、沒有經文時當下從經文庫查（熊叔叔 11/6）
+             書卷章節先組成一個字串：Blade 的 @endif@if 黏在一起時第二個 @if 不會被編譯（11/11 整頁 500）；沒有書卷時不組出處（11/30） --}}
+        @php($verseRef = $p->verse_book !== '' ? trim($p->verse_book . ' ' . $p->verse_chapter . ($p->verse_verse ? ':' . $p->verse_verse : '')) : '')
+        <figure class="verse-card" aria-labelledby="verse-card-title">
+            <p class="verse-card-title" id="verse-card-title">@include('members.partials.profile-icon', ['name' => 'verse'])<span>最愛的經句</span></p>
+            @if ($vt !== '')<blockquote class="prose">{!! nl2br(e($vt)) !!}</blockquote>@endif
+            @if ($verseRef !== '')<figcaption>{{ $verseRef }}</figcaption>@endif
+        </figure>
+    @endif
+    @if ($p->intro || $p->hope || ! empty($p->hobbies) || ! empty($p->sports) || ! empty($p->languages))
+        <div class="intro-blocks">
+            @if ($p->intro)
+                <section class="intro-block" aria-labelledby="intro-about"><h3 class="intro-label" id="intro-about">簡介</h3><p class="prose">{!! nl2br(e($p->intro)) !!}</p></section>
             @endif
-        </dl>
+            @php($tagGroups = array_filter([['languages', '慣用語言'], ['hobbies', '興趣嗜好'], ['sports', '喜愛的運動']], fn ($x) => ! empty($p->{$x[0]})))
+            @if (! empty($tagGroups))
+                <div class="intro-tags">
+                    @foreach ($tagGroups as [$key, $label])
+                        <section class="intro-block" aria-labelledby="intro-{{ $key }}"><h3 class="intro-label" id="intro-{{ $key }}">{{ $label }}</h3>
+                            <ul class="pf-tags">@foreach (array_values($p->{$key}) as $item)<li class="pf-tag">{{ $item }}</li>@endforeach</ul>
+                        </section>
+                    @endforeach
+                </div>
+            @endif
+            @if ($p->hope)
+                <section class="intro-block" aria-labelledby="intro-hope"><h3 class="intro-label" id="intro-hope">期待認識的人</h3><p class="prose">{!! nl2br(e($p->hope)) !!}</p></section>
+            @endif
+        </div>
     @endif
     @php($love = \App\Support\LoveHistory::displayRows($p->love_history))
     @if (! empty($love))
@@ -80,9 +110,9 @@
             @foreach ($diaries as $d)
                 <li>
                     <article class="wall-card" id="d{{ $d->id }}" aria-labelledby="mdiary-{{ $d->id }}">
-                        <p class="meta"><time datetime="{{ $d->published_on->toDateString() }}">{{ $d->published_on->format('Y-m-d') }}</time>・<span class="tag {{ $d->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $d->is_prayer ? '代禱事項' : '心情日記' }}</span>@if ($d->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif</p>
+                        <p class="meta"><time datetime="{{ $d->published_on->toDateString() }}">{{ $d->published_on->format('Y-m-d') }}</time>・<span class="tag {{ $d->is_prayer ? 'tag-prayer' : 'tag-diary' }}">{{ $d->is_prayer ? '代禱事項' : '心情日記' }}</span>@if ($d->visibility === 'private')・<span class="tag">只有自己看得到</span>@endif @if ($d->isHidden())・<span class="tag tag-hidden">管理員已隱藏，別人看不到</span>@endif</p>
                         <h3 id="mdiary-{{ $d->id }}" class="wall-title"><a href="{{ route('diaries.show', $d) }}">{{ $d->title }}</a></h3>
-                        <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{!! \App\Support\Linkify::html($d->body) !!}</p>
+                        <p class="excerpt wall-body wall-body-clamp" id="wall-body-{{ $d->id }}">{!! \App\Support\LuEmoji::rich($d->body) !!}</p>
                         <p class="wall-expand" hidden><button type="button" class="wall-expand-btn read-more" data-wall-expand aria-controls="wall-body-{{ $d->id }}" aria-expanded="false">展開全文<span class="visually-hidden" data-no-ui-terms>：{{ $d->title }}</span></button></p>
                         @if ($d->imageVisibleTo(auth()->user()))
                             <img class="diary-image" src="{{ \App\Support\PhotoUrl::diary($d, auth()->user(), true) }}" alt="{{ $member->name }}〈{{ $d->title }}〉附的照片" loading="lazy">
@@ -95,6 +125,8 @@
         </ol>
         {{ $diaries->links('partials.pagination') }}
         <script src="{{ asset('js/wall-expand.js') }}?v={{ $appVersion }}" defer></script>
+        @include('partials.emoji-panel-shared')
+        <script src="{{ asset('js/emoji-picker.js') }}?v={{ $appVersion }}" defer></script>
     @endif
 </div>
 @else
