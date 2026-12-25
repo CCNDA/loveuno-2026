@@ -59,7 +59,7 @@ class PushLegacyOutbox extends Command
     }
 
     // 舊站 diary.content：emoji 照舊站編碼（每個 12 位元組）；編碼後放不下 TEXT 就退回 □（3 位元組），還放不下才由下面的長度檢查擋。
-    // 順序一定是 e() → 反斜線換成 &#92; → emoji 編碼 → nl2br：舊站 emoji_decode 會把內文裡所有 \uXXXX 解回字、
+    // 順序一定是 e() → 反斜線換成 &#92; → emoji 編碼 → 換行換成 <br>（legacyBr，舊站存法）：舊站 emoji_decode 會把內文裡所有 \uXXXX 解回字、
     // 再刪「緊接非 ASCII 字前的反斜線」，會員自己打的 \u4e2d、C:\資料、\😀 會被改掉；舊站 main 沒有 79e391b 熱修時，
     // 字面 \u003c 還會解成真的 <。先把會員的反斜線變成 &#92;（舊站直接輸出／textarea 顯示成 \，新站 legacy_text 的
     // html_entity_decode 還原），之後只剩 emoji 編碼自己的反斜線（小布 12/24 審 71d0ada 需修）。
@@ -67,10 +67,23 @@ class PushLegacyOutbox extends Command
     public static function legacyContent(?string $body, ?bool &$boxed = null): string
     {
         $safe = str_replace('\\', '&#92;', e((string) $body));
-        $enc = nl2br(self::legacyEmoji($safe), false);
+        $enc = self::legacyBr(self::legacyEmoji($safe));
         $boxed = strlen($enc) > self::LEGACY_TEXT_MAX;
 
-        return $boxed ? nl2br(self::fit($safe), false) : $enc;
+        return $boxed ? self::legacyBr(self::fit($safe)) : $enc;
+    }
+
+    // 舊站存法（member/write_diary.php 56 行、profile1.php 147 行）：CRLF 整個換成 <br>、不留換行。
+    // nl2br 會留著原本的換行（<br>\n），反向匯出把 <br> 再變成換行 → 來回一趟換行加倍。
+    public static function legacyHtml(?string $s): string
+    {
+        return self::legacyBr(e(self::fit($s)));
+    }
+
+    // 換行整個換成 <br>、不留換行（舊站 write_diary.php／edit_diary.php／profile1.php 的存法）；CRLF 排在前面，一個換行只變一個 <br>
+    private static function legacyBr(string $s): string
+    {
+        return str_replace(["\r\n", "\r", "\n"], '<br>', $s);
     }
 
     // 舊站表單的範圍（member/profile2.php：年齡 18～99、身高 90～220、體重 30～200）；ImportLegacyExport 也用
@@ -179,7 +192,7 @@ class PushLegacyOutbox extends Command
                     if (array_key_exists($new, $p)) $set[$old] = self::fit($p[$new]);
                 }
                 if (array_key_exists('church_visible', $p)) $set['church_show'] = $p['church_visible'] ? 1 : 0;
-                if (array_key_exists('intro', $p)) $set['intro'] = nl2br(e(self::fit($p['intro'])), false); // 舊站存 <br>
+                if (array_key_exists('intro', $p)) $set['intro'] = self::legacyHtml($p['intro']); // 舊站存 <br>
                 $set += self::hopeFields($p);
                 if ($set === []) {
                     return 'skip：沒有要回寫的欄位';
@@ -215,7 +228,7 @@ class PushLegacyOutbox extends Command
                 $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? '', $boxed),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
                 // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
-                // e() 讓引號變 6 倍、nl2br 讓換行變 5 倍，新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
+                // e() 讓引號變 6 倍、換行變 <br>（4 倍），新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
                 // 照既有流程記 last_error、重試 5 次後 failed 交人工（小布 12/23 複審 65a430f 第 1 項）
                 foreach (['subject', 'content'] as $col) {
                     if (strlen($row[$col]) > self::LEGACY_TEXT_MAX) {

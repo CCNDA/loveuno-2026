@@ -114,13 +114,11 @@ class PushLegacyOutboxEmojiTest extends TestCase
             $row = $this->diaryOnLegacy($u, "標題{$i}", $body);
             $this->assertDoesNotMatchRegularExpression('/[\x{10000}-\x{10FFFF}]/u', $row->content, '存進舊站的沒有 4 位元組字元');
             $this->assertStringNotContainsString('□', $row->content, '不再變 □');
-            // 舊站顯示（emoji_decode 後直接輸出，&#92; 在瀏覽器是 \）＝nl2br(e(原文))，emoji 一個不少、反斜線一個不少
-            $this->assertSame(nl2br(e($body), false), str_replace('&#92;', '\\', legacy_fixture_emoji_decode($row->content)), "第 {$i} 篇舊站解碼後一樣");
+            // 舊站顯示（emoji_decode 後直接輸出，&#92; 在瀏覽器是 \）＝e(原文) 換行換成 <br>，emoji 一個不少、反斜線一個不少
+            $this->assertSame(str_replace(["\r\n", "\r", "\n"], '<br>', e($body)), str_replace('&#92;', '\\', legacy_fixture_emoji_decode($row->content)), "第 {$i} 篇舊站解碼後一樣");
             // 存進去的 \u 只剩 emoji 代理字元對：不靠舊站解碼器版本（舊站 main 沒有 79e391b 的 ASCII 不解熱修）
             $this->assertStringNotContainsString('\\', self::stripPairs($row->content), "第 {$i} 篇沒有會員自己的反斜線");
-            if (! str_contains($body, "\n")) {
-                $this->assertSame($body, self::legacyText($row->content), "第 {$i} 篇反向匯出後一樣");
-            }
+            $this->assertSame(str_replace("\r\n", "\n", $body), self::legacyText($row->content), "第 {$i} 篇反向匯出後一樣（含換行，不再加倍；匯出把 CRLF 正規成 LF）");
         }
         // HTML 仍被跳脫：舊站顯示時解碼後也不會變成真的標籤
         $row = DB::connection('legacy')->table('diary')->where('subject', '標題3')->first();
