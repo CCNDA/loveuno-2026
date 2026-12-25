@@ -175,6 +175,17 @@ class BirthdayGreetingsTest extends TestCase
         $this->assertStringNotContainsString('Email 通知', $text); // 一律寄，不提可以關掉
     }
 
+    public function test_greeting_name_cannot_make_links_or_headings(): void
+    {
+        $u = $this->member(3, 15);
+        $u->forceFill(['name' => "[領獎](https://evil.example)\n# 大標"])->save();
+        $html = (string) (new BirthdayGreeting(30))->toMail($u->fresh())->render();
+
+        $this->assertStringNotContainsString('href="https://evil.example"', $html);
+        $this->assertSame(1, substr_count($html, '<h1')); // 只有招呼語本身
+        $this->assertStringContainsString('領獎', $html);
+    }
+
     public function test_scheduled_daily_at_8(): void
     {
         $events = collect(app(Schedule::class)->events())->filter(fn ($e) => str_contains($e->command ?? '', 'members:birthday'));
