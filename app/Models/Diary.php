@@ -18,6 +18,10 @@ class Diary extends Model
     /** @use HasFactory<DiaryFactory> */
     use HasFactory;
 
+    /** 標題欄位的實際字元上限（12/24 標題也能放表情：一個表情代碼最長 24 字元、畫面上算 1 字；150 字全放表情也裝得下）。
+     *  畫面上的字數上限還是 150（App\Rules\LuMax）。 */
+    public const TITLE_MAX_CHARS = 4000;
+
     protected function casts(): array
     {
         return [

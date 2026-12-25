@@ -124,7 +124,7 @@ class DiaryEmojiTest extends TestCase
         $this->assertSame(1, substr_count($wall, 'data-emoji-for="w-body"'), '首頁寫日記對話框');
         $this->assertSame(1, substr_count($wall, 'data-emoji-shared'), '快速留言整頁只有一個共用面板');
         $this->assertSame(1, substr_count($wall, 'id="emoji-shared"'));
-        $this->assertSame(192, substr_count($wall, 'data-emoji="[lu:'), '對話框 96＋共用 96，不是每篇一份');
+        $this->assertSame(288, substr_count($wall, 'data-emoji="[lu:'), '對話框標題 96＋內文 96＋共用 96（12/24 標題也有表情面板；面板藏著時圖是 lazy、不會先下載），不是每篇一份');
         $this->assertStringContainsString('data-emoji-target="comment-body-' . $d1->id . '"', $wall);
         $this->assertStringContainsString('data-emoji-target="comment-body-' . $d2->id . '"', $wall);
         $this->assertStringContainsString('js/emoji-picker.js', $wall);

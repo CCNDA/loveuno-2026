@@ -12,9 +12,11 @@
 
 <div class="field">
     <label for="{{ $px }}title">標題</label>
-    <input id="{{ $px }}title" name="title" type="text" maxlength="150" value="{{ old('title', $diary->title) }}" required data-count
+    {{-- 標題也能放表情（熊叔叔 12/24「lutt5」）：存代碼；data-lu-max＝字數上限（一個表情算 1 字），maxlength＝實際字元上限（＝欄位長度，沒 JS 時瀏覽器擋這個） --}}
+    <input id="{{ $px }}title" name="title" type="text" maxlength="{{ \App\Models\Diary::TITLE_MAX_CHARS }}" data-lu-max="150" value="{{ old('title', $diary->title) }}" required data-count
            aria-describedby="{{ $px }}title-count @error('title') title-error @enderror" @error('title') aria-invalid="true" @enderror>
-    <p id="{{ $px }}title-count" class="char-count" aria-live="off"><span>{{ mb_strlen(old('title', $diary->title ?? '')) }}</span>/150</p>
+    <p id="{{ $px }}title-count" class="char-count" aria-live="off"><span>{{ \App\Support\LuEmoji::length(old('title', $diary->title ?? '')) }}</span>/150</p>
+    @include('partials.emoji-picker', ['for' => $px . 'title'])
     @error('title')<p id="title-error" class="field-error">{{ $message }}</p>@enderror
 </div>
 

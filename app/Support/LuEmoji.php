@@ -97,6 +97,13 @@ final class LuEmoji
         return mb_strlen(preg_replace_callback(self::PATTERN, fn ($m) => self::label($m[1], $m[2]) === null ? $m[0] : '★', self::normalize($text)));
     }
 
+    /** 日記標題（熊叔叔 12/24 TG「lutt5 1/1 前就要」：大標也能放貼圖）：先跳脫，再把認得的代碼換成小圖；單行，不換行、不變連結。
+     *  屬性（alt、aria-label）、<title>、視覺隱藏文字、後台訊息這些不能放圖的地方用 plain()。 */
+    public static function title(?string $text): HtmlString
+    {
+        return new HtmlString(self::images(e((string) $text)));
+    }
+
     /** 純文字場合（清單摘要、標題）：代碼換成〔中文名〕 */
     public static function plain(?string $text): string
     {
