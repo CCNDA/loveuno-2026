@@ -267,4 +267,148 @@ class NewcomerMatchMailTest extends TestCase
         $this->assertTrue($u->fresh()->notify_match);
         $this->assertSame('台北市', $u->fresh()->profile->pref_place);
     }
+
+    // 小雙 12/25 一審①：收信的人要是自己也在交友的一般會員
+    public function test_recipient_filters_married_hidden_unopened_admin_bounced_email_off(): void
+    {
+        $ok = $this->seeker(['name' => '收得到']);
+        $married = $this->seeker([], ['marital' => \App\Support\ProfileOptions::MARITAL_ADMIN[0]]);
+        $dormant = $this->seeker(['legacy_dormant_hidden' => true]);
+        $profileHidden = $this->seeker(['legacy_profile_hidden' => true]);
+        $unopened = $this->seeker();
+        $unopened->forceFill(['profile_completed_at' => null])->save();
+        $admin = $this->seeker(['is_admin' => true]);
+        $bounced = $this->seeker(['email_bounced_at' => now()->subDay()]);
+        $emailOff = $this->seeker(['notify_email' => false]);
+        $this->newcomer();
+
+        $this->run_();
+
+        Notification::assertSentTo($ok, NewcomerMatches::class);
+        foreach ([$married, $dormant, $profileHidden, $unopened, $admin, $bounced, $emailOff] as $u) {
+            Notification::assertNotSentTo($u, NewcomerMatches::class);
+        }
+    }
+
+    // 管理員帳號不當新朋友（scopeOpened 會放管理員過）
+    public function test_admin_is_not_a_newcomer(): void
+    {
+        $s = $this->seeker();
+        $this->newcomer(1, ['name' => '一般']);
+        $this->newcomer(1, ['name' => '管理員', 'is_admin' => true]);
+
+        $this->run_();
+
+        $this->assertSame(['一般'], $this->sentNames($s));
+    }
+
+    // 封鎖兩個方向都不配，而且只擋有封鎖關係的那一對
+    public function test_block_either_direction_only_affects_that_pair(): void
+    {
+        $s1 = $this->seeker();
+        $s2 = $this->seeker();
+        $a = $this->newcomer(1, ['name' => '甲']);
+        $b = $this->newcomer(2, ['name' => '乙']);
+        DB::table('blocks')->insert([
+            ['blocker_id' => $s1->id, 'blocked_id' => $a->id, 'created_at' => now(), 'updated_at' => now()],
+            ['blocker_id' => $b->id, 'blocked_id' => $s2->id, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $this->run_();
+
+        $this->assertSame(['乙'], $this->sentNames($s1));
+        $this->assertSame(['甲'], $this->sentNames($s2));
+    }
+
+    // 小雙 12/25 一審③：收信人再多，查詢次數也固定（不是每人查一次）
+    public function test_query_count_does_not_grow_with_recipients(): void
+    {
+        $count = function (int $n) {
+            DB::table('blocks')->delete();
+            User::query()->delete();
+            for ($i = 0; $i < $n; $i++) {
+                $this->seeker();
+            }
+            $this->newcomer(1);
+            $this->newcomer(2);
+            config(['loveuno.match_mail.enabled' => true]);
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->artisan('members:match-mail --dry-run')->assertSuccessful();
+            $q = count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            return $q;
+        };
+
+        $this->assertSame($count(2), $count(12));
+    }
+
+    // 記憶體版比對要跟 SQL 的 scopeMatchesPreferences 結果一模一樣
+    public function test_passes_filter_matches_sql_scope(): void
+    {
+        mt_srand(20261225);
+        $pick = fn (array $a) => $a[mt_rand(0, count($a) - 1)];
+        $ids = [];
+        for ($i = 0; $i < 60; $i++) {
+            $u = User::factory()->create();
+            Profile::create([
+                'user_id' => $u->id,
+                'gender' => $pick(['男', '女']),
+                'live_place' => $pick(['台北市', '新北市', '台中市']),
+                'marital' => $pick(['未婚', '離婚', '喪偶']),
+                'faith' => $pick(['', '受洗', '慕道']),
+                'birth_year' => $pick([null, 1980, 1990, 1996, 2000, 2008]),
+                'birth_month' => $pick([null, 1, 1, 6, 12]),
+                'birth_day' => $pick([null, 8, 9, 10, 31]),
+                'height' => $pick([null, 155, 162, 170, 181]),
+                'weight' => $pick([null, 45, 52, 60, 75]),
+                'photo_path' => $pick([null, '', 'p/a.jpg']),
+                'photo_status' => $pick(['', 'pending', 'approved']),
+            ]);
+            $ids[] = $u->id;
+        }
+        $all = Profile::whereIn('user_id', $ids)->get();
+        $checked = 0;
+        for ($k = 0; $k < 40; $k++) {
+            $pref = new Profile([
+                'gender' => $pick(['男', '女']),
+                'pref_gender' => $pick(['', '男', '女', '不限']),
+                'pref_place' => $pick(['', '台北市', '台中市']),
+                'pref_marital' => $pick(['', '未婚', '離婚']),
+                'pref_faith' => $pick(['', '受洗']),
+                'pref_age_min' => $pick([null, 20, 26, 30]),
+                'pref_age_max' => $pick([null, 18, 30, 36, 46]),
+                'pref_height_min' => $pick([null, 158, 165]),
+                'pref_height_max' => $pick([null, 170, 180]),
+                'pref_weight_min' => $pick([null, 48]),
+                'pref_weight_max' => $pick([null, 55, 70]),
+                'pref_has_photo' => $pick([false, true]),
+            ]);
+            $sql = Profile::whereIn('user_id', $ids)->matchesPreferences($pref)->pluck('user_id')->sort()->values()->all();
+            $f = Profile::preferenceFilter($pref);
+            $mem = $all->filter(fn ($p) => Profile::passesFilter($p, $f))->pluck('user_id')->sort()->values()->all();
+            $this->assertSame($sql, $mem, '條件組 ' . $k . ' 兩邊結果不同');
+            $checked += count($sql);
+        }
+        $this->assertGreaterThan(0, $checked); // 不是每組都 0 筆才相等
+    }
+
+    // 小雙 12/25 一審②：暱稱裡的換行不能長出標題、清單；招呼語的收信人暱稱也要跳脫
+    public function test_newline_in_name_and_greeting_name_escaped(): void
+    {
+        $to = $this->seeker(['name' => '[收](https://g.example)']);
+        $mail = (new NewcomerMatches([
+            ['id' => 5, 'name' => "小美\n# 大標題\n- 清單", 'age' => 30, 'place' => "台北\n> 引言", 'headline' => ''],
+        ]))->toMail($to);
+        $html = (string) $mail->render();
+
+        $this->assertSame(1, substr_count($html, '<h1')); // 只有招呼語那一個標題
+        $this->assertStringNotContainsString('<li', $html);
+        $this->assertStringNotContainsString('<blockquote', $html);
+        $this->assertStringNotContainsString('href="https://g.example"', $html);
+        $this->assertStringContainsString('大標題', $html);
+        $this->assertSame("小美 \\# 大標題 \\- 清單", NewcomerMatches::plain("小美\r\n# 大標題\n- 清單"));
+        $this->assertSame("\xff\xfe", NewcomerMatches::plain("\xff\xfe")); // 不是合法 UTF-8：原樣退回，不是 null
+    }
 }

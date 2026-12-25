@@ -336,6 +336,38 @@ class Profile extends Model
             ->ageBetween($f['age_min'], $f['age_max']);
     }
 
+    // scopeMatchesPreferences 的記憶體版（新朋友配對通知一次比上萬位會員用，不必每人查一次資料庫）。
+    // $f 是 preferenceFilter() 的結果；規則要跟上面的 scope 一模一樣（NewcomerMatchMailTest 有比對兩邊結果的測試）。
+    // SQL 的 NULL 比什麼都不成立：沒填的欄位遇到有設的條件一律不符合。
+    public static function passesFilter(self $c, array $f): bool
+    {
+        foreach (['gender' => 'gender', 'place' => 'live_place', 'marital' => 'marital', 'faith' => 'faith'] as $k => $col) {
+            if ($f[$k] && ($c->{$col} === null || (string) $c->{$col} !== (string) $f[$k])) {
+                return false;
+            }
+        }
+        foreach (['height', 'weight'] as $col) {
+            $v = $c->{$col};
+            if (($f[$col . '_min'] || $f[$col . '_max']) && $v === null) {
+                return false;
+            }
+            if (($f[$col . '_min'] && $v < $f[$col . '_min']) || ($f[$col . '_max'] && $v > $f[$col . '_max'])) {
+                return false;
+            }
+        }
+        if ($f['has_photo'] && ((string) $c->photo_path === '' || $c->photo_status !== 'approved')) {
+            return false;
+        }
+        if ($f['age_min'] || $f['age_max']) {
+            $age = $c->age();
+            if ($age === null || ($f['age_min'] && $age < $f['age_min']) || ($f['age_max'] && $age > $f['age_max'])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // 實際年齡（熊叔叔 11/6「個人檔案年齡是真實年齡，不是範圍」；原本只顯示 5 歲一格的年齡層）。
     // 有生日就算到今天滿幾歲，只有出生年就用今年減出生年。生日本身還是不公開（10/29「3A」）
     public function age(): ?int

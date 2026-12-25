@@ -17,10 +17,14 @@ class NewcomerMatches extends Notification
     {
     }
 
-    // Markdown 特殊字元前面加反斜線：會員暱稱不能在信裡長出連結、圖片、標題、粗體
+    // Markdown 特殊字元前面加反斜線：會員暱稱不能在信裡長出連結、圖片、標題、粗體。
+    // 換行先收成空白：不然下一行開頭的「#」「- 」「> 」會變標題、清單、引言（小雙 12/25 一審）。
+    // 不是合法 UTF-8 時 preg_replace 回 null：退回原字串（Blade 仍會跳脫 HTML），不讓整封信壞掉。
     public static function plain(string $s): string
     {
-        return preg_replace('/([\\\\`*_{}\[\]()#+\-.!|<>~=:])/u', '\\\\$1', $s);
+        $one = preg_replace('/\s+/u', ' ', $s) ?? str_replace(["\r", "\n"], ' ', $s);
+
+        return preg_replace('/([\\\\`*_{}\[\]()#+\-.!|<>~=:])/u', '\\\\$1', $one) ?? $one;
     }
 
     public function via(object $notifiable): array
@@ -33,7 +37,7 @@ class NewcomerMatches extends Notification
         $count = count($this->friends);
         $m = (new MailMessage)
             ->subject('[愛諾園] 這週有 ' . $count . ' 位新朋友符合您的交友條件')
-            ->greeting('親愛的 ' . $notifiable->name . '：平安')
+            ->greeting('親愛的 ' . self::plain((string) $notifiable->name) . '：平安')
             ->line('這一週愛諾園有 ' . $count . ' 位新朋友加入，符合您設定的交友條件：');
         foreach (array_slice($this->friends, 0, self::SHOW) as $f) {
             // 暱稱是會員自己取的：信件內文走 Markdown，[文字](網址)、**粗體** 這類符號先跳脫，只當文字顯示（HTML 由 Blade 跳脫）
