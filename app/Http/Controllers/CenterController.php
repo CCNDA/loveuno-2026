@@ -94,14 +94,15 @@ class CenterController extends Controller
         // 只送部分欄位時，其他交友條件從資料庫補進來再整張存（小布 11/5：不然沒送的會被清空）
         $p = Profile::where('user_id', $request->user()->id)->first(); // 從資料庫讀現值
         $all = ['pref_gender', 'pref_age_min', 'pref_age_max', 'pref_place', 'pref_marital', 'pref_faith',
-            'pref_height_min', 'pref_height_max', 'pref_weight_min', 'pref_weight_max', 'pref_has_photo'];
+            'pref_height_min', 'pref_height_max', 'pref_weight_min', 'pref_weight_max', 'pref_has_photo', 'notify_match'];
         if (! array_intersect($all, array_keys($request->all()))) {
             throw \Illuminate\Validation\ValidationException::withMessages(['fields' => '沒有可以存的欄位。']);
         }
         $fill = [];
         foreach ($all as $k) {
             if (! $request->exists($k)) {
-                $fill[$k] = $p?->{$k};
+                // notify_match 在 users 表，其他在 profiles 表
+                $fill[$k] = $k === 'notify_match' ? $request->user()->notify_match : $p?->{$k};
             }
         }
         $request->merge($fill);
@@ -127,6 +128,7 @@ class CenterController extends Controller
             'pref_weight_min' => ['nullable', 'integer', 'between:30,200'],
             'pref_weight_max' => ['nullable', 'integer', 'between:30,200', $upper('pref_weight_min')],
             'pref_has_photo' => ['nullable', 'boolean'],
+            'notify_match' => ['nullable', 'boolean'],
         ], [
             'pref_age_max.gte' => '年齡上限不能比下限小。',
             'pref_height_max.gte' => '身高上限不能比下限小。',
@@ -151,6 +153,8 @@ class CenterController extends Controller
         ]);
         // 存過就算設了，四項都「不限」也一樣（認識朋友沒存過才請他先設定；小霏 11/4 抓到原本會卡成迴圈）
         $profile->forceFill(['preferences_saved_at' => now()])->save();
+        // 新朋友配對通知開關（熊叔叔 2026-12-25 TG）：沒勾的勾選框不會送來＝關
+        $request->user()->forceFill(['notify_match' => (bool) ($data['notify_match'] ?? false)])->save();
 
         Points::checkTasks($request->user());
         $user = $request->user();

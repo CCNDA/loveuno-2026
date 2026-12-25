@@ -89,6 +89,13 @@ return [
     // 久未登入三段（members:inactive-stages，每天 04:30）：半年寄信、一年寄信並藏起來、兩年藏起來。
     // 預設關：公測期間舊站排程還在跑，兩邊都開會重複寄信；新站取代舊站那天才打開（熊叔叔 2026-12-07 TG 甲；Asana 1221086075491638）
     // 每天上限照舊站（熊叔叔 2026-12-17 TG 甲）：半年 7、一年 10、兩年 33
+    // 新朋友配對通知（members:match-mail，每週六 10:00）：上次通知後開通、符合交友條件的新會員，寄一封「有 N 位新朋友」。
+    // 熊叔叔 2026-12-25 TG 甲「每週一封彙整」；Asana 1221833815464088。預設關：測試站先開，公測站／正式站照上線流程打開
+    'match_mail' => [
+        'enabled' => (bool) env('LOVEUNO_MATCH_MAIL_ENABLED', false),
+        'days' => 7,
+    ],
+
     'inactive_stages' => [
         'enabled' => (bool) env('LOVEUNO_INACTIVE_STAGES_ENABLED', false),
         'limits' => [1 => 7, 2 => 10, 3 => 33],

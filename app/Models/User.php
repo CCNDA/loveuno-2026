@@ -25,6 +25,7 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $attributes = [
         'is_active' => true,
         'notify_email' => true,
+        'notify_match' => true, // 新朋友配對通知（2026_12_25_000001）
         'font_size' => 'medium',
         'font_family' => 'system',
         'script' => 'hant',
@@ -57,6 +58,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'is_super_admin' => 'boolean', // 最高管理員：可以在後台設定誰是管理員
             'points' => 'integer',
             'notify_email' => 'boolean',
+            'notify_match' => 'boolean', // 交友條件頁「新朋友配對通知」開關（熊叔叔 2026-12-25 TG）
+            'match_notified_at' => 'datetime', // 上次寄新朋友配對通知的時間（members:match-mail）
             'is_active' => 'boolean',
             'deleted_at' => 'datetime',
             'beta_invited_at' => 'datetime', // 公測邀請名單（2026_11_20_000001）

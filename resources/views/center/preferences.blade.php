@@ -69,6 +69,12 @@
         <input id="pref_has_photo" name="pref_has_photo" type="checkbox" value="1" @checked($errors->any() ? old('pref_has_photo') : $profile->pref_has_photo)>
         <label for="pref_has_photo">只認識有大頭照的人</label>
     </div>
+    {{-- 熊叔叔 2026-12-25 TG：新會員符合交友條件時主動寄通知信，交友這邊要有開關。每週最多一封（members:match-mail） --}}
+    <div class="field field-check">
+        <input id="notify_match" name="notify_match" type="checkbox" value="1" aria-describedby="notify_match-hint" @checked($errors->any() ? old('notify_match') : auth()->user()->notify_match)>
+        <label for="notify_match">新朋友配對通知</label>
+        <p id="notify_match-hint" class="hint">有符合交友條件的新朋友加入時，每週最多寄一封 Email 告訴您。</p>
+    </div>
 
     @if ($onboarding)
         <p class="hint">每一項都看過、設好之後，按下面的按鈕就完成開通（沒選的就是不拘，之後在「會員中心 › 交友條件」隨時可以改）。</p>
