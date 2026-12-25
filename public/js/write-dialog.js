@@ -44,6 +44,7 @@
         if (!d || !t || !b || t.value !== '' || b.value !== '') { return; }
         t.value = d.title || ''; b.value = d.body || '';
         if (b.luEditor) { b.luEditor.refresh(); } // 內文是表情編輯框（js/emoji-picker.js）：草稿存的是代碼，帶回時換成圖
+        if (t.luEditor) { t.luEditor.refresh(); } // 標題也是（12/24 lutt5）
         var v = document.getElementById('w-visibility'); if (v && d.visibility) { v.value = d.visibility; }
         [t, b].forEach(count);
         if (note) { note.textContent = '已經帶入您今天 ' + d.time + ' 自動存的草稿（只有您自己看得到，今天半夜 12 點前沒發佈會自動清掉）。不要了就把標題和內文清空。'; }
@@ -55,7 +56,8 @@
             document.getElementById('w-is_prayer').value = a.getAttribute('data-write-dialog');
             fillDraft(a.getAttribute('data-write-dialog') === '1' ? 'prayer' : 'diary');
             dlg.showModal();
-            document.getElementById('w-title').focus();
+            var wt = document.getElementById('w-title');
+            (wt.luEditor ? wt.luEditor.ed : wt).focus(); // 標題換成表情編輯框時，原欄位藏起來了
         });
     });
     dlg.querySelector('[data-close]').addEventListener('click', function () { dlg.close(); });
@@ -84,7 +86,7 @@
                 var prayer = document.getElementById('w-is_prayer').value === '1', tag = pv.querySelector('.write-preview-tag');
                 tag.textContent = prayer ? '代禱事項' : '心情日記';
                 tag.className = 'write-preview-tag tag ' + (prayer ? 'tag-prayer' : 'tag-diary'); // 跟牆上的標籤同色
-                pv.querySelector('.write-preview-heading').textContent = document.getElementById('w-title').value || '（還沒寫標題）';
+                previewBody(pv.querySelector('.write-preview-heading'), document.getElementById('w-title').value || '（還沒寫標題）'); // 標題也有表情
                 previewBody(pv.querySelector('.write-preview-body'), document.getElementById('w-body').value || '（還沒寫內文）');
                 var f = document.getElementById('w-image').files[0], img = pv.querySelector('.write-preview-img');
                 if (f) { img.src = URL.createObjectURL(f); img.hidden = false; } else { img.hidden = true; }

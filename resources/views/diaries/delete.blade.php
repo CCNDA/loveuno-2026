@@ -4,7 +4,7 @@
 
 @section('content')
 <h1>確定要刪掉這篇日記嗎？</h1>
-<p>「{{ $diary->title }}」刪掉之後就救不回來了。</p>
+<p>「{{ \App\Support\LuEmoji::title($diary->title) }}」刪掉之後就救不回來了。</p>
 
 <form method="POST" action="{{ route('diaries.destroy', $diary) }}" class="review-actions">
     @csrf

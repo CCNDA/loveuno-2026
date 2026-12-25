@@ -28,7 +28,8 @@
     function makeEditor(field, known, status) {
         if (field.luEditor) { return field.luEditor; }
         var single = field.tagName === 'INPUT';
-        var max = field.maxLength > 0 ? field.maxLength : Infinity;
+        // 字數上限：data-lu-max（一個表情算 1 字，日記標題用；maxlength 是實際字元上限）優先，沒有就用 maxlength
+        var max = field.hasAttribute('data-lu-max') ? parseInt(field.getAttribute('data-lu-max'), 10) : (field.maxLength > 0 ? field.maxLength : Infinity);
         var ed = document.createElement('div');
         ed.className = 'lu-editor' + (single ? ' lu-editor-single' : '');
         ed.id = field.id + '-editor';

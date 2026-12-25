@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', $diary->title)
+@section('title', \App\Support\LuEmoji::plain($diary->title))
 
 @section('content')
 <script src="{{ asset('js/owner-menu.js') }}?v={{ $appVersion }}" defer></script>
@@ -41,7 +41,7 @@
             </details>
         @endif
     </header>
-    <h1>{{ $diary->title }}</h1>
+    <h1>{{ \App\Support\LuEmoji::title($diary->title) }}</h1>
     <div class="diary-body">{!! nl2br(\App\Support\LuEmoji::rich($diary->body)) !!}</div>
     @if ($diary->imageVisibleTo(auth()->user()))
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}

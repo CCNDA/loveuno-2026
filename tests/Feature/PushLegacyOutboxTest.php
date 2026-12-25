@@ -71,7 +71,7 @@ class PushLegacyOutboxTest extends TestCase
         $this->assertLessThan(180, abs(\Illuminate\Support\Carbon::parse($b->modify_date, 'Asia/Taipei')->diffInSeconds(now('Asia/Taipei'))));
         $p = DB::connection('legacy')->table('profile')->where('id', 1000501)->first();
         $this->assertSame('老師', $p->job);
-        $this->assertSame('第一行<br>' . "\n" . '第二行', $p->intro);
+        $this->assertSame('第一行<br>第二行', $p->intro); // 舊站存法：換行整個換成 <br>，不留換行
         $this->assertSame(1, (int) $p->church_show);
         $this->assertSame('1990-05-06', $p->birthday, '生日不回寫');
         $this->assertSame(0, DB::table('legacy_outbox')->where('status', 'pending')->count());
@@ -240,7 +240,7 @@ class PushLegacyOutboxTest extends TestCase
         $this->assertNull(Diary::find($big->id)->legacy_id);
 
         // 已經在舊站的一篇改到太長：舊站保留原文，不被截斷版蓋掉
-        $ok->update(['body' => str_repeat("\n", 13200)]); // nl2br：每個換行變 <br>\n（5 位元組）＝66000
+        $ok->update(['body' => str_repeat("\n", 16500)]); // 每個換行變 <br>（4 位元組）＝66000
         $this->artisan('legacy:push-outbox')->assertFailed();
         $this->assertSame(65532, strlen(DB::connection('legacy')->table('diary')->where('subject', '剛好')->value('content')));
     }
