@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Support\LegacyConflict;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -23,7 +24,23 @@ use Throwable;
 //   原本兩端都空寫 0、0，在舊站等於誰都配不到，小布 11/24 審查 c）。匯入時剛好等於上下限的那一端再變回空白（對稱，不來回打轉）
 // - 照順序：同一筆（model＋record_id）前面還有沒送成功的（pending／failed），後面的這一輪先不送，
 //   不然下一輪重送舊的那筆會把新內容蓋回去（小布 11/21 審查 🟠3）；failed 的要人處理後才會放行
+// - 同一時間只跑一支（storage/framework/legacy-push-outbox.lock 的 flock；被另一支佔住就印一行、回 0；flock 其他失敗回 4）：
+//   兩支同時跑會都查到「舊站沒有」各寫一份（小布 12/23 審查在 bruno-lab 重現）；--dry-run 不寫，不拿鎖
+//   鎖檔開不了 → 印 🔴、結束碼 4（EXIT_LOCK_UNAVAILABLE），不能安靜停掉
 // - 日記新增重送時先找舊站有沒有一模一樣的一篇（上次 insert 成功、存回編號之前出錯），有就沿用（🟠4）
+// - 送禮（Asana 1221048056233496）：只回寫新送出的一筆 INSERT gift，要 lu2026_legacy 對 gift 表的 INSERT 權限。
+//   · giftid：舊站 1–12 是「送女生」那組、13–24 是「送男生」那組（docs/legacy-migration.md；gift.php 依收禮人性別列出），
+//     單雙號沒有意義；匯入是二換一 intdiv(舊+1, 2)，回寫取 2×新−1，再匯入一次會回到同一個新編號（來回不漂移）
+//     不看收禮人性別（大沈 12/22 退回第 3 點）：新 1–6 來自舊「送女生」組、7–12 來自舊「送男生」組，換到另一組就是另一張圖；
+//     舊站顯示禮物（member/gift.php 收到的禮物、admin/list_gift.php）只用 img/gift{giftid}.jpg、不依性別篩，所以回寫一律照「同一張圖」取號。
+//     例：新版 2 號送男生 → 舊站 giftid 3（送女生組的圖），舊站照樣顯示；只是舊站自己的送禮頁不會列給男生選
+//   · 積點不碰舊站：新版送禮已在新版積點帳本扣 3 點；舊站餘額每次同步會結轉成新版的「舊站積點結轉」，
+//     若回寫時也在舊站扣 3 點，同步後會變成扣兩次。退回（gift_refund）同理只在新版退
+//   · 看過不回寫：舊站 open=1 是「好人卡」，不是「看過」
+//   · 簡訊照舊站 gift.php 的存法：< > 換成 &lt; &gt;、' 換成 ‵。message 欄雖是 utf8mb4，legacy 連線是 utf8mb3，
+//     emoji 送過去會變「????」（測試抓到的），所以跟其他欄位一樣先換成「□」
+//   · 舊站同一對同一天已經有一份：三項（品項、換算後簡訊、台北送出時間）全同才沿用，否則轉人工（matchLegacyGift；大沈 12/22 退回）
+//   · 寫完把舊站編號存回 gifts.legacy_id（query builder，不觸發事件）；下一輪匯入看到 legacy_id 已有就略過，不會變兩份
 class PushLegacyOutbox extends Command
 {
     protected $signature = 'legacy:push-outbox {--limit=200 : 這次最多處理幾筆} {--dry-run : 只列出要做什麼，不寫舊站、不改狀態}';
@@ -31,6 +48,16 @@ class PushLegacyOutbox extends Command
     protected $description = '公測回寫：把 legacy_outbox 待送的寫進舊站（只印編號與筆數）';
 
     private const MAX_ATTEMPTS = 5;
+
+    // 鎖檔開不了（例：有人 sudo 手動跑過、鎖檔變 root 擁有）專用的結束碼：beta-sync.sh 看到就 🔴、exit 1（小布 12/23 複審）
+    public const EXIT_LOCK_UNAVAILABLE = 4;
+
+    /**
+     * 測試用替身：fn($fh, &$wouldBlock): bool。null＝用真的 flock（正式一律 null）。
+     *
+     * @var (\Closure(resource, int&): bool)|null
+     */
+    public static ?\Closure $flockUsing = null;
 
     public const LEGACY_TEXT_MAX = 65535; // 舊站 TEXT 欄位的位元組上限
     public const BOXED_NOTE = '（emoji 編碼後放不下舊站 TEXT，這篇 emoji 退回 □）';
@@ -115,11 +142,67 @@ class PushLegacyOutbox extends Command
         return $set;
     }
 
+    // 新版 12 種 → 舊站編號：二換一的反向取單號（舊 1、2 → 新 1，回寫用 1；舊 23、24 → 新 12，回寫用 23）
+    public static function legacyGiftId(int $item): int
+    {
+        return max(1, min(12, $item)) * 2 - 1;
+    }
+
+    // 舊站 gift.php 存簡訊前做的三個替換；匯出端（tools/legacy_export_content.php）會還原
+    public static function legacyGiftMessage(?string $s): string
+    {
+        return str_replace(['<', '>', "'"], ['&lt;', '&gt;', '‵'], self::fit($s));
+    }
+
+    // 指令層的鎖（小布 12/23 審查：兩支同時跑會都查到「舊站沒有」、各寫一份）。
+    // 用 storage 底下一個檔 flock：同一台主機跨程序有效、程序死掉系統會自動放掉，不靠 cache driver 的設定
+    // （beta-sync.sh 的 flock 只擋排程彼此重疊，擋不到有人手動下指令）
+    public static function lockPath(): string
+    {
+        return storage_path('framework/legacy-push-outbox.lock');
+    }
+
     public function handle(): int
+    {
+        if ($this->option('dry-run')) {
+            return $this->pushAll();
+        }
+        $fh = @fopen(self::lockPath(), 'c');
+        if ($fh === false) {
+            $this->error('🔴 回寫：開不了鎖檔 ' . self::lockPath() . '（是不是用 sudo 跑過、變成 root 擁有？）這次一筆都沒送');
+
+            return self::EXIT_LOCK_UNAVAILABLE;
+        }
+        // flock 回 false 有兩種：真的被另一支佔住（第三參數 would_block=1）→ 跳過、回 0；
+        // 其他（檔案系統不支援、NFS、I/O 錯誤…）→ 不能當成「另一支在跑」安靜跳過，印 🔴、回 4，beta-sync 才會報（大沈 12/24 審查）
+        $wouldBlock = 0;
+        $got = self::$flockUsing !== null
+            ? (self::$flockUsing)($fh, $wouldBlock)
+            : flock($fh, LOCK_EX | LOCK_NB, $wouldBlock);
+        if (! $got) {
+            fclose($fh);
+            if ($wouldBlock) {
+                $this->info('回寫：另一支 legacy:push-outbox 正在跑，這次跳過');
+
+                return self::SUCCESS;
+            }
+            $this->error('🔴 回寫：鎖檔 ' . self::lockPath() . ' 上鎖失敗（不是被另一支佔住），這次一筆都沒送');
+
+            return self::EXIT_LOCK_UNAVAILABLE;
+        }
+        try {
+            return $this->pushAll();
+        } finally {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+    }
+
+    private function pushAll(): int
     {
         $legacy = DB::connection('legacy');
         $rows = DB::table('legacy_outbox')->where('status', 'pending')->orderBy('id')->limit((int) $this->option('limit'))->get();
-        $n = ['sent' => 0, 'skipped' => 0, 'error' => 0, 'held' => 0];
+        $n = ['sent' => 0, 'skipped' => 0, 'error' => 0, 'held' => 0, 'manual' => 0];
         foreach ($rows as $r) {
             $earlier = DB::table('legacy_outbox')->where('model', $r->model)->where('record_id', $r->record_id)
                 ->where('id', '<', $r->id)->whereIn('status', ['pending', 'failed'])->exists();
@@ -139,6 +222,15 @@ class PushLegacyOutbox extends Command
                     $this->warn("#{$r->id} {$what}");
                 }
                 $n[$status === 'sent' ? 'sent' : 'skipped']++;
+            } catch (LegacyConflict $e) {
+                // 轉人工：直接標 failed、不自動重試；同一筆後面排的也會被擋住，等人處理
+                DB::table('legacy_outbox')->where('id', $r->id)->update([
+                    'attempts' => $r->attempts + 1,
+                    'status' => 'failed',
+                    'last_error' => mb_substr('轉人工：' . $e->getMessage(), 0, 500),
+                    'updated_at' => now(),
+                ]);
+                $n['manual']++;
             } catch (Throwable $e) {
                 $attempts = $r->attempts + 1;
                 DB::table('legacy_outbox')->where('id', $r->id)->update([
@@ -150,9 +242,9 @@ class PushLegacyOutbox extends Command
                 $n['error']++;
             }
         }
-        $this->info(sprintf('回寫：送出 %d、略過 %d、出錯 %d、等前一筆 %d（共 %d 筆待送）', $n['sent'], $n['skipped'], $n['error'], $n['held'], $rows->count()));
+        $this->info(sprintf('回寫：送出 %d、略過 %d、出錯 %d、轉人工 %d、等前一筆 %d（共 %d 筆待送）', $n['sent'], $n['skipped'], $n['error'], $n['manual'], $n['held'], $rows->count()));
 
-        return $n['error'] > 0 ? self::FAILURE : self::SUCCESS;
+        return $n['error'] + $n['manual'] > 0 ? self::FAILURE : self::SUCCESS;
     }
 
     private function legacyIdOf(int $userId): ?int
@@ -160,6 +252,48 @@ class PushLegacyOutbox extends Command
         $id = DB::table('users')->where('id', $userId)->value('legacy_id');
 
         return $id === null ? null : (int) $id;
+    }
+
+    // 送禮寫進舊站前，看舊站同一對、同一天已經有沒有（大沈 12/22 退回：原本重送時只比雙方＋日期＋品項，
+    // 舊站已有簡訊甲、新版這份是簡訊乙時會綁到甲並報「新增」，乙沒寫進去）
+    // - 沒有 → 回 null，照常新增
+    // - 正好一筆、沒被別的新版禮物綁走、品項／簡訊（換算後）／送出時間（台北、到秒）三項都一樣
+    //   → 就是上次寫進去、存回編號前出錯的那一筆，沿用
+    // - 其他（任一項不同、超過一筆、已經是別的新版禮物）→ 丟 LegacyConflict 轉人工：
+    //   舊站一對一天只能一份（gift.php 送出前查 sendee＋sender＋send_date），自動新增會變成舊站同一天兩份、
+    //   下一輪匯入其中一份還會被新版唯一索引擋掉；自動沿用會吃掉新版這份的內容。兩邊都不能猜
+    //   last_error 只寫編號和哪一項不同，不寫簡訊內容
+    public function matchLegacyGift($legacy, array $row, int $giftId): ?int
+    {
+        $same = $legacy->table('gift')->where('sender', $row['sender'])->where('sendee', $row['sendee'])
+            ->where('send_date', $row['send_date'])->orderBy('id')->get(['id', 'giftid', 'send_timestamp', 'message']);
+        if ($same->isEmpty()) {
+            return null;
+        }
+        $ids = $same->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $bound = DB::table('gifts')->whereIn('legacy_id', $ids)->where('id', '<>', $giftId)->pluck('id', 'legacy_id')->all(); // 自己不算（小布 12/23）
+        if (count($same) > 1) {
+            throw new LegacyConflict('舊站同一天已有 ' . count($same) . ' 份（gift#' . implode('、#', $ids) . '）');
+        }
+        $o = $same[0];
+        if ($bound !== []) {
+            throw new LegacyConflict("舊站 gift#{$o->id} 已經是新版禮物#" . reset($bound) . '，同一天不能再送一份');
+        }
+        $diff = [];
+        if ((int) $o->giftid !== $row['giftid']) {
+            $diff[] = "品項（舊站 {$o->giftid}、新版換算 {$row['giftid']}）";
+        }
+        if ((string) $o->message !== $row['message']) {
+            $diff[] = '簡訊';
+        }
+        if ((string) $o->send_timestamp !== $row['send_timestamp']) {
+            $diff[] = "送出時間（舊站 {$o->send_timestamp}、新版換算 {$row['send_timestamp']}）";
+        }
+        if ($diff !== []) {
+            throw new LegacyConflict("舊站同一天已有 gift#{$o->id}，" . implode('、', $diff) . ' 不同');
+        }
+
+        return (int) $o->id;
     }
 
     private function apply(object $r, $legacy, bool $dry): string
@@ -250,6 +384,39 @@ class PushLegacyOutbox extends Command
                 DB::table('diaries')->where('id', $r->record_id)->update(['legacy_source' => 'diary', 'legacy_id' => $newId]); // query builder：不觸發事件
                 // 同一篇後面排著的「更新」要用這個編號
                 return "diary#{$newId} 新增" . ($boxed ? self::BOXED_NOTE : '');
+
+            case 'Gift':
+                if ($r->action !== 'created') {
+                    return 'skip：送禮只回寫新送出';
+                }
+                $g = DB::table('gifts')->where('id', $r->record_id)->first();
+                if ($g === null) {
+                    return 'skip：這份禮物已經在新版刪掉了';
+                }
+                if ($g->legacy_id !== null) {
+                    return "skip：舊站已經有了（gift#{$g->legacy_id}）";
+                }
+                $from = $this->legacyIdOf((int) $g->sender_id);
+                $to = $this->legacyIdOf((int) $g->recipient_id);
+                if ($from === null || $to === null) {
+                    return 'skip：有一方是新版自己開的帳號';
+                }
+                $row = [
+                    'giftid' => self::legacyGiftId((int) $g->item),
+                    'sender' => $from,
+                    'sendee' => $to,
+                    'send_timestamp' => \Illuminate\Support\Carbon::parse($g->created_at, config('app.timezone'))->setTimezone('Asia/Taipei')->format('Y-m-d H:i:s'),
+                    'send_date' => substr((string) $g->sent_on, 0, 10),
+                    'message' => self::legacyGiftMessage($g->message),
+                ];
+                if ($dry) {
+                    return "gift 新增（{$from}→{$to} 舊編號 {$row['giftid']}）";
+                }
+                // 每次都先核對（不只 attempts>0）：程序在 insert 之後、存回編號之前被砍掉時 attempts 還是 0
+                $newId = $this->matchLegacyGift($legacy, $row, (int) $g->id) ?? (int) $legacy->table('gift')->insertGetId($row);
+                DB::table('gifts')->where('id', $g->id)->update(['legacy_id' => $newId]); // query builder：不觸發事件
+
+                return "gift#{$newId} 新增";
 
             case 'Friendship':
                 $a = $this->legacyIdOf((int) ($p['user_id'] ?? 0));

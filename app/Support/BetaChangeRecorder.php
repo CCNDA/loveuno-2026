@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Diary;
 use App\Models\Friendship;
+use App\Models\Gift;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,10 @@ class BetaChangeRecorder
         Diary::class => null,
         Friendship::class => null,
         User::class => ['name'],
+        // 送禮（熊叔叔 12/1「送禮也是」、Asana 1221048056233496）：只回寫「新送出」。[]＝更新一律不排：
+        // 看過（opened_at）不回寫——舊站 gift.open=1 是「好人卡」（不想交往），不是「看過」；退回（refunded_at）、
+        // 一方隱藏（*_deleted_at）也不回寫，舊站沒有對應的欄位
+        Gift::class => [],
     ];
 
     public static function record(string $action, Model $m): void

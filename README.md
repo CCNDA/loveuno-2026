@@ -52,7 +52,7 @@ php artisan view:clear && php artisan route:clear
 | `BETA_AUDIT_KEEP_DAYS=60` | `beta_audits` 存整筆欄位（含 email、手機），每天 03:40 `php artisan beta:prune-audits` 只留這麼多天；公測結束後整張清掉（**切換前對帳 `legacy:reconcile-credentials` 跑完、Q10 處理完才能清**，也不能把天數改小、不能關 BETA_AUDIT）|
 
 回寫的已知限制（小布 11/21 審查提醒）：
-- `legacy_outbox` 某一筆變成 `failed` 後，同一筆後面的會一直「等前一筆」；要人看過 `last_error`、處理完把它改成 `skipped` 才會放行。排程包裝會在 failed 筆數大於 0 時通知。
+- `legacy_outbox` 某一筆變成 `failed` 後，同一筆後面的會一直「等前一筆」；要人看過 `last_error`、處理完把它改成 `skipped` 才會放行。排程包裝會在 failed 筆數大於 0 時通知。送禮的「轉人工」每一種怎麼處理、誰處理見 `docs/legacy-migration.md` 第七節。
 - 日記新增重送時用「同作者＋標題＋日期＋內容」找舊站已有的那篇；同一位作者同一天寫兩篇一模一樣的，會共用同一個舊站編號。
 - 停權只同步一個方向：舊站停權 → 新版停權；舊站解除停權不會自動解除，要在新版後台手動解除。
 - `tools/beta-sync.sh` 從 `.env` 的 `LEGACY_DB_*` 臨時產生 MySQL 設定檔：密碼含 `"` 會直接拒絕，含 `\` 會被當跳脫字元而連線失敗（換密碼時避開這兩個字元）。
