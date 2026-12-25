@@ -352,7 +352,7 @@ class NewcomerMatchMailTest extends TestCase
         $ids = [];
         for ($i = 0; $i < 60; $i++) {
             $u = User::factory()->create();
-            Profile::create([
+            (new Profile)->forceFill([
                 'user_id' => $u->id,
                 'gender' => $pick(['男', '女']),
                 'live_place' => $pick(['台北市', '新北市', '台中市']),
@@ -365,7 +365,7 @@ class NewcomerMatchMailTest extends TestCase
                 'weight' => $pick([null, 45, 52, 60, 75]),
                 'photo_path' => $pick([null, '', 'p/a.jpg', 'p/b.jpg']),
                 'photo_status' => $pick(['', 'pending', 'approved']),
-            ]);
+            ])->save(); // forceFill：照片欄位不能大量指定
             $ids[] = $u->id;
         }
         $all = Profile::whereIn('user_id', $ids)->get();
