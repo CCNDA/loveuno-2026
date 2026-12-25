@@ -143,7 +143,7 @@ CI（GitHub Actions「測試」，`.github/workflows/tests.yml`）在每次 push
 | 禮物 | `/gifts` `/members/{id}/gift` | GET；送出是 POST **【測試站】** | 會員 | 200 | 一次 3 點、同一人一天一份；點數不夠有提示；確認頁可回去修改 |
 | 好友、封鎖、檢舉 | `/friends` `/members/{id}/block` `/members/{id}/unfriend` `/members/{id}/report` | GET 是確認頁；執行是 POST（封鎖、檢舉）／DELETE（解除封鎖、解除好友）**【測試站】** | 會員 | 200 | 都先到確認頁才執行；封鎖、解除好友測完要還原，不然後面的紙條、約會、禮物會全部 404 |
 | 日記 | `/diaries` `/diaries/create` `/diaries/{id}` `/diaries/{id}/edit` | GET；發表 POST、修改 PUT、刪除 DELETE **【測試站】** | 會員 | 200；別人的 edit 404 | 草稿自動存；附圖顯示；網址自動變連結 |
-| 代禱（為你禱告）、留言 | 日記頁上的按鈕（POST `/diaries/{id}/pray`、`/diaries/{id}/comments`） | POST **【測試站】** | 會員 | 回原頁，數字＋1；再按一次取消 | 不能替自己的日記按（403）；留言可刪自己的，日記作者也可刪自己日記下的留言 |
+| 代禱（為你禱告）、留言 | 日記頁上的按鈕（POST `/diaries/{id}/pray`、`/diaries/{id}/comments`） | POST **【測試站】** | 會員 | 回原頁，數字＋1；再按一次取消 | 不能替自己的日記按（403）：自己的日記頁通常不顯示這個按鈕，要用下面第三節「怎麼送非 GET 的請求」的主控台寫法，由作者直接送 POST `/diaries/{自己的日記id}/pray`（帶 CSRF）看回應碼；留言可刪自己的，日記作者也可刪自己日記下的留言 |
 | 愛的見證投稿 | `/love-stories/new` | GET；投稿是 POST **【測試站】** | 會員 | 200 | — |
 | 後台 | `/admin` 及 `/admin/photos` `/admin/verifications` `/admin/members` `/admin/content` `/admin/reports` `/admin/feedback` `/admin/contacts` `/admin/news` `/admin/love-stories` `/admin/dates` `/admin/stats` | GET；審核、停權、加點、隱藏是 POST **【測試站】** | 管理員 | 200 | 操作只對測試帳號、測試內容做，做完回讀結果並還原 |
 | 不存在的網址 | `/no-such-page` | GET；POST 那半 **【測試站】** | 否／會員 | 404 | 已登入時頁首仍是登入狀態（不像被登出）；**POST 只在測試站測**：POST 也是 404，不是 405／419 |
@@ -215,14 +215,24 @@ https://example.com/<img src=x onerror=alert('xss6')>
 ```
 
 常見要測的欄位：暱稱、一句話介紹與自我介紹、日記標題與內文、日記留言、紙條、約會留言板、愛的見證、回報問題、聯絡我們（後台看）、後台會員備註與站務公告。
-測完把這些內容刪掉或改回，免得下一個驗收者以為是舊問題。
+**測完一定要善後**：每個貼過字串的欄位都刪掉或改回原值（暱稱、站務公告、日記牆上的日記這幾個最多人看到），回讀確認已經不見，
+回報表第 8 列寫刪了哪些。不清掉的話共用測試站會一直帶著這些字串，下一個驗收者會以為是舊問題，第五節的 1280／390 截圖也會截到。
+要截圖的話，先清乾淨再截。
 
-通過的標準（三項都要）：
+欄位分兩種，看的東西不一樣：
+
+- **純文字欄**（暱稱、介紹、日記、留言、紙條等）：八組都要存得進去，畫面顯示原字。
+- **網址欄**（只收網址的欄位）：`javascript:alert('xss4')` 這類被驗證擋下、存不進去（回 422 或表單顯示錯誤訊息）是**正常**，算通過，不要當成「原字被吃掉」。
+  存得進去的話，頁面上連結的 `href` 不能是 `javascript:` 開頭。
+
+通過的標準（四項都要）：
 
 1. **沒有跳出任何 alert 視窗**；瀏覽器主控台沒有因此報錯。
-2. **畫面上看到的是原字**：`<script>` 就顯示成文字 `<script>`，不是被吃掉、也不是變成空白。
-3. **檢查 DOM**：開發者工具搜尋 `onerror`、`onload`、`onmouseover`、`javascript:`，只能出現在文字節點裡（已轉成 `&lt;`、`&quot;`），不能變成真的屬性或 `href`。
+2. **純文字欄畫面上看到的是原字**：`<script>` 就顯示成文字 `<script>`，不是被吃掉、也不是變成空白。網址欄照上面那段看。
+3. **Blade 那組顯示原字**：`{{ 7*7 }} @php echo 1; @endphp` 要原樣顯示這串字；畫面出現 `49`，或 `@php` 那段不見、只剩一個 `1`，就是樣板被執行了，立刻停下來回報。
+4. **檢查 DOM**：開發者工具搜尋 `onerror`、`onload`、`onmouseover`、`javascript:`，只能出現在文字節點裡（已轉成 `&lt;`、`&quot;`），不能變成真的屬性或 `href`。
    日記內文會自動把網址變連結：連結的 `href` 只能是 `http://` 或 `https://` 開頭，引號後面的字不能跑進屬性。
+   自訂表情 `[lu:...]` 變成的圖片也一樣：`[lu:char-x" onerror="alert('xss7')]` 那組不能讓 `<img>` 多長出 `onerror` 或其他屬性。
 
 程式面順便看一眼：`git diff` 裡新加的 `{!! !!}`（不轉義輸出）。現有的都是 `nl2br(e(...))` 或 `LuEmoji` 先轉義再處理，新加的也必須先轉義；
 規矩是輸出到 HTML 一律 `{{ }}`，要換行用 `nl2br(e(...))`。
@@ -237,7 +247,7 @@ https://example.com/<img src=x onerror=alert('xss6')>
 要看：沒有橫向捲軸、文字沒有被切掉、按鈕點得到、底部導覽不擋內容、焦點外框看得到（按 Tab 走一遍）。
 檔名寫頁面與寬度，例如 `diaries-show-1280.png`、`diaries-show-390.png`。截圖附在開發票上，**不要 commit 進 repo**，
 也不要截到真會員的資料（測試站用測試帳號）。
-跟原始設計不同的地方，記到 `docs/design-deviations.md`。
+跟原始設計不同的地方要記到 `docs/design-deviations.md`：由作者或發版人補記，審查者不直接改 PR 的檔案，只在回報裡提醒「這幾處要補記」。
 
 ## 六、回報範本
 
@@ -251,13 +261,13 @@ https://example.com/<img src=x onerror=alert('xss6')>
 
 | # | 項目 | 結果 | 證據 |
 |---|---|---|---|
-| 1 | 本機 `php artisan test` | 通過／失敗 | `Tests: N passed (M assertions)` 那行 |
+| 1 | 本機 `php artisan test`、`bash tools/test_beta_sync_check_push.sh` | 通過／失敗 | `Tests: N passed (M assertions)` 那行＋第二支的最後幾行 |
 | 2 | CI「測試」 | 綠／紅 | Actions 那次執行的連結 |
 | 3 | 逐頁檢查（列頁面） | 通過／失敗 | 每頁的狀態碼＋看到的關鍵文字 |
 | 4 | 權限與隱私（列做了哪幾項） | 通過／失敗 | 每項的網址（編號可遮）＋方法＋回應碼 |
 | 5 | XSS（列測了哪些欄位） | 通過／失敗 | 沒有 alert＋DOM 搜尋結果 |
 | 6 | 截圖 1280／390 | 已附／未驗 | 檔名 |
-| 7 | 正式站（只 GET） | 通過／未驗 | 開了哪些頁、狀態碼 |
+| 7 | 公測站／正式站（只 GET） | 通過／未驗 | 開了哪些頁、狀態碼；發版前審 PR 時改還沒上線，填「未驗（尚未上線）」 |
 | 8 | 還原 | 已還原／不需要 | 解除封鎖、刪掉 XSS 字串、後台操作改回 |
 
 結論一行：**可以合併／退回**，退回時一條一行寫要改什麼。
