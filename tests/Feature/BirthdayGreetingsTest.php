@@ -125,25 +125,15 @@ class BirthdayGreetingsTest extends TestCase
         }
     }
 
-    public function test_notify_email_off_still_gets_points_but_no_mail(): void
+    public function test_notify_email_off_still_gets_points_and_mail(): void
     {
+        // 熊叔叔 12/25 TG 乙「生日信一律寄」：「Email 通知」關掉也寄
         $u = $this->member(3, 15);
         $u->forceFill(['notify_email' => false])->save();
 
         $this->run_();
 
         $this->assertSame(30, $this->points($u));
-        Notification::assertNotSentTo($u, BirthdayGreeting::class);
-    }
-
-    public function test_notify_email_off_mails_when_not_respecting_setting(): void
-    {
-        config(['loveuno.birthday.respect_notify_email' => false]);
-        $u = $this->member(3, 15);
-        $u->forceFill(['notify_email' => false])->save();
-
-        $this->run_();
-
         Notification::assertSentToTimes($u, BirthdayGreeting::class, 1);
     }
 
@@ -182,6 +172,7 @@ class BirthdayGreetingsTest extends TestCase
         $this->assertStringContainsString($u->name, $mail->greeting);
         $this->assertSame(route('center.points'), $mail->actionUrl);
         $this->assertStringNotContainsString('1990', $text); // 不放出生年、年齡
+        $this->assertStringNotContainsString('Email 通知', $text); // 一律寄，不提可以關掉
     }
 
     public function test_scheduled_daily_at_8(): void

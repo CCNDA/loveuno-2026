@@ -6,7 +6,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 // 生日祝福信（members:birthday，熊叔叔 2026-12-25 TG；Asana 1221833942119364）。
-// 只寄給本人：稱呼用會員自己的暱稱，不放生日日期、年齡（信箱外流時不洩漏個資）。
+// 「Email 通知」關掉也寄（熊叔叔 12/25 TG 乙），所以信末不寫「可以關掉 Email 通知」。只寄給本人：稱呼用會員自己的暱稱，不放生日日期、年齡（信箱外流時不洩漏個資）。
 class BirthdayGreeting extends Notification
 {
     public function __construct(public int $points)
@@ -27,7 +27,6 @@ class BirthdayGreeting extends Notification
             ->line('民數記 6:24-26「願耶和華賜福給你，保護你。願耶和華使他的臉光照你，賜恩給你。願耶和華向你仰臉，賜你平安。」')
             ->line('我們已經送您 ' . $this->points . ' 點生日禮，可以到「會員中心 → 愛積點」看看。')
             ->action('看我的愛積點', route('center.points'))
-            ->line('不想收到這類通知，可以到「會員中心 → 帳號管理 → 帳號設定」把「Email 通知」關掉。')
             ->salutation('愛諾園祝您平安、喜樂！');
     }
 }

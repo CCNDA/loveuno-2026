@@ -52,9 +52,7 @@ class BirthdayGreetings extends Command
                 continue; // 今年已經給過（重跑、或另一支先領走）
             }
             $given[] = $u->id;
-            if (config('loveuno.birthday.respect_notify_email', true) && ! $u->notify_email) {
-                continue; // 會員關了「Email 通知」：點數照送，不寄信
-            }
+            // 「Email 通知」關掉的會員也寄：生日信一律寄（熊叔叔 2026-12-25 TG 按「乙 生日信一律寄」）
             try {
                 $u->notify(new BirthdayGreeting($points));
                 $mailed++;
