@@ -222,7 +222,7 @@ class NewcomerMatchMailTest extends TestCase
         $to = $this->seeker();
         $mail = (new NewcomerMatches([
             ['id' => 7, 'name' => '晨光', 'age' => 32, 'place' => '台北市', 'headline' => '喜歡爬山、敬拜，想認識一起服事的弟兄。週末常在教會司琴，平日在學校教書'],
-            ['id' => 8, 'name' => 'Grace', 'age' => null, 'place' => '', 'headline' => '**大字**[連結](https://evil.example)'],
+            ['id' => 8, 'name' => 'Grace', 'age' => null, 'place' => '', 'headline' => '**大**[連](https://e.example)'],
         ]))->toMail($to);
         $text = implode("
 ", $mail->introLines);
@@ -230,9 +230,9 @@ class NewcomerMatchMailTest extends TestCase
         $this->assertStringContainsString('32 歲・台北市', $text);
         $this->assertStringContainsString('「喜歡爬山、敬拜，想認識一起服事的弟兄。週末常在教會司琴，平日…」', $text); // 前 30 字
         $html = (string) $mail->render();
-        $this->assertStringNotContainsString('href="https://evil.example"', $html);
-        $this->assertStringNotContainsString('<strong>大字</strong>', $html);
-        $this->assertStringContainsString('大字', $html);
+        $this->assertStringNotContainsString('href="https://e.example"', $html); // 介紹長不出連結
+        $this->assertStringNotContainsString('<strong', $html);                 // 也長不出粗體（Laravel 的 strong 帶 style）
+        $this->assertStringContainsString('**大**', $html);
     }
 
     public function test_command_passes_age_and_place(): void
