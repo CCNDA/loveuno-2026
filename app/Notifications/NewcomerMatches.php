@@ -6,12 +6,13 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 // 新朋友配對通知信（members:match-mail，每週一封；熊叔叔 2026-12-25 TG；Asana 1221833815464088）。
-// 熊叔叔 12/25 TG「不放頭像但是要有暱稱」：列新朋友的暱稱（最多 SHOW 位，連到交友檔案、要登入才看得到），不放照片、年齡、地區。
+// 熊叔叔 12/25 TG「不放頭像但是要有暱稱」：列新朋友的暱稱（最多 SHOW 位，連到交友檔案、要登入才看得到），不放照片；
+// 「搭配一下資訊，不然好單調」＋甲「暱稱旁加年齡和地區」：暱稱旁加年齡、居住地區，有寫一句話介紹的再加前 30 字。會員自己寫的字一律跳脫 Markdown。
 class NewcomerMatches extends Notification
 {
     public const SHOW = 10;
 
-    /** @param array<int, array{id:int, name:string}> $friends 符合的新朋友（id、暱稱），最新的在前 */
+    /** @param array<int, array{id:int, name:string, age?:?int, place?:string, headline?:string}> $friends 符合的新朋友，最新的在前 */
     public function __construct(public array $friends)
     {
     }
@@ -36,7 +37,12 @@ class NewcomerMatches extends Notification
             ->line('這一週愛諾園有 ' . $count . ' 位新朋友加入，符合您設定的交友條件：');
         foreach (array_slice($this->friends, 0, self::SHOW) as $f) {
             // 暱稱是會員自己取的：信件內文走 Markdown，[文字](網址)、**粗體** 這類符號先跳脫，只當文字顯示（HTML 由 Blade 跳脫）
-            $m->line('・[' . self::plain($f['name']) . '](' . route('members.show', $f['id']) . ')'); // 暱稱本身連到交友檔案
+            $facts = array_filter([isset($f['age']) && $f['age'] ? $f['age'] . ' 歲' : null, self::plain($f['place'] ?? '')]);
+            $headline = trim(preg_replace('/\s+/u', ' ', (string) ($f['headline'] ?? '')));
+            $headline = mb_strlen($headline) > 30 ? mb_substr($headline, 0, 30) . '…' : $headline;
+            $m->line('・[' . self::plain($f['name']) . '](' . route('members.show', $f['id']) . ')' // 暱稱本身連到交友檔案
+                . ($facts ? '　' . implode('・', $facts) : '')
+                . ($headline !== '' ? '　「' . self::plain($headline) . '」' : ''));
         }
         if ($count > self::SHOW) {
             $m->line('還有 ' . ($count - self::SHOW) . ' 位，登入後到「認識朋友」看看。');

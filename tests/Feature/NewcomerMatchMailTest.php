@@ -217,6 +217,38 @@ class NewcomerMatchMailTest extends TestCase
         $this->assertStringNotContainsString('<img', preg_replace('/<img[^>]*logo[^>]*>/i', '', $html)); // 不放頭像
     }
 
+    public function test_mail_shows_age_place_and_headline(): void
+    {
+        $to = $this->seeker();
+        $mail = (new NewcomerMatches([
+            ['id' => 7, 'name' => '晨光', 'age' => 32, 'place' => '台北市', 'headline' => '喜歡爬山、敬拜，想認識一起服事的弟兄。週末常在教會司琴，平日在學校教書'],
+            ['id' => 8, 'name' => 'Grace', 'age' => null, 'place' => '', 'headline' => '**大字**[連結](https://evil.example)'],
+        ]))->toMail($to);
+        $text = implode("
+", $mail->introLines);
+
+        $this->assertStringContainsString('32 歲・台北市', $text);
+        $this->assertStringContainsString('「喜歡爬山、敬拜，想認識一起服事的弟兄。週末常在教會司琴，平日…」', $text); // 前 30 字
+        $html = (string) $mail->render();
+        $this->assertStringNotContainsString('href="https://evil.example"', $html);
+        $this->assertStringNotContainsString('<strong>大字</strong>', $html);
+        $this->assertStringContainsString('大字', $html);
+    }
+
+    public function test_command_passes_age_and_place(): void
+    {
+        $s = $this->seeker();
+        $this->newcomer(1, ['name' => '小花'], ['live_place' => '新竹市', 'birth_year' => now()->year - 30, 'headline' => '平安']);
+
+        $this->run_();
+
+        Notification::assertSentTo($s, NewcomerMatches::class, function ($n) {
+            $f = $n->friends[0];
+
+            return $f['place'] === '新竹市' && in_array($f['age'], [29, 30], true) && $f['headline'] === '平安';
+        });
+    }
+
     public function test_preferences_page_toggle_saves_and_autosave_keeps_it(): void
     {
         $u = $this->seeker();

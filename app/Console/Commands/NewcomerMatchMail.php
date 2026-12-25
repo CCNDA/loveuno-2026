@@ -56,7 +56,15 @@ class NewcomerMatchMail extends Command
                 $since = $u->match_notified_at && $u->match_notified_at->gt($oldest) ? $u->match_notified_at : $oldest;
                 $friends = self::matchesFor($u, $newIds, $since, $now)
                     ->orderByDesc('profile_completed_at')->orderByDesc('id')
-                    ->get(['id', 'name'])->map(fn ($f) => ['id' => (int) $f->id, 'name' => (string) $f->name])->all();
+                    ->with('profile')->get()
+                    ->map(fn ($f) => [
+                        'id' => (int) $f->id,
+                        'name' => (string) $f->name,
+                        // 熊叔叔 12/25 TG 甲「暱稱旁加年齡和地區」＋「搭配一下資訊，不然好單調」：再加一句話介紹（有寫才放）
+                        'age' => $f->profile?->age(),
+                        'place' => (string) ($f->profile?->live_place ?? ''),
+                        'headline' => (string) ($f->profile?->headline ?? ''),
+                    ])->all();
                 $n = count($friends);
                 if ($n === 0) {
                     continue;
