@@ -370,8 +370,10 @@ class NewcomerMatchMailTest extends TestCase
         }
         $all = Profile::whereIn('user_id', $ids)->get();
         $checked = 0;
-        for ($k = 0; $k < 120; $k++) {
-            $pref = new Profile([
+        // 固定幾組只設一項的條件，確保每一項規則都真的被比到（隨機組合常常疊到 0 筆）
+        $fixed = [['pref_has_photo' => true], ['pref_age_min' => 26], ['pref_age_max' => 30], ['pref_height_min' => 160], ['pref_weight_max' => 55], ['pref_faith' => '受洗'], ['pref_place' => '台北市'], ['pref_marital' => '離婚']];
+        for ($k = 0; $k < 120 + count($fixed); $k++) {
+            $pref = $k >= 120 ? (new Profile(['gender' => '男']))->forceFill($fixed[$k - 120] + ['pref_gender' => '']) : new Profile([
                 'gender' => $pick(['男', '女']),
                 'pref_gender' => $pick(['', '男', '女', '不限']),
                 'pref_place' => $pick(['', '', '台北市', '台中市']),
