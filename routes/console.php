@@ -124,6 +124,10 @@ Artisan::command('thumbs:push-r2 {--limit=0 : 最多推幾張，0＝全部} {--l
 // withoutOverlapping：前一天那次還沒跑完（例如寄信很慢）就不再開第二支（小鹿 12/20 跨模型審查）；真的同時跑，apply() 的條件 UPDATE 也只讓一支寄
 Schedule::command('members:inactive-stages')->dailyAt('04:30')->withoutOverlapping(120);
 
+// 會員生日祝福（App\Console\Commands\BirthdayGreetings）：設定沒開（LOVEUNO_BIRTHDAY_ENABLED）就什麼都不做。
+// 08:00 台北時間，不在半夜寄信；給點的唯一鍵讓重跑也只給一次（熊叔叔 2026-12-25 TG；Asana 1221833942119364）
+Schedule::command('members:birthday')->dailyAt('08:00')->withoutOverlapping(30);
+
 // 愛諾園現況統計（熊叔叔 2026-12-20；Asana 1221684498503589）：整套查詢約 15 秒，每天算一次存檔，前台 /stats、後台 /admin/stats 只讀檔。
 // 05:20：在舊站全量同步（台北 03:37）之後
 Artisan::command('stats:snapshot', function () {

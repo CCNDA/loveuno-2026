@@ -89,6 +89,14 @@ return [
     // 久未登入三段（members:inactive-stages，每天 04:30）：半年寄信、一年寄信並藏起來、兩年藏起來。
     // 預設關：公測期間舊站排程還在跑，兩邊都開會重複寄信；新站取代舊站那天才打開（熊叔叔 2026-12-07 TG 甲；Asana 1221086075491638）
     // 每天上限照舊站（熊叔叔 2026-12-17 TG 甲）：半年 7、一年 10、兩年 33
+    // 會員生日祝福（members:birthday，每天 08:00）：今天生日的會員送點數、寄祝福信（熊叔叔 2026-12-25 TG；Asana 1221833942119364）。
+    // 預設關：測試站先開，公測站／正式站照上線流程打開。respect_notify_email：會員關掉「Email 通知」就不寄信（點數照送）
+    'birthday' => [
+        'enabled' => (bool) env('LOVEUNO_BIRTHDAY_ENABLED', false),
+        'points' => 30,
+        'respect_notify_email' => (bool) env('LOVEUNO_BIRTHDAY_RESPECT_NOTIFY_EMAIL', true),
+    ],
+
     'inactive_stages' => [
         'enabled' => (bool) env('LOVEUNO_INACTIVE_STAGES_ENABLED', false),
         'limits' => [1 => 7, 2 => 10, 3 => 33],
