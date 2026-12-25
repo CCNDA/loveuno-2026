@@ -1195,7 +1195,7 @@ main.auth-card .button-secondary:hover { background: #f6eff2; color: var(--plum)
 .page-card article[aria-labelledby="story-title"] .prose { order: 4; line-height: 1.85; }
 .page-card > .donate { max-width: 52rem; margin-left: auto !important; margin-right: auto !important; text-align: left; }
 .page-card > .donate p:first-of-type { color: #b5452f; }
-.page-card > .donate .button { display: flex; margin: 16px auto 0; width: fit-content; min-width: 10rem; justify-content: center; border-radius: 999px; }
+.page-card > .donate .button { display: flex; margin: 0 auto; width: fit-content; min-width: 10rem; justify-content: center; border-radius: 999px; }
 
 /* 我要投稿（設計稿 277:10846）、檢舉（785:11117）：大白卡裡的表單，欄位撐滿，男女方編號兩欄，照片上傳框，送出鈕置中膠囊 */
 .page-card > form.story-form, .page-card > form.report-form { max-width: 52rem; margin-left: auto !important; margin-right: auto !important; }
@@ -1400,6 +1400,8 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .page-card > .prose, .page-card > .about-hero, .page-card > .donate { max-width: 64rem; }
 /* 愛的見證內文頁：下面「投稿愛的見證」跟上面文章同寬（52rem），不然標題凸出文章左邊（熊叔叔 12/25 TG「排版怪怪的」） */
 .page-card > article[aria-labelledby="story-title"] ~ .donate { max-width: 52rem; padding-left: 0; padding-right: 0; }
+/* 投稿鈕跟上一段拉開 16px：只在愛的見證內文頁；關於頁的奉獻鈕不動（大沈 12/25 二審） */
+.page-card > article[aria-labelledby="story-title"] ~ .donate .button { margin-top: 16px; }
 @media (min-width: 64rem) { .page-card .story-cards { max-width: 1000px; gap: 24px 40px; } }
 
 /* 常見問題分類標題 22／31（設計稿 785:9282） */
