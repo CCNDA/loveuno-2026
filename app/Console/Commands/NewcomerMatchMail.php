@@ -78,9 +78,7 @@ class NewcomerMatchMail extends Command
                     continue;
                 }
                 // 先記時間再寄：寄信失敗也不會下一次又從更早算起、重複通知同一批人
-                $claimed = User::whereKey($u->id)->where(fn ($w) => $w->whereNull('match_notified_at')->orWhere('match_notified_at', '<', $now))
-                    ->update(['match_notified_at' => $now]);
-                if ($claimed !== 1) {
+                if (! self::claim($u, $now)) {
                     continue; // 另一支剛處理過
                 }
                 try {
@@ -94,6 +92,19 @@ class NewcomerMatchMail extends Command
         $this->info(sprintf('%s新開通 %d 位；%s %d 位 %s', $dry ? '（試跑）' : '', count($newIds), $dry ? '會寄' : '寄出', $dry ? count($lines) : $sent, implode(',', $lines)));
 
         return 0;
+    }
+
+    // 搶寄信權：只有 match_notified_at 還是「讀進來時那個值」才改成 $now（比較後交換）。
+    // 原本用「比 $now 早就能改」：兩批交錯時，後一批的 $now 比前一批晚，前一批剛寫的時間也算「比較早」，
+    // 兩批都會改成功、同一位寄兩封（大沈 12/25 二審，SQLite 實測兩次更新都回 1）。
+    // 改成比對讀進來的原值：另一批先改過，原值就對不上，這一批回 false、不寄。
+    public static function claim(User $u, Carbon $now): bool
+    {
+        $raw = $u->getRawOriginal('match_notified_at');
+
+        return User::whereKey($u->id)
+            ->where(fn ($w) => $raw === null ? $w->whereNull('match_notified_at') : $w->where('match_notified_at', $raw))
+            ->update(['match_notified_at' => $now]) === 1;
     }
 
     // 這段時間開通、別人看得到的新會員（在新站註冊的）。管理員帳號不算（scopeOpened 會放管理員過，小雙 12/25 一審）

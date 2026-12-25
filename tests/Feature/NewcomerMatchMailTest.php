@@ -414,4 +414,33 @@ class NewcomerMatchMailTest extends TestCase
         $this->assertSame("小美 \\# 大標題 \\- 清單", NewcomerMatches::plain("小美\r\n# 大標題\n- 清單"));
         $this->assertSame("\xff\xfe", NewcomerMatches::plain("\xff\xfe")); // 不是合法 UTF-8：原樣退回，不是 null
     }
+
+    // 大沈 12/25 二審：兩批交錯（兩支都先讀到同一位、再各自搶）只能有一支搶到
+    public function test_two_interleaved_runs_claim_once(): void
+    {
+        $s = $this->seeker();
+        $a = User::find($s->id);           // 第一批讀進來
+        $b = User::find($s->id);           // 第二批也讀到同一個原值
+        $t1 = now();
+        $t2 = now()->addSeconds(5);        // 第二批晚一點開始，$now 比較晚
+
+        $this->assertTrue(\App\Console\Commands\NewcomerMatchMail::claim($a, $t1));
+        $this->assertFalse(\App\Console\Commands\NewcomerMatchMail::claim($b, $t2)); // 原值已被第一批改掉
+        $this->assertSame($t1->toDateTimeString(), $s->fresh()->match_notified_at->toDateTimeString());
+
+        // 下一週照常：用新讀進來的值可以再搶
+        $c = User::find($s->id);
+        $this->assertTrue(\App\Console\Commands\NewcomerMatchMail::claim($c, now()->addWeek()));
+    }
+
+    public function test_claim_with_existing_previous_notice_time(): void
+    {
+        $s = $this->seeker();
+        $s->forceFill(['match_notified_at' => now()->subWeek()])->save();
+        $a = User::find($s->id);
+        $b = User::find($s->id);
+
+        $this->assertTrue(\App\Console\Commands\NewcomerMatchMail::claim($a, now()));
+        $this->assertFalse(\App\Console\Commands\NewcomerMatchMail::claim($b, now()->addSeconds(5)));
+    }
 }
