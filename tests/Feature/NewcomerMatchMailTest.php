@@ -363,26 +363,26 @@ class NewcomerMatchMailTest extends TestCase
                 'birth_day' => $pick([null, 8, 9, 10, 31]),
                 'height' => $pick([null, 155, 162, 170, 181]),
                 'weight' => $pick([null, 45, 52, 60, 75]),
-                'photo_path' => $pick([null, '', 'p/a.jpg']),
+                'photo_path' => $pick([null, '', 'p/a.jpg', 'p/b.jpg']),
                 'photo_status' => $pick(['', 'pending', 'approved']),
             ]);
             $ids[] = $u->id;
         }
         $all = Profile::whereIn('user_id', $ids)->get();
         $checked = 0;
-        for ($k = 0; $k < 40; $k++) {
+        for ($k = 0; $k < 120; $k++) {
             $pref = new Profile([
                 'gender' => $pick(['男', '女']),
                 'pref_gender' => $pick(['', '男', '女', '不限']),
-                'pref_place' => $pick(['', '台北市', '台中市']),
+                'pref_place' => $pick(['', '', '台北市', '台中市']),
                 'pref_marital' => $pick(['', '未婚', '離婚']),
-                'pref_faith' => $pick(['', '受洗']),
-                'pref_age_min' => $pick([null, 20, 26, 30]),
-                'pref_age_max' => $pick([null, 18, 30, 36, 46]),
-                'pref_height_min' => $pick([null, 158, 165]),
-                'pref_height_max' => $pick([null, 170, 180]),
+                'pref_faith' => $pick(['', '', '受洗']),
+                'pref_age_min' => $pick([null, null, 20, 26, 30]),
+                'pref_age_max' => $pick([null, null, 18, 30, 36, 46]),
+                'pref_height_min' => $pick([null, null, 158, 165]),
+                'pref_height_max' => $pick([null, null, 170, 180]),
                 'pref_weight_min' => $pick([null, 48]),
-                'pref_weight_max' => $pick([null, 55, 70]),
+                'pref_weight_max' => $pick([null, null, 55, 70]),
                 'pref_has_photo' => $pick([false, true]),
             ]);
             $sql = Profile::whereIn('user_id', $ids)->matchesPreferences($pref)->pluck('user_id')->sort()->values()->all();
@@ -392,6 +392,7 @@ class NewcomerMatchMailTest extends TestCase
             $checked += count($sql);
         }
         $this->assertGreaterThan(0, $checked); // 不是每組都 0 筆才相等
+        // 性別、地區、婚姻、信仰欄位資料庫都是 NOT NULL default ''，passesFilter 的 null 判斷只是跟 SQL 一致的保險
     }
 
     // 小雙 12/25 一審②：暱稱裡的換行不能長出標題、清單；招呼語的收信人暱稱也要跳脫
