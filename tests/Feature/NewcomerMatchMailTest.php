@@ -212,6 +212,8 @@ class NewcomerMatchMailTest extends TestCase
         $html = (string) $mail->render();
         $this->assertStringNotContainsString('href="https://evil.example"', $html); // 暱稱長不出連結
         $this->assertStringContainsString('點我領獎', $html);
+        $this->assertStringContainsString('href="' . route('members.show', 101) . '"', $html); // 暱稱連到交友檔案
+        $this->assertSame(10, substr_count($html, '/members/')); // 只列前 10 位，每位一個連結
         $this->assertStringNotContainsString('<img', preg_replace('/<img[^>]*logo[^>]*>/i', '', $html)); // 不放頭像
     }
 

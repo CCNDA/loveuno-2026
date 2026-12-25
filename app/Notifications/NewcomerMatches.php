@@ -36,7 +36,7 @@ class NewcomerMatches extends Notification
             ->line('這一週愛諾園有 ' . $count . ' 位新朋友加入，符合您設定的交友條件：');
         foreach (array_slice($this->friends, 0, self::SHOW) as $f) {
             // 暱稱是會員自己取的：信件內文走 Markdown，[文字](網址)、**粗體** 這類符號先跳脫，只當文字顯示（HTML 由 Blade 跳脫）
-            $m->line('・' . self::plain($f['name']) . '　' . route('members.show', $f['id']));
+            $m->line('・[' . self::plain($f['name']) . '](' . route('members.show', $f['id']) . ')'); // 暱稱本身連到交友檔案
         }
         if ($count > self::SHOW) {
             $m->line('還有 ' . ($count - self::SHOW) . ' 位，登入後到「認識朋友」看看。');
