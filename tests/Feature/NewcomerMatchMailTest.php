@@ -223,6 +223,7 @@ class NewcomerMatchMailTest extends TestCase
         $mail = (new NewcomerMatches([
             ['id' => 7, 'name' => '晨光', 'age' => 32, 'place' => '台北市', 'headline' => '喜歡爬山、敬拜，想認識一起服事的弟兄。週末常在教會司琴，平日在學校教書'],
             ['id' => 8, 'name' => 'Grace', 'age' => null, 'place' => '', 'headline' => '**大**[連](https://e.example)'],
+            ['id' => 9, 'name' => '小石', 'age' => 40, 'place' => '[台北](https://p.example)', 'headline' => ''], // 舊站搬來的地區可能是自由文字
         ]))->toMail($to);
         $text = implode("
 ", $mail->introLines);
@@ -231,6 +232,7 @@ class NewcomerMatchMailTest extends TestCase
         $this->assertStringContainsString('「喜歡爬山、敬拜，想認識一起服事的弟兄。週末常在教會司琴，平日…」', $text); // 前 30 字
         $html = (string) $mail->render();
         $this->assertStringNotContainsString('href="https://e.example"', $html); // 介紹長不出連結
+        $this->assertStringNotContainsString('href="https://p.example"', $html); // 地區也長不出連結
         $this->assertStringNotContainsString('<strong', $html);                 // 也長不出粗體（Laravel 的 strong 帶 style）
         $this->assertStringContainsString('**大**', $html);
     }
