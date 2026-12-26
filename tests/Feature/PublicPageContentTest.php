@@ -28,6 +28,16 @@ class PublicPageContentTest extends TestCase
         $this->assertStringNotContainsString('爱的见证', $this->get('/')->assertOk()->getContent());
     }
 
+    public function test_about_has_no_unsourced_statistics(): void
+    {
+        // 熊叔叔 12/26 TG「abt 甲 整段拿掉數字改寫」：主計處數字、「愛X公寓」比例是舊站照搬、看不出年份出處
+        $html = $this->get('/about')->assertOk()->getContent();
+        foreach (['主計處', '愛X公寓', '50 萬', '每 100 位', '每 5 位', '每 21 位', '1,000 萬'] as $s) {
+            $this->assertStringNotContainsString($s, $html, "關於頁不該再有「{$s}」");
+        }
+        $this->assertStringContainsString('單身人口逐年增加', $html);
+    }
+
     public function test_images_and_icons_on_public_pages_exist_in_public(): void
     {
         $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
