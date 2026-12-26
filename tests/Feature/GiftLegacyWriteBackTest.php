@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 // 送禮回寫舊站（熊叔叔 12/1「送禮也是」，Asana 1221048056233496）
-// 舊站 gift 表照 cora-lab loveuno_dev_member 的 SHOW CREATE TABLE 建（MyISAM、utf8mb3，message 是 utf8mb4）
+// 舊站 gift 表照舊站開發庫 loveuno_dev_member 的 SHOW CREATE TABLE 建（MyISAM、utf8mb3，message 是 utf8mb4）
 class GiftLegacyWriteBackTest extends TestCase
 {
     use RefreshDatabase;

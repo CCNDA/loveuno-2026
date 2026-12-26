@@ -2,7 +2,7 @@
 # 新版愛諾園公測：資料庫每日備份（熊叔叔 11/17 TG 選甲；Asana 1220586286066431）
 #   每天 03:00 由 ubuntu 的 crontab 跑：0 3 * * * /home/ubuntu/loveuno-2026/tools/backup-db.sh >> /home/ubuntu/backups/loveuno2026/backup.log 2>&1
 #   帳密不放這裡：讀 ~/.my.cnf 的 [mysqldump] 段（只給 loveuno2026 的 SELECT、LOCK TABLES、SHOW VIEW、TRIGGER）
-#   留 14 天；NAS 由 cora-lab 的 nas-pull 每天拉一份
+#   留 14 天；異地備份由協會內部主機每天拉一份
 # 退出碼：0 成功；1 失敗（cron 的 log 會留訊息）
 set -uo pipefail
 DB=${LU_BACKUP_DB:-loveuno2026}
