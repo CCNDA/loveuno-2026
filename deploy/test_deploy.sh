@@ -51,6 +51,8 @@ cat > "$T/router.php" <<EOF
 \$v = trim(@file_get_contents("$T/live/VERSION"));
 if (is_file("$T/stale")) \$v = "0.0.0";
 if (is_file("$T/no_up") && \$p === "/up") { http_response_code(404); return; }
+if (is_file("$T/maint503") && \$p === "/up" && !is_file("$T/live/fixed_t.txt")) { http_response_code(503); return; }
+if (is_file("$T/forbidden")) { http_response_code(403); return; }
 if (is_file("$T/redirect")) { header("Location: https://loveuno.com" . \$p, true, 302); return; }
 if (\$p === "/") { echo '<link href="https://beta.loveuno.com/css/app.css?v=' . \$v . '">'; return; }
 if (in_array(\$p, ["/up", "/login", "/css/app.css"])) { echo "ok"; return; }
@@ -204,9 +206,28 @@ reset_calls
   && ok "20 預設 --resolve 跟著 LU_URL" || { bad "20 $(calls)"; cat "$T/out"; }
 before="$(head_live)"
 
-# 14 站沒回應：要報錯（curl 非 0 不能讓 set -e 靜默結束）
-kill "$SPID"; wait "$SPID" 2>/dev/null; SPID=""
-[ "$(run)" = 1 ] && grep -q "期望 200" "$T/out" && ok "14 站沒回應會報錯" || { bad "14"; cat "$T/out"; }
+# 21 目標站 /up 回 503（上次部署壞掉／維護模式）：照樣部署，新版修好後抽查通過（小雙 12/27：5xx 要能再部署修好）
+touch "$T/maint503"; echo fix > "$T/dev/fixed_t.txt"; push_dev "修好 /up 的新版"
+reset_calls; before21="$(head_live)"
+[ "$(run)" = 0 ] && grep -q "目標站 http://127.0.0.1:$PORT/up -> 503" "$T/out" && [ "$(head_live)" != "$before21" ] \
+  && ok "21 /up 503 照樣部署並修好" || { bad "21 $(calls)"; cat "$T/out"; }
+rm -f "$T/maint503"
+
+# 22 目標站回 403（打到別的預設站台）：動手前就停（小雙 12/27：非 404 的 4xx 也要停）
+echo v >> "$T/dev/README_t.txt"; push_dev "403 測試用新版"
+touch "$T/forbidden"; reset_calls; before22="$(head_live)"
+[ "$(run)" = 1 ] && grep -q "回 403" "$T/out" && [ "$(head_live)" = "$before22" ] && [ -z "$(calls)" ] \
+  && ok "22 目標站 403 動手前就停" || { bad "22 $(calls)"; cat "$T/out"; }
+rm -f "$T/forbidden"
+
+# 23 LU_URL 網域帶怪字元：停（小雙 12/27 建議：hostport 白名單）
+[ "$(RUN_URL="http://127.0.0.1:$PORT?x" run)" = 1 ] && grep -q "網域格式不對" "$T/out" && [ "$(head_live)" = "$before22" ] \
+  && ok "23 LU_URL 怪字元擋下" || { bad "23"; cat "$T/out"; }
+
+# 14 站沒回應（000）：動手前就停，不備份、不 merge（小雙 12/27：連不到時 deploy.sh 修不好，不能做完才失敗）
+kill "$SPID"; wait "$SPID" 2>/dev/null; SPID=""; reset_calls
+[ "$(run)" = 1 ] && grep -q "沒有回應" "$T/out" && [ "$(head_live)" = "$before22" ] && [ -z "$(calls)" ] \
+  && ok "14 站沒回應動手前就停" || { bad "14 $(calls)"; cat "$T/out"; }
 
 echo "通過 $pass／失敗 $failn"
 [ "$failn" -eq 0 ]

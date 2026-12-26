@@ -59,6 +59,8 @@ main() {
   local hostport="${URL#*://}" host port
   case "$URL" in http://*|https://*) ;; *) echo "!! LU_URL 要以 http:// 或 https:// 開頭：$URL，停止"; exit 1 ;; esac
   case "$hostport" in ""|*/*) echo "!! LU_URL 只寫到網域（不要結尾斜線或路徑）：$URL，停止"; exit 1 ;; esac
+  # 白名單：只收 網域[:埠]，空白、?、# 等怪字元都擋（後面 $CURL_OPTS 沒加引號，怪字元會被拆詞；小雙 12/27 建議）
+  [[ "$hostport" =~ ^[A-Za-z0-9.-]+(:[0-9]{1,5})?$ ]] || { echo "!! LU_URL 的網域格式不對（只能有英數、點、減號，加上 :埠）：$URL，停止"; exit 1; }
   host="${hostport%%:*}"
   if [ "$hostport" != "$host" ]; then port="${hostport##*:}"; elif [ "${URL%%://*}" = https ]; then port=443; else port=80; fi
   local CURL_OPTS="${LU_CURL_OPTS--k --resolve ${host}:${port}:127.0.0.1}"
@@ -113,16 +115,24 @@ main() {
   if compgen -G 'bootstrap/cache/routes-*.php' >/dev/null || [ -e bootstrap/cache/events.php ]; then
     echo "!! bootstrap/cache 有路由或事件快取，這支腳本沒處理，停止（要的話改成 php artisan optimize）"; exit 1
   fi
-  # 目標站動手前先探：轉址（3xx）代表 LU_URL 填成已經轉走的站（例如切換後的公測站）、404 代表不是新版站（例如切換前的 loveuno.com），merge 之前就停
-  local pre
+  # 目標站動手前先探，merge 之前就決定要不要停（小雙 12/27 二審：只讓 200 與 5xx 繼續）
+  #   200：正常。5xx：上次部署壞掉（500/502）或停在維護模式（artisan down 回 503），要能再部署把它修好，照樣繼續、部署後抽查再驗。
+  #   3xx：LU_URL 填成已經轉走的站（例如切換後的公測站）。404：不是新版站（例如切換前的 loveuno.com）。
+  #   其他 4xx（400/403/421）與 000（連不到、TLS 失敗、nginx 444）：多半是打錯網域或埠，送到了別的預設站台；
+  #   deploy.sh 不會修 nginx／vhost／埠，繼續做完備份＋merge＋migrate 也一定在抽查失敗，所以動手前就停。
+  local pre code
   # shellcheck disable=SC2086
   pre="$(curl -s $CURL_OPTS -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "${URL}/up" || true)"
-  case "$pre" in
-    3*) echo "!! ${URL}/up 回 ${pre%% *}，會轉址到 ${pre#* }"
+  code="${pre%% *}"
+  case "$code" in
+    200) echo "OK   目標站 ${URL}/up -> 200" ;;
+    5[0-9][0-9]) echo "注意 目標站 ${URL}/up -> ${code}（5xx：可能是上次部署壞掉或停在維護模式，照樣繼續，部署後抽查會再驗）" ;;
+    3[0-9][0-9]) echo "!! ${URL}/up 回 ${code}，會轉址到 ${pre#* }"
         echo "   部署目標填錯了（1/1 切換後公測站會轉到正式站：要用 LU_URL=https://loveuno.com），停止（什麼都還沒動）"; exit 1 ;;
-    404*) echo "!! ${URL}/up 回 404：那裡不是新版愛諾園（Laravel 的 /up 不存在；1/1 切換前 loveuno.com 還是舊站），停止（什麼都還沒動）"; exit 1 ;;
-    200*) echo "OK   目標站 ${URL}/up -> 200" ;;
-    *) echo "注意 目標站 ${URL}/up -> ${pre%% *}（5xx／沒回應：可能是上次部署停在維護模式，照樣繼續；部署後抽查會再驗）" ;;
+    404) echo "!! ${URL}/up 回 404：那裡不是新版愛諾園（Laravel 的 /up 不存在；1/1 切換前 loveuno.com 還是舊站），停止（什麼都還沒動）"; exit 1 ;;
+    4[0-9][0-9]) echo "!! ${URL}/up 回 ${code}：多半是網域或埠打錯、送到了別的預設站台，停止（什麼都還沒動）"; exit 1 ;;
+    000|"") echo "!! ${URL}/up 沒有回應（連不到、TLS 失敗或被 nginx 直接斷線）：檢查 LU_URL 的網域與埠、nginx 是否在跑，停止（什麼都還沒動）"; exit 1 ;;
+    *) echo "!! ${URL}/up 回不認得的狀態碼 ${code}，停止（什麼都還沒動）"; exit 1 ;;
   esac
   local err_before; err_before="$(errcount)"
 
