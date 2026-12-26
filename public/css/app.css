@@ -227,8 +227,10 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .side-menu-back { margin-top: 12px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 8px; }
 .side-menu-admin-entry { margin-top: 12px; border-top: 1px solid rgba(61, 42, 34, .3); padding-top: 8px; }
 .admin-area .side-menu-me, .admin-area .side-menu-points { display: none; }
-.admin-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.admin-card a { display: flex; flex-direction: column; gap: 4px; min-height: 104px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--text); text-decoration: none; }
+/* 熊叔叔 12/25 TG「可以整齊一點」：每排一樣高（grid-auto-rows: 1fr），卡片撐滿格子（原本 a 沒撐滿，一行說明的卡片比兩行的矮） */
+.admin-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: 1fr; gap: 12px; }
+.admin-card { display: flex; }
+.admin-card a { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 104px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--text); text-decoration: none; }
 .admin-card a:hover, .admin-card a:focus-visible { border-color: #634751; }
 .admin-card.has-todo a { border-color: #b5452f; border-width: 2px; }
 .admin-card-title { font-size: 1.15rem; font-weight: 700; }
@@ -1396,6 +1398,10 @@ main.forgot-card .forgot-back a:hover { text-decoration: underline; }
 /* 關於（設計稿 122:10096：Section 1200、內容 1024）、愛的見證列表（2524:10317：1000 內兩張 480、間 40） */
 main.page-card.wrap-wide { max-width: 75rem; }
 .page-card > .prose, .page-card > .about-hero, .page-card > .donate { max-width: 64rem; }
+/* 愛的見證內文頁：下面「投稿愛的見證」跟上面文章同寬（52rem），不然標題凸出文章左邊（熊叔叔 12/25 TG「排版怪怪的」） */
+.page-card > article[aria-labelledby="story-title"] ~ .donate { max-width: 52rem; padding-left: 0; padding-right: 0; }
+/* 投稿鈕跟上一段拉開 16px：只在愛的見證內文頁；關於頁的奉獻鈕不動（大沈 12/25 二審） */
+.page-card > article[aria-labelledby="story-title"] ~ .donate .button { margin-top: 16px; }
 @media (min-width: 64rem) { .page-card .story-cards { max-width: 1000px; gap: 24px 40px; } }
 
 /* 常見問題分類標題 22／31（設計稿 785:9282） */
