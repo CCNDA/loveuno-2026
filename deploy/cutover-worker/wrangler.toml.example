@@ -1,0 +1,22 @@
+# 範本：複製成 wrangler.toml 再填。IP 與通行碼不要寫進 repo。
+name = "loveuno-cutover"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# 路由只掛 loveuno.com 與 www；不要掛 legacy.loveuno.com（那邊有 Cloudflare Access）
+# routes = [
+#   { pattern = "loveuno.com/*", zone_name = "loveuno.com" },
+#   { pattern = "www.loveuno.com/*", zone_name = "loveuno.com" },
+# ]
+
+[vars]
+MODE = "open"            # 切換當天改 "block"；放行改回 "open"
+HEALTH_PATHS = "/up"
+SUPPORT_EMAIL = "support@loveuno.com"
+# ALLOW_IPS、UNTIL 在 Cloudflare 後台設（Settings → Variables）
+# PASS_TOKEN 用 `wrangler secret put PASS_TOKEN` 設
+
+# 選用：一鍵開關不想重新部署就綁 KV，改 key "mode" 就生效
+# [[kv_namespaces]]
+# binding = "CUTOVER_KV"
+# id = "<小秘建好後填>"
