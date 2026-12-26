@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # 新版愛諾園公測站（beta.loveuno.com）部署：從 GitHub 拉 main，先驗再上，逐項自我證明
-# 用法（vm10，ubuntu，不用 sudo）：cd /home/ubuntu/loveuno-2026 && ./deploy/deploy.sh
+# 用法（vm10，ubuntu，不用 sudo）：cd /home/ubuntu/loveuno-2026 && LU_URL=<部署目標網址> ./deploy/deploy.sh
+#   1/1 切換前：LU_URL=https://beta.loveuno.com；T-0-14 開站後：LU_URL=https://loveuno.com
+#   LU_URL 必帶、沒有預設（Asana 1221831908994223，小薇 R-vera-1225-12 風險一）：切換後公測站轉址到正式站，
+#   原本預設打 beta 要求 200 會整批判失敗；而且是 merge、migrate 都做完才發現。現在動手前先探 /up，轉址就停。
 # 票：Asana 1221503519924735（比照書目網 deploy.sh；熊叔叔 12/15 核准①）；骨架同 poc_taiwanbible deploy/deploy.sh（小布 12/19 審過 b241e05）
 #
 # 順序（lu26-beta-deploy-config-cache 記憶）：檢查 → fetch → 暫存目錄 php -l → 整庫備份 → merge --ff-only
@@ -17,8 +20,8 @@
 #
 # ★ 全部包在 main() 裡再呼叫，是刻意的，不要攤平（pull 會換掉腳本自己）。
 #
-# 測試用環境變數：LU_ROOT（預設 /home/ubuntu/loveuno-2026）、LU_URL（預設 https://beta.loveuno.com）、
-#   LU_CURL_OPTS（預設 -k --resolve beta.loveuno.com:443:127.0.0.1；連本機用 -k 沒有中間人問題）、
+# 環境變數：LU_URL（必帶，只寫到網域，例 https://loveuno.com）、LU_ROOT（預設 /home/ubuntu/loveuno-2026）、
+#   LU_CURL_OPTS（預設 -k --resolve <LU_URL 的網域>:<埠>:127.0.0.1，連本機；用 -k 沒有中間人問題）、
 #   COMPOSER_BIN（預設 composer）、ARTISAN（預設 php artisan）、BACKUP_BIN（預設 ./tools/backup-db.sh）
 set -euo pipefail
 
@@ -46,8 +49,19 @@ trap on_exit EXIT
 
 main() {
   ROOT="${LU_ROOT:-/home/ubuntu/loveuno-2026}"
-  local URL="${LU_URL:-https://beta.loveuno.com}"
-  local CURL_OPTS="${LU_CURL_OPTS--k --resolve beta.loveuno.com:443:127.0.0.1}"
+  local URL="${LU_URL:-}"
+  if [ -z "$URL" ]; then
+    echo "!! 沒有指定部署目標：請帶 LU_URL，停止（什麼都還沒動）"
+    echo "   1/1 切換前：LU_URL=https://beta.loveuno.com ./deploy/deploy.sh"
+    echo "   T-0-14 開站後：LU_URL=https://loveuno.com ./deploy/deploy.sh"
+    exit 1
+  fi
+  local hostport="${URL#*://}" host port
+  case "$URL" in http://*|https://*) ;; *) echo "!! LU_URL 要以 http:// 或 https:// 開頭：$URL，停止"; exit 1 ;; esac
+  case "$hostport" in ""|*/*) echo "!! LU_URL 只寫到網域（不要結尾斜線或路徑）：$URL，停止"; exit 1 ;; esac
+  host="${hostport%%:*}"
+  if [ "$hostport" != "$host" ]; then port="${hostport##*:}"; elif [ "${URL%%://*}" = https ]; then port=443; else port=80; fi
+  local CURL_OPTS="${LU_CURL_OPTS--k --resolve ${host}:${port}:127.0.0.1}"
   local COMPOSER="${COMPOSER_BIN:-composer}"
   local ARTISAN="${ARTISAN:-php artisan}"
   local BACKUP="${BACKUP_BIN:-./tools/backup-db.sh}"
@@ -99,6 +113,17 @@ main() {
   if compgen -G 'bootstrap/cache/routes-*.php' >/dev/null || [ -e bootstrap/cache/events.php ]; then
     echo "!! bootstrap/cache 有路由或事件快取，這支腳本沒處理，停止（要的話改成 php artisan optimize）"; exit 1
   fi
+  # 目標站動手前先探：轉址（3xx）代表 LU_URL 填成已經轉走的站（例如切換後的公測站）、404 代表不是新版站（例如切換前的 loveuno.com），merge 之前就停
+  local pre
+  # shellcheck disable=SC2086
+  pre="$(curl -s $CURL_OPTS -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "${URL}/up" || true)"
+  case "$pre" in
+    3*) echo "!! ${URL}/up 回 ${pre%% *}，會轉址到 ${pre#* }"
+        echo "   部署目標填錯了（1/1 切換後公測站會轉到正式站：要用 LU_URL=https://loveuno.com），停止（什麼都還沒動）"; exit 1 ;;
+    404*) echo "!! ${URL}/up 回 404：那裡不是新版愛諾園（Laravel 的 /up 不存在；1/1 切換前 loveuno.com 還是舊站），停止（什麼都還沒動）"; exit 1 ;;
+    200*) echo "OK   目標站 ${URL}/up -> 200" ;;
+    *) echo "注意 目標站 ${URL}/up -> ${pre%% *}（5xx／沒回應：可能是上次部署停在維護模式，照樣繼續；部署後抽查會再驗）" ;;
+  esac
   local err_before; err_before="$(errcount)"
 
   echo ""

@@ -50,6 +50,8 @@ cat > "$T/router.php" <<EOF
 \$p = parse_url(\$_SERVER["REQUEST_URI"], PHP_URL_PATH);
 \$v = trim(@file_get_contents("$T/live/VERSION"));
 if (is_file("$T/stale")) \$v = "0.0.0";
+if (is_file("$T/no_up") && \$p === "/up") { http_response_code(404); return; }
+if (is_file("$T/redirect")) { header("Location: https://loveuno.com" . \$p, true, 302); return; }
 if (\$p === "/") { echo '<link href="https://beta.loveuno.com/css/app.css?v=' . \$v . '">'; return; }
 if (in_array(\$p, ["/up", "/login", "/css/app.css"])) { echo "ok"; return; }
 if (is_file("$T/leak") && \$p === "/.env") { echo "APP_KEY=x"; return; }
@@ -58,8 +60,14 @@ EOF
 php -S 127.0.0.1:$PORT "$T/router.php" >"$T/phpS.log" 2>&1 &
 SPID=$!; sleep 1
 
-run() { (cd "$T/live" && umask "${UM:-0002}" && LU_ROOT="$T/live" LU_URL="http://127.0.0.1:$PORT" LU_CURL_OPTS="" \
-         ARTISAN="$T/artisan" BACKUP_BIN="$T/backup" COMPOSER_BIN="$T/composer" bash "$DEPLOY") >"$T/out" 2>&1; echo $?; }
+# RUN_URL 換目標網址；NO_URL=1 不帶 LU_URL；AUTO_OPTS=1 不帶 LU_CURL_OPTS（用腳本從網址推的預設）
+run() { (
+  cd "$T/live" && umask "${UM:-0002}" || exit 99
+  export LU_ROOT="$T/live" ARTISAN="$T/artisan" BACKUP_BIN="$T/backup" COMPOSER_BIN="$T/composer"
+  export LU_URL="${RUN_URL:-http://127.0.0.1:$PORT}" LU_CURL_OPTS=""
+  [ -n "${NO_URL:-}" ] && unset LU_URL
+  [ -n "${AUTO_OPTS:-}" ] && unset LU_CURL_OPTS
+  bash "$DEPLOY") >"$T/out" 2>&1; echo $?; }
 push_dev() { git -C "$T/dev" add -A && git -C "$T/dev" commit -qm "$1" && git -C "$T/dev" push -q origin main; }
 bump() { echo "$1" > "$T/dev/VERSION"; }
 head_live() { git -C "$T/live" rev-parse HEAD; }
@@ -167,6 +175,34 @@ rm -f "$T/leak"
 git -C "$T/live" commit -q --allow-empty -m "主機自己的 commit"; echo y >> "$T/dev/README_t.txt"; push_dev "又一版"
 [ "$(run)" = 1 ] && grep -q "不能 fast-forward" "$T/out" && ok "13 分岔擋下" || { bad "13"; cat "$T/out"; }
 git -C "$T/live" reset -q --hard "$before"
+
+# 17 沒帶 LU_URL：動手前就停（不備份、不 merge）
+echo w >> "$T/dev/README_t.txt"; push_dev "部署目標測試用新版"
+before17="$(head_live)"; reset_calls
+[ "$(NO_URL=1 run)" = 1 ] && grep -q "沒有指定部署目標" "$T/out" && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+  && ok "17 沒帶 LU_URL 動手前就停" || { bad "17 $(calls)"; cat "$T/out"; }
+
+# 18 目標站轉址（切換後的公測站）：動手前就停（陰性對照：舊版會 merge 完才在抽查失敗）
+touch "$T/redirect"; reset_calls
+[ "$(run)" = 1 ] && grep -q "會轉址到 https://loveuno.com/up" "$T/out" && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+  && ok "18 目標站轉址動手前就停" || { bad "18 $(calls)"; cat "$T/out"; }
+rm -f "$T/redirect"
+
+# 18b 目標站 /up 是 404（切換前的 loveuno.com 還是舊站）：動手前就停
+touch "$T/no_up"; reset_calls
+[ "$(run)" = 1 ] && grep -q "不是新版愛諾園" "$T/out" && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+  && ok "18b 目標站不是新版站動手前就停" || { bad "18b $(calls)"; cat "$T/out"; }
+rm -f "$T/no_up"
+
+# 19 LU_URL 帶路徑或結尾斜線：停
+[ "$(RUN_URL="http://127.0.0.1:$PORT/" run)" = 1 ] && grep -q "只寫到網域" "$T/out" && [ "$(head_live)" = "$before17" ] \
+  && ok "19 LU_URL 結尾斜線擋下" || { bad "19"; cat "$T/out"; }
+
+# 20 沒帶 LU_CURL_OPTS：預設 --resolve 要跟著 LU_URL 的網域與埠（不能寫死 beta），經本機連到假站、部署成功
+reset_calls
+[ "$(RUN_URL="http://loveuno.test:$PORT" AUTO_OPTS=1 run)" = 0 ] && [ "$(head_live)" != "$before17" ] && grep -q "目標站 http://loveuno.test:$PORT/up -> 200" "$T/out" \
+  && ok "20 預設 --resolve 跟著 LU_URL" || { bad "20 $(calls)"; cat "$T/out"; }
+before="$(head_live)"
 
 # 14 站沒回應：要報錯（curl 非 0 不能讓 set -e 靜默結束）
 kill "$SPID"; wait "$SPID" 2>/dev/null; SPID=""
