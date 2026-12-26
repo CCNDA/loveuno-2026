@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 // 公測回寫：legacy_outbox → 舊站（Asana 1220564106252789）
-// 舊站的表在測試庫裡另建一份（utf8mb3，跟舊站一樣），legacy 連線指到同一個測試庫；不碰 cora-lab 的舊站開發庫
+// 舊站的表在測試庫裡另建一份（utf8mb3，跟舊站一樣），legacy 連線指到同一個測試庫；不碰開發機的舊站開發庫
 class PushLegacyOutboxTest extends TestCase
 {
     use RefreshDatabase;
