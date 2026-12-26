@@ -175,3 +175,54 @@ test('parseIp／ipAllowed 邊界', () => {
   assert.ok(!ipAllowed('10.0.0.1', '2001:db8::/32'));
   assert.ok(ipAllowed('2001:db8::5', '2001:db8::5'));
 });
+
+// 小雙 12/27 審查：尾斜線會被 Number("") 當成 /0，放行全網。以下每一筆寫壞的項目都只能被略過，絕不可放行全部。
+test('ALLOW_IPS 寫壞的 CIDR：略過，不會變成 /0 放行全網', () => {
+  const outsider4 = '1.2.3.4';
+  const outsider6 = '2606:4700::1';
+  const bad4 = [
+    '203.0.113.7/', '203.0.113.7/ ', '203.0.113.7/\t', '203.0.113.7//',
+    '203.0.113.7/24/8', '203.0.113.7/-1', '203.0.113.7/33', '203.0.113.7/0x18',
+    '203.0.113.7/24.0', '203.0.113.7/1e1', '203.0.113.7/+8', '/', '/0', '/24', ' / ',
+  ];
+  const bad6 = [
+    '2001:db8::1/', '2001:db8::1/ ', '2001:db8::/129', '2001:db8::/32/16', '2001:db8::/-0',
+  ];
+  for (const e of bad4) {
+    assert.equal(ipAllowed(outsider4, e), false, JSON.stringify(e));
+    assert.equal(ipAllowed('::ffff:1.2.3.4', e), false, 'mapped ' + JSON.stringify(e));
+  }
+  for (const e of bad6) assert.equal(ipAllowed(outsider6, e), false, JSON.stringify(e));
+  // 多段斜線整項作廢：不可只取前兩段當成 /24 或 /32
+  assert.equal(ipAllowed('203.0.113.99', '203.0.113.7/24/8'), false);
+  assert.equal(ipAllowed('2001:db8::99', '2001:db8::/32/16'), false);
+  // 混在好的項目旁邊：好的照常有效，壞的不放行別人
+  const mixed = '203.0.113.7/, , 198.51.100.0/24, 2001:db8::1/';
+  assert.equal(ipAllowed(outsider4, mixed), false);
+  assert.equal(ipAllowed(outsider6, mixed), false);
+  assert.equal(ipAllowed('198.51.100.9', mixed), true);
+});
+
+test('ALLOW_IPS 寫壞時整個 Worker 照樣擋外人（端對端）', async () => {
+  for (const ALLOW_IPS of ['203.0.113.7/', '2001:db8::1/', ' / ', '203.0.113.7/24/8']) {
+    for (const ip of ['1.2.3.4', '2606:4700::1']) {
+      const { res, origin } = await run(req('/', { ip }), { ...BASE, ALLOW_IPS });
+      assert.equal(res.status, 503, `${ALLOW_IPS} ${ip}`);
+      assert.equal(origin, 0);
+    }
+  }
+});
+
+test('ALLOW_IPS 合法寫法：空項目、空白、IPv6 縮寫、IPv4-mapped', () => {
+  assert.ok(ipAllowed('203.0.113.7', ' , 203.0.113.7 ,, '));
+  assert.ok(ipAllowed('203.0.113.7', '203.0.113.0 / 24'));
+  assert.ok(ipAllowed('203.0.113.7', '203.0.113.7/32'));
+  assert.ok(!ipAllowed('203.0.113.8', '203.0.113.7/32'));
+  assert.ok(ipAllowed('::ffff:203.0.113.7', '203.0.113.0/24'));
+  assert.ok(ipAllowed('203.0.113.7', '::ffff:203.0.113.7'));
+  assert.ok(ipAllowed('2001:db8:0:0:0:0:0:1', '2001:db8::1'));
+  assert.ok(ipAllowed('2001:DB8::abcd', '2001:db8::/32'));
+  assert.ok(ipAllowed('2001:db8::1', '2001:db8::1/128'));
+  assert.ok(!ipAllowed('2001:db8::2', '2001:db8::1/128'));
+  assert.ok(ipAllowed('::1', '::1'));
+});

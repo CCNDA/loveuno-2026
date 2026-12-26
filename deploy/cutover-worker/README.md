@@ -17,8 +17,8 @@
 |---|---|---|
 | `MODE` | 變數 | `block` 才擋；其他值或沒設＝放行 |
 | `CUTOVER_KV` | KV 綁定（選用） | 有綁就優先讀 key `mode`。改這一筆就生效，不用重新部署，但全球同步可能要約一分鐘 |
-| `ALLOW_IPS` | 變數 | 逗號分隔，可寫 CIDR，IPv4／IPv6 都可以。**真的 IP 不進 repo** |
-| `PASS_TOKEN` | secret | 同工通行碼；沒設就不能用 cookie 通行 |
+| `ALLOW_IPS` | 變數 | 逗號分隔，可寫 CIDR，IPv4／IPv6 都可以。**真的 IP 不進 repo**。寫壞的項目（例如尾巴多一個 `/`、前綴超出範圍、多段斜線）會被略過並記一行警告，不會放行全部；設完請用辦公室外的網路確認看到的是過渡頁 |
+| `PASS_TOKEN` | secret | 同工通行碼；沒設就不能用 cookie 通行。請用 `openssl rand -hex 24` 產生，不要自己想短碼（通行頁沒有次數限制，安全靠長度） |
 | `UNTIL` | 變數（選用） | 預計開放時間，ISO 8601 帶時區，例 `2027-01-01T15:00:00+08:00`。頁面顯示台灣時間，Retry-After 照它算（過期給 300 秒，最多一天） |
 | `HEALTH_PATHS` | 變數（選用） | 逗號分隔，預設 `/up` |
 | `SUPPORT_EMAIL` | 變數（選用） | 預設 `support@loveuno.com` |

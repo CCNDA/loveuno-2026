@@ -66,16 +66,43 @@ export function ipAllowed(ip, list) {
   for (const item of String(list || '').split(',')) {
     const entry = item.trim();
     if (!entry) continue;
-    const [base, lenStr] = entry.split('/');
-    const net = parseIp(base);
-    if (!net || net.v !== addr.v) continue;
+    const net = parseCidr(entry);
+    if (!net) {
+      warnBadEntry(entry);
+      continue;
+    }
+    if (net.v !== addr.v) continue;
     const bits = addr.v === 4 ? 32 : 128;
-    const len = lenStr === undefined ? bits : Number(lenStr);
-    if (!Number.isInteger(len) || len < 0 || len > bits) continue;
+    const len = net.len;
     const shift = BigInt(bits - len);
     if ((addr.n >> shift) === (net.n >> shift)) return true;
   }
   return false;
+}
+
+// 解析 ALLOW_IPS 的一項：「位址」或「位址/前綴長度」。寫壞的一律回 null（呼叫端略過），
+// 絕不可退成 /0。前綴必須是 1～3 位數字，而且在 0～32（IPv4）或 0～128（IPv6）之間。
+// 注意：Number('') 和 Number(' ') 都是 0，所以不能直接 Number(lenStr)。
+export function parseCidr(entry) {
+  const parts = String(entry || '').split('/');
+  if (parts.length > 2) return null;
+  const net = parseIp(parts[0]);
+  if (!net) return null;
+  const bits = net.v === 4 ? 32 : 128;
+  if (parts.length === 1) return { ...net, len: bits };
+  const lenStr = parts[1].trim();
+  if (!/^\d{1,3}$/.test(lenStr)) return null;
+  const len = Number(lenStr);
+  if (len > bits) return null;
+  return { ...net, len };
+}
+
+const warnedEntries = new Set();
+function warnBadEntry(entry) {
+  if (warnedEntries.has(entry)) return;
+  warnedEntries.add(entry);
+  // 只記項目的長度，不把 ALLOW_IPS 的內容印出來
+  console.warn(`cutover-worker: ALLOW_IPS 有一項寫壞，已略過（長度 ${entry.length}）`);
 }
 
 export function parseIp(s) {
