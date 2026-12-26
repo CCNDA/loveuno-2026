@@ -127,7 +127,7 @@ class PushLegacyOutbox extends Command
         foreach (['pref_gender' => 'hope_sex', 'pref_marital' => 'hope_marriage', 'pref_faith' => 'hope_religion', 'pref_place' => 'hope_live_place'] as $new => $old) {
             if (in_array($new, $changed, true)) {
                 $v = trim((string) ($p[$new] ?? ''));
-                $set[$old] = $v === '' ? '不拘' : mb_substr(self::fit($v), 0, 20);
+                $set[$old] = $v === '' ? '不拘' : mb_substr(self::legacyText(mb_substr($v, 0, 20)), 0, 20);
             }
         }
         foreach (self::HOPE_RANGE as $k => [$lo, $hi]) {
@@ -148,10 +148,19 @@ class PushLegacyOutbox extends Command
         return max(1, min(12, $item)) * 2 - 1;
     }
 
-    // 舊站 gift.php 存簡訊前做的三個替換；匯出端（tools/legacy_export_content.php）會還原
-    public static function legacyGiftMessage(?string $s): string
+    // 舊站存檔前做的三個替換（member/write_diary.php、edit_diary.php 的 subject，profile1.php，gift.php 的簡訊）：
+    // < → &lt;、> → &gt;、' → ‵。舊站顯示標題、暱稱、居住地／教會／職業時直接 echo、不再跳脫，
+    // 回寫不換就是舊站前後台的儲存型 XSS（Asana 1221843019891172）。emoji 照舊用 fit() 換成 □（舊站這幾欄不解碼）。
+    // 只換這三個、& 不動，跟舊站一樣；匯出端（tools/legacy_export_content.php）會還原。
+    public static function legacyText(?string $s): string
     {
         return str_replace(['<', '>', "'"], ['&lt;', '&gt;', '‵'], self::fit($s));
+    }
+
+    // 舊站 gift.php 存簡訊前做的三個替換＝legacyText
+    public static function legacyGiftMessage(?string $s): string
+    {
+        return self::legacyText($s);
     }
 
     // 指令層的鎖（小布 12/23 審查：兩支同時跑會都查到「舊站沒有」、各寫一份）。
@@ -308,7 +317,7 @@ class PushLegacyOutbox extends Command
                 if ($r->action !== 'updated' || ! array_key_exists('name', $p)) {
                     return 'skip：只回寫改暱稱';
                 }
-                $dry || $legacy->table('basic')->where('id', $lid)->update(['nickname' => self::fit($p['name']), 'modify_date' => now('Asia/Taipei')->format('Y-m-d H:i:s')]);
+                $dry || $legacy->table('basic')->where('id', $lid)->update(['nickname' => self::legacyText($p['name']), 'modify_date' => now('Asia/Taipei')->format('Y-m-d H:i:s')]);
 
                 return "basic#{$lid} nickname";
 
@@ -323,7 +332,7 @@ class PushLegacyOutbox extends Command
                 $set = [];
                 if (array_key_exists('gender', $p) && in_array($p['gender'], ['男', '女'], true)) $set['sex'] = $p['gender'];
                 foreach (['live_place' => 'live_place', 'church' => 'church', 'job' => 'job'] as $new => $old) {
-                    if (array_key_exists($new, $p)) $set[$old] = self::fit($p[$new]);
+                    if (array_key_exists($new, $p)) $set[$old] = self::legacyText($p[$new]);
                 }
                 if (array_key_exists('church_visible', $p)) $set['church_show'] = $p['church_visible'] ? 1 : 0;
                 if (array_key_exists('intro', $p)) $set['intro'] = self::legacyHtml($p['intro']); // 舊站存 <br>
@@ -359,7 +368,7 @@ class PushLegacyOutbox extends Command
 
                     return "diary#{$lid} 隱藏";
                 }
-                $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? '', $boxed),
+                $row = ['ownerid' => $owner, 'subject' => self::legacyText($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? '', $boxed),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
                 // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
                 // e() 讓引號變 6 倍、換行變 <br>（4 倍），新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
