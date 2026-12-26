@@ -18,7 +18,20 @@
         <p class="hint">第一次要請您用<strong>愛諾園</strong>的 Email 和密碼登入一次（不是台灣聖經網的密碼）。綁定以後，從台灣聖經網連過來就會直接登入。這個步驟 5 分鐘內有效。</p>
         @include('partials.auth-status')
 
-        <form method="POST" action="{{ route('login.store') }}" novalidate>
+        {{-- Asana 1221707469845351（12/26）：舊站換了新說明後，真實訪客仍然進來 0 次互動就離開，最可能是沒有愛諾園帳號。
+             「沒帳號」的出路移到表單前面，手機第一屏就看得到；有帳號的人往下看「已經有愛諾園帳號」登入。 --}}
+        <section class="tbt-no-account" aria-labelledby="tbt-no-account">
+            <h2 id="tbt-no-account">還沒有愛諾園帳號？</h2>
+            @if (config('loveuno.registration_open'))
+                <p class="hint">請先<a href="{{ route('register') }}">註冊愛諾園帳號</a>。註冊、開通好以後，回台灣聖經網再點一次「愛諾園」，就會回到這一頁，用新帳號登入綁定。</p>
+            @else
+                <p class="hint">愛諾園目前沒有開放註冊。有問題請寫信到 <a href="mailto:{{ config('loveuno.contact_email') }}">{{ config('loveuno.contact_email') }}</a>。</p>
+            @endif
+        </section>
+
+        <h2 id="tbt-have-account">已經有愛諾園帳號</h2>
+
+        <form method="POST" action="{{ route('login.store') }}" novalidate aria-labelledby="tbt-have-account">
             @csrf
             <input type="hidden" name="tbt_k" value="{{ $tbtK }}">
 
@@ -62,12 +75,6 @@
 
             <button type="submit" class="button auth-submit">登入並綁定</button>
         </form>
-        <h2>還沒有愛諾園帳號？</h2>
-        @if (config('loveuno.registration_open'))
-            <p class="hint">請先<a href="{{ route('register') }}">註冊愛諾園帳號</a>。註冊、開通好以後，回台灣聖經網再點一次「愛諾園」，就會回到這一頁，用新帳號登入綁定。</p>
-        @else
-            <p class="hint">愛諾園目前沒有開放註冊。有問題請寫信到 <a href="mailto:{{ config('loveuno.contact_email') }}">{{ config('loveuno.contact_email') }}</a>。</p>
-        @endif
         <p class="hint">不想綁定？<a href="{{ route('home') }}">回愛諾園首頁</a>。綁定以後可以在「帳號管理」解除。</p>
     </div>
     <p class="auth-serve">網站服務由 中華基督教網路發展協會 提供<br><span lang="en">Serve by Chinese Christian Network Development Association</span></p>

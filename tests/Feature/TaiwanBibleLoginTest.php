@@ -297,6 +297,28 @@ class TaiwanBibleLoginTest extends TestCase
             ->assertDontSee(route('register'), false);
     }
 
+    // Asana 1221707469845351：舊站綁定頁上線新說明後，真實訪客進來仍然 0 次互動就離開（12/25、12/26），
+    // 最可能是沒有愛諾園帳號；「沒帳號」的出路要放在表單前面，手機第一屏就看得到，不用捲過整個登入表單。
+    public function test_bind_page_shows_no_account_path_before_login_form(): void
+    {
+        $this->post('/', ['tbt' => $this->token()]);
+        foreach ([true, false] as $open) {
+            config(['loveuno.registration_open' => $open, 'loveuno.contact_email' => 'help@example.com']);
+            $html = $this->get(route('taiwanbible.bind'))->assertOk()->getContent();
+            $noAcct = mb_strpos($html, '還沒有愛諾園帳號？');
+            $form = mb_strpos($html, 'name="tbt_k"');
+            $this->assertNotFalse($noAcct);
+            $this->assertNotFalse($form);
+            $this->assertLessThan($form, $noAcct, '沒帳號的出路要在登入表單前面');
+            $this->assertSame(1, mb_substr_count($html, '還沒有愛諾園帳號？'), '只出現一次，不要上下重複');
+            // 區塊有標題可給讀屏軟體跳：section aria-labelledby 指向 h2
+            $this->assertMatchesRegularExpression('/<section[^>]*aria-labelledby="tbt-no-account"/', $html);
+            $this->assertMatchesRegularExpression('/<h2[^>]*id="tbt-no-account"[^>]*>還沒有愛諾園帳號？<\/h2>/u', $html);
+            // 有帳號的人也要知道表單是給誰的
+            $this->assertMatchesRegularExpression('/<h2[^>]*id="tbt-have-account"[^>]*>已經有愛諾園帳號<\/h2>/u', $html);
+        }
+    }
+
     public function test_admin_cannot_log_in_or_bind_via_taiwanbible(): void
     {
         // 小布審 ⑤ 保守預設：管理員排除（待熊叔叔確認）
