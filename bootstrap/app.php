@@ -28,6 +28,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // 選了「简体」就把整頁 HTML 轉成簡體（熊叔叔 10/29「1 3 4 都要」的 3）
         $middleware->web(append: [\App\Http\Middleware\ConvertScript::class]);
 
+        // 台灣聖經網單一登入（D-10）：台灣聖經網中間頁從別的網域 POST tbt 過來，沒有本站 CSRF token。
+        // 只排除這兩個入口；token 本身有 HMAC 簽章＋120 秒＋一次性 nonce，綁定另外要一次性綁定碼＋勾確認＋愛諾園密碼
+        $middleware->preventRequestForgery(except: ['/', 'auth/taiwanbible']);
+
         // 時區自動偵測（cookie tz 是 public/js/tz.js 寫的，不加密）
         $middleware->encryptCookies(except: ['tz']);
 

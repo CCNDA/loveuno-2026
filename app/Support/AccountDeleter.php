@@ -47,6 +47,9 @@ class AccountDeleter
             DB::table('point_transactions')->where('user_id', $user->id)->delete();
             Feedback::where('user_id', $user->id)->delete(); // 回報問題／建議（user_id 是 nullOnDelete，帳號列沒刪所以要自己刪）
             $user->profile()->delete();
+            if (TaiwanBibleLogin::tablesReady()) { // D-10：台灣聖經網綁定一起刪，帳號列留著所以外鍵 cascade 不會動（小布審 1b200e4 ④）
+                DB::table('taiwanbible_links')->where('user_id', $user->id)->delete();
+            }
             DB::table('sessions')->where('user_id', $user->id)->delete(); // 2026-11-26 小芯（小布審查）：所有裝置的登入一起失效
             $user->forceFill([
                 'name' => '已註銷會員',
