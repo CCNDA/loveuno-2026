@@ -104,9 +104,10 @@ class ApplyLegacyCredentials extends Command
             $plan[] = [$kind, (int) $u->id, $lid, $kind === 'password' ? $e[3] : $e[4], $e[1], $e[2], (int) $e[5]];
         }
         // 名單裡兩位要改成同一個 email：寫入時會撞唯一鍵整批失敗，試算就先報出來、兩位都略過（小布建議 b）
-        $mails = array_count_values(array_map(fn ($p) => $p[3], array_filter($plan, fn ($p) => $p[0] === 'email')));
+        // 比對不分大小寫（覆蓋檔的 email 已小寫，防萬一；小雙 12/24 審 PR #48 小備註 2）
+        $mails = array_count_values(array_map(fn ($p) => mb_strtolower($p[3]), array_filter($plan, fn ($p) => $p[0] === 'email')));
         $plan = array_values(array_filter($plan, function ($p) use ($mails, &$skip) {
-            if ($p[0] === 'email' && $mails[$p[3]] > 1) {
+            if ($p[0] === 'email' && $mails[mb_strtolower($p[3])] > 1) {
                 $skip['名單裡兩位要改成同一個 email'][] = $p[2];
 
                 return false;
@@ -219,6 +220,10 @@ class ApplyLegacyCredentials extends Command
                         || ($kind === 'email' && $this->mailTaken((string) $before['email'], $id))
                         || DB::table('users')->where('id', $id)->where($kind, $cur->{$kind})->update($before) !== 1) {
                         throw new RuntimeException("舊站編號 {$lid} 還原時又變了");
+                    }
+                    // 換回舊信箱：被覆蓋那個信箱（目前值）的重設 token 一起刪，跟覆蓋時一樣（小雙 12/24 審 PR #48 小備註 1）
+                    if ($kind === 'email') {
+                        DB::table('password_reset_tokens')->where('email', $cur->email)->delete();
                     }
                 }
             });
