@@ -22,6 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // （小雙、小布 12/22 審：append 會排在維護模式、POST 大小檢查之後，那兩種提早回應就沒有標頭）
         $middleware->prepend(\App\Http\Middleware\NoIndex::class);
 
+        // 開站清舊站「記住我」明碼 cookie（cookieemail／cookiepassword）：全域最外層，404／維護模式也清（熊叔叔 12/27 甲）
+        $middleware->prepend(\App\Http\Middleware\ClearLegacyRememberCookies::class);
+
         // 對不上任何路由、又沒帶 session cookie 的請求：直接 404，不開 session（要在 StartSession 之前，所以用 prepend）
         $middleware->web(prepend: [\App\Http\Middleware\SkipSessionForUnknownRoutes::class]);
 
