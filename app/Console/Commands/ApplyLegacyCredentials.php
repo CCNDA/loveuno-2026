@@ -221,9 +221,10 @@ class ApplyLegacyCredentials extends Command
                         || DB::table('users')->where('id', $id)->where($kind, $cur->{$kind})->update($before) !== 1) {
                         throw new RuntimeException("舊站編號 {$lid} 還原時又變了");
                     }
-                    // 換回舊信箱：被覆蓋那個信箱（目前值）的重設 token 一起刪，跟覆蓋時一樣（小雙 12/24 審 PR #48 小備註 1）
+                    // 換回舊信箱：被覆蓋那個信箱（目前值）和換回去的舊信箱，兩個的重設 token 都刪，跟覆蓋時（上面 whereIn）對稱
+                    // （小雙 12/24 審 PR #48 小備註 1；12/26 複審建議連舊信箱一起刪：期間別人短暫用過那個信箱留下的 token 不會跟著回來）
                     if ($kind === 'email') {
-                        DB::table('password_reset_tokens')->where('email', $cur->email)->delete();
+                        DB::table('password_reset_tokens')->whereIn('email', [$cur->email, (string) $before['email']])->delete();
                     }
                 }
             });

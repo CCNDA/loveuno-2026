@@ -178,6 +178,8 @@ class ApplyLegacyCredentialsTest extends TestCase
         DB::table('password_reset_tokens')->insert([
             ['email' => 'legacy103@example.org', 'token' => 'y', 'created_at' => now()],
             ['email' => 'm1000101@example.org', 'token' => 'z', 'created_at' => now()],
+            // 小雙 12/26 複審：換回去的舊信箱若期間留下別人的重設 token，也一起刪
+            ['email' => 'm1000103@example.org', 'token' => 'w', 'created_at' => now()],
         ]);
         $code = Artisan::call('legacy:apply-credentials', ['--restore' => $undo[0], '--backup-dir' => "{$this->tmp}/backup"]);
         $out = Artisan::output();
@@ -185,10 +187,12 @@ class ApplyLegacyCredentialsTest extends TestCase
         $this->assertStringContainsString('試算（沒有寫入）：還原 1 筆', $out);
         $this->assertStringContainsString('略過・寫入之後又變了（不動）：1', $out);
         $this->assertSame(1, DB::table('password_reset_tokens')->where('email', 'legacy103@example.org')->count(), '還原試算不刪 token');
+        $this->assertSame(1, DB::table('password_reset_tokens')->where('email', 'm1000103@example.org')->count(), '還原試算也不刪舊信箱的 token');
         $this->assertSame(0, Artisan::call('legacy:apply-credentials', ['--restore' => $undo[0], '--backup-dir' => "{$this->tmp}/backup", '--apply' => true, '--expect' => 1]));
         $m = DB::table('users')->where('id', $u[1000103]->id)->first();
         $this->assertSame('m1000103@example.org', $m->email);
         $this->assertSame(0, DB::table('password_reset_tokens')->where('email', 'legacy103@example.org')->count(), '被覆蓋那個信箱的重設 token 刪掉');
+        $this->assertSame(0, DB::table('password_reset_tokens')->where('email', 'm1000103@example.org')->count(), '換回去的舊信箱殘留 token 也刪掉');
         $this->assertSame(1, DB::table('password_reset_tokens')->where('email', 'm1000101@example.org')->count(), '別人的 token 不動');
         $this->assertSame('bounced', $m->email_bounce_reason);
         $this->assertSame('pending103@example.org', $m->email_pending);
