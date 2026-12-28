@@ -160,4 +160,37 @@ class AutosaveTest extends TestCase
         $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => 2, 'birth_day' => 10])->assertOk();
         $this->assertSame([2, 10], [(int) $u->profile->fresh()->birth_month, (int) $u->profile->fresh()->birth_day]);
     }
+    public function test_birthday_together_hint_is_shown_and_announced(): void
+    {
+        // 大沈 12/28 建議：畫面直接說「要選完整月日才會存、清除要兩欄都清空」，並用 aria-describedby 讓讀屏唸到
+        $u = $this->me();
+        $html = $this->actingAs($u)->get(route('profile.edit'))->assertOk()->getContent();
+        $this->assertStringContainsString('id="birthday-together-hint"', $html);
+        $this->assertStringContainsString('請選完整月日才會儲存，清除生日請兩欄都清空', $html);
+        foreach (['birth_month', 'birth_day'] as $f) {
+            $this->assertSame(1, preg_match('/<select id="' . $f . '"[^>]*aria-describedby="([^"]*)"/', $html, $m), "找不到 {$f}");
+            $this->assertStringContainsString('birthday-together-hint', $m[1], "{$f} 沒有連到提醒");
+        }
+    }
+
+    public function test_birthday_clear_only_day_keeps_old_birthday(): void
+    {
+        // 已有生日，只清「日」就離開：JS 不送（together）；就算舊瀏覽器真的送了半組，伺服器也 422、原本的生日不變
+        $u = $this->me();
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => 2, 'birth_day' => 10])->assertOk();
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => 2, 'birth_day' => ''])->assertStatus(422);
+        $p = $u->profile->fresh();
+        $this->assertSame([2, 10], [(int) $p->birth_month, (int) $p->birth_day]);
+    }
+
+    public function test_birthday_clear_both_saves_empty(): void
+    {
+        // 月日兩欄都清空＝刪除生日：要存成空，回讀兩欄都是 null
+        $u = $this->me();
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => 2, 'birth_day' => 10])->assertOk();
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => '', 'birth_day' => ''])->assertOk();
+        $p = $u->profile->fresh();
+        $this->assertNull($p->birth_month);
+        $this->assertNull($p->birth_day);
+    }
 }
