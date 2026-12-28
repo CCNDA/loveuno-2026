@@ -3,7 +3,7 @@
 熊叔叔 2026-10-29 TG：「視覺修改跟原始設計不一致的地方要特別說明，屆時要和設計師討論」。
 
 - 原始設計：loveuno-web 切版（https://loveuno-web.vercel.app，Next.js，只有畫面沒有後端）
-- 新版：CCNDA/loveuno-2026（Laravel），測試站 test-loveuno-2026.ps194.net
+- 新版：CCNDA/loveuno-2026（Laravel），測試站在協會內部（不對外）
 - 每一條寫：原始設計怎麼做 → 新版怎麼做 → 為什麼 → 要跟設計師確認什麼
 - 狀態：🟠 待設計師確認／✅ 已確認
 

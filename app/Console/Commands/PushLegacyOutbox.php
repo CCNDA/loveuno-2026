@@ -361,7 +361,7 @@ class PushLegacyOutbox extends Command
                 }
                 $row = ['ownerid' => $owner, 'subject' => self::fit($p['title'] ?? ''), 'content' => self::legacyContent($p['body'] ?? '', $boxed),
                     'date' => substr((string) ($p['published_on'] ?? now('Asia/Taipei')->toDateString()), 0, 10), 'status' => $status];
-                // 舊站 diary.subject／content 是 TEXT（cora-lab 舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
+                // 舊站 diary.subject／content 是 TEXT（舊站開發庫 12/23 查過），舊站連線 strict=false → 超過 65535 位元組會被安靜截斷、這邊還標 sent。
                 // e() 讓引號變 6 倍、換行變 <br>（4 倍），新版本文 10000 字（表情算 1 字）最壞會超過：組好後超長就不寫、當錯誤，
                 // 照既有流程記 last_error、重試 5 次後 failed 交人工（小布 12/23 複審 65a430f 第 1 項）
                 foreach (['subject', 'content'] as $col) {
