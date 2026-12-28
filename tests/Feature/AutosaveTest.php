@@ -141,4 +141,23 @@ class AutosaveTest extends TestCase
         $this->assertSame(['small', 'huninn', false, true], [$u->font_size, $u->font_family, (bool) $u->is_active, (bool) $u->notify_email]);
         $this->actingAs($u)->patchJson(route('settings.patch'), ['nothing' => 1])->assertStatus(422);
     }
+
+    // 生日的月和日要一起選才存：只選了月、還沒選日時，即時存檔先送出「月有、日空」，
+    // 伺服器回 422，畫面閃一下「沒有存到」（12/28 錄操作影片時抓到）。照經文書卷章節的做法加 data-autosave-together，
+    // autosave.js 看到這一組填一半就先不送。專案沒有 JS 測試環境，這裡鎖住頁面上的屬性與 JS 的判斷；行為用 Playwright 實跑（見 PR 說明）
+    public function test_birthday_month_and_day_autosave_together(): void
+    {
+        $u = $this->me();
+        $html = $this->actingAs($u)->get(route('profile.edit'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('/<form[^>]*data-autosave="' . preg_quote(route('profile.patch'), '/') . '"[^>]*>/s', $html, $m), '找不到個人資料的即時存檔表單');
+        $this->assertStringContainsString('data-autosave-groups="birth_month birth_day"', $m[0]);
+        $this->assertStringContainsString('data-autosave-together="birth_month birth_day"', $m[0]);
+        // JS 端：together 這一組有填有空就不送（全填、全空才送）
+        $js = file_get_contents(public_path('js/autosave.js'));
+        $this->assertStringContainsString("if (filled > 0 && filled < names.length) { return; }", $js);
+        // 伺服器端維持原本的把關：真的只送了月（例如沒有 JS 的舊瀏覽器）照樣 422、不存
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => 2, 'birth_day' => ''])->assertStatus(422);
+        $this->actingAs($u)->patchJson(route('profile.patch'), ['birth_month' => 2, 'birth_day' => 10])->assertOk();
+        $this->assertSame([2, 10], [(int) $u->profile->fresh()->birth_month, (int) $u->profile->fresh()->birth_day]);
+    }
 }
