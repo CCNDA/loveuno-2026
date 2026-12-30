@@ -147,18 +147,18 @@ post_check() {  # reload 之後從本機看一次（不經 Cloudflare）
 case "$MODE" in
 t03)
   REMOVE=(www.loveuno.com); ADD=(loveuno-maint)
-  swap T-0-3 "$BK/cutover-nginx-before.tgz" /tmp/ngx-t3.txt
+  swap T-0-3 "$BK/cutover-nginx-before.tgz" "$BK/ngx-t3.txt"   # 輸出放 root 的 700 目錄，不放 /tmp（claude[bot] 12/31：/tmp 固定檔名可被 symlink）
   post_check LOVEUNO-LEGACY-MAINT 503 || stop "reload 了，但本機看到的不是停機頁（要 503＋LOVEUNO-LEGACY-MAINT）。不要再動，告訴小芯，熊叔叔決定要不要跑 rollback"
   echo; echo "T-0-3 換檔完成"
   ;;
 t09)
   REMOVE=(loveuno-maint beta.loveuno.com); ADD=(loveuno.com legacy.loveuno.com)
-  swap T-0-9 "$BK/cutover-nginx-503.tgz" /tmp/ngx-t.txt
+  swap T-0-9 "$BK/cutover-nginx-503.tgz" "$BK/ngx-t9.txt"
   post_check "Under Construction" 503 || stop "reload 了，但本機看到的不是新站維護頁（要 503＋Under Construction）。不要再動，告訴小芯，熊叔叔決定要不要跑 rollback"
   echo; echo "T-0-9 換檔完成"
   ;;
 rollback)
-  OUT=/tmp/ngx-rb.txt; tgz="$BK/cutover-nginx-before.tgz"
+  OUT="$BK/ngx-rb.txt"; tgz="$BK/cutover-nginx-before.tgz"
   echo "== 1/5 核對備份檔"
   [ -f "$tgz" ] || stop "找不到 $tgz。什麼都沒動，告訴小芯"
   list=$(tar -tzf "$tgz") || stop "$tgz 讀不出來。什麼都沒動，告訴小芯"
