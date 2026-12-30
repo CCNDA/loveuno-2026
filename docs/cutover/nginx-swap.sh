@@ -165,6 +165,13 @@ rollback)
   [ "$(stat -c %u "$tgz")" = "$(id -u)" ] || stop "$tgz 的擁有者不對（應該是跑 t03 的 root）。什麼都沒動，告訴小芯"
   for p in sites-enabled/www.loveuno.com sites-enabled/beta.loveuno.com; do
     printf '%s\n' "$list" | grep -qx "$p" || stop "$tgz 裡沒有 $p。什麼都沒動，告訴小芯"
+    # 拿掉任何東西之前，先核對備份裡這個連結指到同名檔（小布 12/30 附註 F：舊 tgz 會解出指錯的連結）
+    n=${p#sites-enabled/}
+    line=$(tar -tvzf "$tgz" "$p") || stop "讀不出 $tgz 裡的 $p。什麼都沒動，告訴小芯"
+    [ "${line:0:1}" = "l" ] || stop "$tgz 裡的 $p 不是連結。什麼都沒動，告訴小芯"
+    tgt=${line##* -> }
+    case $tgt in /*) ;; *) tgt="$SE/$tgt";; esac
+    [ "$(readlink -m "$tgt")" = "$(readlink -m "$SA/$n")" ] || stop "$tgz 裡的 $p 指到 $tgt，不是 sites-available/$n（可能是舊的備份）。什麼都沒動，告訴小芯"
   done
   echo "OK"
   echo "== 2/5 拿掉新連結、從備份只解回 www.loveuno.com、beta.loveuno.com 兩個連結"

@@ -39,4 +39,5 @@ M=$(mk); echo "#13 rollback 時 nginx -t 沒過 → 停、不 reload"; run t03 >
 M=$(mk); echo "#14 t03 之後別站改了，rollback 不會把別站退回去"; run t03 > /dev/null; echo "# v2" >> $M/sites-available/books.zh.church; run rollback | summ; tail -1 $M/sites-available/books.zh.church; echo "  後：$(st $M)"; rm -rf $M
 M=$(mk); echo "#15 換連結途中被 TERM（假 ln 第一次送信號給腳本、之後正常）→ trap 接回並核對"; F=$(mktemp -d); printf '#!/bin/sh\nif [ ! -e %s/sent ]; then touch %s/sent; kill -TERM $PPID; sleep 2; exit 1; fi\nexec /bin/ln "$@"\n' $F $F > $F/ln; chmod +x $F/ln
   PATH=$F:$PATH T14_TEST_ROOT=$M bash $S t03 2>&1 | summ; echo "  後：$(st $M)"; rm -rf $F $M
+M=$(mk); echo "#16 舊 tgz 裡 www 指到別的檔 → rollback 停在 1/5、什麼都沒動"; mkdir -p $M/bk; ( cd $M && mv sites-enabled/www.loveuno.com /tmp/swm-www.$$ && ln -s $M/sites-available/books.zh.church sites-enabled/www.loveuno.com && tar -czf bk/cutover-nginx-before.tgz sites-available sites-enabled && rm sites-enabled/www.loveuno.com && mv /tmp/swm-www.$$ sites-enabled/www.loveuno.com ); run t03 > /dev/null; echo "  前：$(st $M)"; run rollback | summ; echo "  後：$(st $M)"; rm -rf $M
 ls -d /tmp/swm.* 2>/dev/null | wc -l
