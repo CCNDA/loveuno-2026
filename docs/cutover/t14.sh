@@ -1,0 +1,84 @@
+#!/bin/bash
+# t14.sh —— 愛諾園切換 T-1-4：把審過的三個站台檔放進 sites-available 並測試
+# 熊叔叔用 sudo 跑；只放 sites-available，不連 sites-enabled、不 reload，網站不會有任何變化
+# 來源：手冊 docs/cutover-20270101.md T-1-4；head d6375c1（loveuno.com、legacy）、69cc2a0（loveuno-maint）
+# 任何一步不對就印「停：原因」並結束；全部通過最後印「T-1-4 全部通過」
+# 總票 1221265817500786
+set -u
+export LC_ALL=C
+
+SRC=/home/ubuntu/cutover-nginx
+NGX=${T14_TEST_ROOT:-/etc/nginx}   # 只給小芯在 ubuntu 下測試用；sudo 會清掉這個變數
+TEST=${T14_TEST_ROOT:+1}
+if [ -n "$TEST" ] && [ -n "${T14_TEST_SRC:-}" ]; then SRC=$T14_TEST_SRC; fi   # 測試陰性對照用
+
+stop() { echo; echo "停：$*"; rm -f "$NGX/ngx-lu-test.conf"; exit 1; }
+
+if [ -z "$TEST" ] && [ "$(id -u)" != 0 ]; then stop "要用 sudo 跑：sudo bash $0"; fi
+
+# nginx -t 判讀：syntax ok＋test is successful，而且沒有 conflicting server name
+# （測試模式非 root 綁不了 80/443，只容許 bind() Permission denied 這一種 emerg）
+ngx_ok() {  # $1 = nginx -t 輸出檔, $2 = rc
+  grep -q "conflicting server name" "$1" && return 1
+  grep -q "syntax is ok" "$1" || return 1
+  [ "$2" -eq 0 ] && grep -q "test is successful" "$1" && return 0
+  if [ -n "$TEST" ]; then
+    others=$(grep "\[emerg\]" "$1" | grep -vc "failed (13: Permission denied)")
+    [ "$others" -eq 0 ] && return 0
+  fi
+  return 1
+}
+
+echo "== 1/5 核對三個檔的 sha256"
+( cd "$SRC" && sha256sum -c --strict - ) <<'EOF' || stop "sha256 不符（上面寫 FAILED 的那個檔），不要往下做，告訴小芯"
+0aa3a57c61fd91852a47fc5d6270a0267fb0f007b749ac3c7e6406cc919575de  loveuno.com.conf
+08bb52b5f92798e681a361f415cc84071335f06891bddb5b5243e5c28273ee8b  legacy.loveuno.com.conf
+0e4147da5dbbcee9c40821c63df117532ff27fdefdfce40a54c1f58553bea98c  loveuno-maint.conf
+EOF
+
+echo "== 2/5 確認三個名字都沒有連在 sites-enabled"
+for n in loveuno.com legacy.loveuno.com loveuno-maint; do
+  [ -e "$NGX/sites-enabled/$n" ] || [ -L "$NGX/sites-enabled/$n" ] && stop "sites-enabled/$n 已經存在，T-1-4 不該連進去，告訴小芯"
+done
+echo "OK"
+
+echo "== 3/5 放進 sites-available（已有同名檔就先備份）"
+TS=$(date -u +%Y%m%d%H%M%S)
+for pair in loveuno.com.conf:loveuno.com legacy.loveuno.com.conf:legacy.loveuno.com loveuno-maint.conf:loveuno-maint; do
+  f=${pair%%:*}; n=${pair##*:}; dst="$NGX/sites-available/$n"
+  if [ -e "$dst" ]; then
+    if cmp -s "$SRC/$f" "$dst"; then echo "$n 已經是同一份，不用換"; continue; fi
+    cp -p "$dst" "$dst.bak-$TS" || stop "備份 $dst 失敗"
+    echo "$n 原本有一份不同的，已備份成 $n.bak-$TS"
+  fi
+  if [ -n "$TEST" ]; then cp "$SRC/$f" "$dst"; else install -m 644 -o root -g root "$SRC/$f" "$dst"; fi || stop "複製 $f 失敗"
+  cmp -s "$SRC/$f" "$dst" || stop "複製後內容不一樣：$dst"
+  echo "$n 放好了"
+done
+
+echo "== 4/5 三個檔各自單獨測（nginx -t -c）"
+for n in loveuno.com legacy.loveuno.com loveuno-maint; do
+  sed "s#/etc/nginx/sites-enabled/\*#$NGX/sites-available/$n#" "$NGX/nginx.conf" > "$NGX/ngx-lu-test.conf" || stop "做測試設定失敗"
+  grep -q "$NGX/sites-available/$n" "$NGX/ngx-lu-test.conf" || stop "測試設定沒有換到 $n（nginx.conf 的 include 行跟預期不同）"
+  out=$(mktemp); nginx -t -c "$NGX/ngx-lu-test.conf" > "$out" 2>&1; rc=$?
+  rm -f "$NGX/ngx-lu-test.conf"
+  grep -v "protocol options redefined" "$out"
+  if ! ngx_ok "$out" "$rc"; then rm -f "$out"; stop "$n 單獨測試沒過（看上面的 emerg／conflicting），告訴小芯"; fi
+  rm -f "$out"; echo "-> $n OK"
+done
+
+echo "== 5/5 整台照舊（nginx -t）、沒有 conflicting server name"
+if [ -n "$TEST" ]; then
+  sed "s#/etc/nginx/sites-enabled/\*#$NGX/sites-enabled/*#" "$NGX/nginx.conf" > "$NGX/ngx-lu-test.conf"
+  out=$(mktemp); nginx -t -c "$NGX/ngx-lu-test.conf" > "$out" 2>&1; rc=$?; rm -f "$NGX/ngx-lu-test.conf"
+else
+  out=$(mktemp); nginx -t > "$out" 2>&1; rc=$?
+fi
+grep -v "protocol options redefined" "$out"
+c=$(grep -c "conflicting server name" "$out")
+if ! ngx_ok "$out" "$rc"; then rm -f "$out"; stop "整台 nginx -t 沒過或有 conflicting server name（$c 行），不要 reload，告訴小芯"; fi
+rm -f "$out"
+echo "conflicting server name：$c 行"
+
+echo
+echo "T-1-4 全部通過"
