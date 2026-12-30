@@ -36,4 +36,7 @@ M=$(mk); echo "#10 t09 時 nginx.conf 壞 → 接回 maint＋beta"; run t03 > /d
 M=$(mk); echo "#11 rollback 沒有備份檔 → 停、沒動"; echo "  前：$(st $M)"; run rollback | summ; echo "  後：$(st $M)"; rm -rf $M
 M=$(mk); echo "#12 t03 之後直接 rollback（T-0-9 前回滾）→ www 回來、maint 拿掉"; run t03 > /dev/null; run rollback | summ; echo "  後：$(st $M)"; rm -rf $M
 M=$(mk); echo "#13 rollback 時 nginx -t 沒過 → 停、不 reload"; run t03 > /dev/null; cp /home/ubuntu/cutover-nginx/loveuno-maint.conf $M/sites-enabled/zz-dup2; run rollback | summ; rm -rf $M
+M=$(mk); echo "#14 t03 之後別站改了，rollback 不會把別站退回去"; run t03 > /dev/null; echo "# v2" >> $M/sites-available/books.zh.church; run rollback | summ; tail -1 $M/sites-available/books.zh.church; echo "  後：$(st $M)"; rm -rf $M
+M=$(mk); echo "#15 換連結途中被 TERM（假 ln 第一次送信號給腳本、之後正常）→ trap 接回並核對"; F=$(mktemp -d); printf '#!/bin/sh\nif [ ! -e %s/sent ]; then touch %s/sent; kill -TERM $PPID; sleep 2; exit 1; fi\nexec /bin/ln "$@"\n' $F $F > $F/ln; chmod +x $F/ln
+  PATH=$F:$PATH T14_TEST_ROOT=$M bash $S t03 2>&1 | summ; echo "  後：$(st $M)"; rm -rf $F $M
 ls -d /tmp/swm.* 2>/dev/null | wc -l

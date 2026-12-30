@@ -2,7 +2,8 @@
 # nginx-swap.sh —— 愛諾園切換：nginx 換檔三步包成一支（手冊 docs/cutover-20270101.md T-0-3、T-0-9、§七）
 #   t03       舊站整站停機頁：拿掉 www.loveuno.com、連上 loveuno-maint
 #   t09       換新站：拿掉 loveuno-maint、beta.loveuno.com，連上 loveuno.com、legacy.loveuno.com
-#   rollback  回到 T-0-3 之前：拿掉 loveuno-maint／loveuno.com／legacy.loveuno.com，解 cutover-nginx-before.tgz
+#   rollback  回到 T-0-3 之前：拿掉 loveuno-maint／loveuno.com／legacy.loveuno.com，從 cutover-nginx-before.tgz 只解回
+#             sites-enabled/www.loveuno.com、beta.loveuno.com 兩個連結（別站的設定不動）
 # 熊叔叔用 root 跑（先 install 到 /root 再核對 sha256，見手冊）。
 # 規則（小甯 12/30）：換檔任何一步失敗就停，先接回原本的連結、核對連結目標正確；沒核對過不 reload。
 #   nginx -t 沒過、或有 conflicting server name，一樣接回原本的連結、不 reload。
@@ -13,7 +14,7 @@ export LC_ALL=C
 
 NGX=${T14_TEST_ROOT:-/etc/nginx}   # 只給小芯在 ubuntu 下測試用（root 帶這個變數會直接停）
 TEST=${T14_TEST_ROOT:+1}
-BK=/home/ubuntu; [ -n "$TEST" ] && BK="$NGX/bk"
+BK=/root/cutover-nginx; [ -n "$TEST" ] && BK="$NGX/bk"   # 備份放只有 root 能動的地方（小布 12/30 附註 B）
 SA="$NGX/sites-available"; SE="$NGX/sites-enabled"
 MODE=${1:-}
 OUT=""
@@ -84,13 +85,14 @@ swap() {  # $1 = 步驟名, $2 = 備份檔, $3 = 輸出檔, REMOVE／ADD 是陣�
   echo "== 2/6 備份 sites-available、sites-enabled"
   if [ -e "$tgz" ]; then echo "$tgz 已經有了，不覆蓋（保留第一次拍的原樣）"
   else
-    mkdir -p "$(dirname "$tgz")"
+    mkdir -p -m 700 "$(dirname "$tgz")" || stop "建備份目錄失敗。什麼都沒動，告訴小芯"
     tar -C "$NGX" -czf "$tgz" sites-available sites-enabled || { rm -f "$tgz"; stop "備份失敗。什麼都沒動，告訴小芯"; }
     tar -tzf "$tgz" > /dev/null || { rm -f "$tgz"; stop "備份檔讀不出來。什麼都沒動，告訴小芯"; }
     echo "已備份 $tgz"
   fi
 
   echo "== 3/6 換連結"
+  trap 'restore "中途被中斷（斷線或 Ctrl-C）"' HUP INT TERM   # 小布 12/30 附註 C
   for n in "${REMOVE[@]}"; do rm "$SE/$n" || restore "拿掉 sites-enabled/$n 失敗"; echo "拿掉 $n"; done
   for n in "${ADD[@]}"; do ln -s "$SA/$n" "$SE/$n" || restore "連上 sites-enabled/$n 失敗"; echo "連上 $n"; done
 
@@ -102,6 +104,7 @@ swap() {  # $1 = 步驟名, $2 = 備份檔, $3 = 輸出檔, REMOVE／ADD 是陣�
   echo "== 5/6 nginx -t（輸出也存在 $OUT）"
   ngx_test "$OUT" || restore "nginx -t 沒過或有 conflicting server name"
   echo "OK"
+  trap - HUP INT TERM
 
   echo "== 6/6 reload"
   do_reload || restore "systemctl reload nginx 失敗（nginx 還在跑舊設定）"
@@ -110,6 +113,7 @@ swap() {  # $1 = 步驟名, $2 = 備份檔, $3 = 輸出檔, REMOVE／ADD 是陣�
 
 restore() {  # 換檔途中出錯：接回原本的連結、核對，不 reload
   why=$1
+  trap '' HUP INT TERM   # 接回途中不再被中斷（也避免 trap 重複進來）
   echo; echo "🔴 $why → 接回原本的連結（不 reload）"
   for n in "${ADD[@]}"; do [ -L "$SE/$n" ] && rm -f "$SE/$n"; done
   for n in "${REMOVE[@]}"; do
@@ -129,7 +133,12 @@ restore() {  # 換檔途中出錯：接回原本的連結、核對，不 reload
 post_check() {  # reload 之後從本機看一次（不經 Cloudflare）
   [ -n "$TEST" ] && { echo "（測試模式：略過 curl）"; return 0; }
   b=$(mktemp)
-  code=$(curl -sk --max-time 15 --resolve loveuno.com:443:127.0.0.1 -o "$b" -w '%{http_code}' https://loveuno.com/)
+  # reload 送完信號就返回，worker 換新設定要一點時間：每秒看一次，最多 10 次（小布 12/30：立刻 curl 100 次有 49 次是舊設定）
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    code=$(curl -sk --max-time 15 --resolve loveuno.com:443:127.0.0.1 -o "$b" -w '%{http_code}' https://loveuno.com/)
+    [ "$code" = "$2" ] && grep -q "$1" "$b" && break
+  done
   echo "本機 https://loveuno.com/ → $code；$1 出現 $(grep -c "$1" "$b") 次"
   ok=1; [ "$code" = "$2" ] || ok=0; grep -q "$1" "$b" || ok=0
   rm -f "$b"; return $((1-ok))
@@ -153,15 +162,16 @@ rollback)
   echo "== 1/5 核對備份檔"
   [ -f "$tgz" ] || stop "找不到 $tgz。什麼都沒動，告訴小芯"
   list=$(tar -tzf "$tgz") || stop "$tgz 讀不出來。什麼都沒動，告訴小芯"
+  [ "$(stat -c %u "$tgz")" = "$(id -u)" ] || stop "$tgz 的擁有者不對（應該是跑 t03 的 root）。什麼都沒動，告訴小芯"
   for p in sites-enabled/www.loveuno.com sites-enabled/beta.loveuno.com; do
     printf '%s\n' "$list" | grep -qx "$p" || stop "$tgz 裡沒有 $p。什麼都沒動，告訴小芯"
   done
   echo "OK"
-  echo "== 2/5 拿掉新連結、解備份"
+  echo "== 2/5 拿掉新連結、從備份只解回 www.loveuno.com、beta.loveuno.com 兩個連結"
   for n in loveuno-maint loveuno.com legacy.loveuno.com; do
     if [ -e "$SE/$n" ] || [ -L "$SE/$n" ]; then rm -f "$SE/$n" || stop "拿掉 sites-enabled/$n 失敗。sites-enabled 現在不是原狀，誰都不要 reload，告訴小芯"; echo "拿掉 $n"; fi
   done
-  tar -C "$NGX" -xzf "$tgz" || stop "解備份失敗。sites-enabled 現在不是原狀，誰都不要 reload，告訴小芯"
+  tar -C "$NGX" -xzf "$tgz" sites-enabled/www.loveuno.com sites-enabled/beta.loveuno.com || stop "解備份失敗。sites-enabled 現在不是原狀，誰都不要 reload，告訴小芯"
   echo "已解 $tgz"
   echo "== 3/5 核對連結"
   bad=""
