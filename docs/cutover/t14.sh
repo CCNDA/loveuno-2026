@@ -1,7 +1,7 @@
 #!/bin/bash
 # t14.sh —— 愛諾園切換 T-1-4：把審過的三個站台檔放進 sites-available 並測試
 # 熊叔叔用 root 跑（先 install 到 /root 再核對 sha256，見手冊 T-1-4）；只放 sites-available，不連 sites-enabled、不 reload，網站不會有任何變化
-# 來源：手冊 docs/cutover-20270101.md T-1-4；head d6375c1（loveuno.com、legacy）、69cc2a0（loveuno-maint）
+# 來源：手冊 docs/cutover-20270101.md T-1-4；head dec350e（loveuno.com、legacy）、69cc2a0（loveuno-maint）
 # 任何一步不對就印「停：原因」並結束；全部通過最後印「T-1-4 全部通過」
 # 總票 1221265817500786
 set -u
@@ -40,7 +40,7 @@ for f in loveuno.com.conf legacy.loveuno.com.conf loveuno-maint.conf; do
   cp "$SRC/$f" "$W/$f" || stop "複製 $SRC/$f 到暫存目錄失敗"
 done
 ( cd "$W" && sha256sum -c --strict - ) <<'EOF' || stop "sha256 不符（上面寫 FAILED 的那個檔），不要往下做，告訴小芯"
-0aa3a57c61fd91852a47fc5d6270a0267fb0f007b749ac3c7e6406cc919575de  loveuno.com.conf
+eba9d791b716eadf6c7b69bb17ad70b8872b65064c2a68148313428a5542b3ee  loveuno.com.conf
 08bb52b5f92798e681a361f415cc84071335f06891bddb5b5243e5c28273ee8b  legacy.loveuno.com.conf
 0e4147da5dbbcee9c40821c63df117532ff27fdefdfce40a54c1f58553bea98c  loveuno-maint.conf
 EOF

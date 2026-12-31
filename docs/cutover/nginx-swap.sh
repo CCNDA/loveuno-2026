@@ -27,9 +27,9 @@ fi
 if [ -z "$TEST" ] && [ "$(id -u)" != 0 ]; then stop "要用 root 跑（照手冊那一行）"; fi
 case "$MODE" in t03|t09|rollback) ;; *) stop "要帶 t03、t09 或 rollback 其中一個";; esac
 
-# 三個新檔在 T-1-4 放進 sites-available 時的 sha256（d6375c1／69cc2a0）
+# 三個新檔在 T-1-4 放進 sites-available 時的 sha256（dec350e／69cc2a0）
 want_sha() { case $1 in
-  loveuno.com) echo 0aa3a57c61fd91852a47fc5d6270a0267fb0f007b749ac3c7e6406cc919575de;;
+  loveuno.com) echo eba9d791b716eadf6c7b69bb17ad70b8872b65064c2a68148313428a5542b3ee;;
   legacy.loveuno.com) echo 08bb52b5f92798e681a361f415cc84071335f06891bddb5b5243e5c28273ee8b;;
   loveuno-maint) echo 0e4147da5dbbcee9c40821c63df117532ff27fdefdfce40a54c1f58553bea98c;;
   *) echo "";; esac; }
