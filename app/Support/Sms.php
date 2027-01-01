@@ -2,29 +2,127 @@
 
 namespace App\Support;
 
+use Aws\Exception\AwsException;
+use Aws\PinpointSMSVoiceV2\PinpointSMSVoiceV2Client;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 // 寄簡訊。SMS_DRIVER=log（預設，測試站：只寫進 laravel.log，不花錢）或 twsms（正式站：台灣簡訊，熊叔叔 10/29「沿用」舊站帳號）。
+// 正式站（twsms）時，SMS_AWS_ORIGINATION 列到的國碼改走 AWS End User Messaging（熊叔叔 2027-01-01「試試看 AWS」）；清空就全部回台灣簡訊。
 // TwSMS 的寫法照舊站 h2019/sms.php；帳密只放 .env（TWSMS_USERNAME／TWSMS_PASSWORD），不進 git、不印出來。
 class Sms
 {
     public const TWSMS_SEND_URL = 'https://api.twsms.com/json/sms_send.php';
 
+    // 寄送紀錄（sms_sends）留幾天：夠查「有沒有送到」就好
+    public const KEEP_DAYS = 90;
+
+    // 寄手機認證碼。$phone 是 users.phone 的寫法（09xxxxxxxx 或 +國碼-門號），照國碼決定走哪一家，每次都留一筆紀錄。
     // 回傳 ['ok' => bool, 'message' => 給會員看的話（失敗時）]
+    public static function sendCode(string $phone, string $code, int $minutes, ?int $userId = null): array
+    {
+        [$country, $local] = Phone::split($phone);
+        $origin = self::awsOrigins()[$country] ?? null;
+        if ($origin !== null && config('loveuno.sms.driver') === 'twsms') {
+            $provider = 'aws';
+            $r = self::sendAws('+' . $country . $local, self::awsText($code, $minutes, $origin), $minutes * 60, $origin);
+        } else {
+            $provider = config('loveuno.sms.driver') === 'twsms' ? 'twsms' : 'log';
+            $r = self::send(Phone::toTwsms($phone), sprintf('CCNDA簡訊：愛諾園手機認證碼 %s，%d 分鐘內有效。', $code, $minutes), $minutes * 60);
+        }
+        self::record($userId, $country, $provider, $r);
+
+        return ['ok' => $r['ok'], 'message' => $r['message']];
+    }
+
+    // SMS_AWS_ORIGINATION：國碼=寄件身分，逗號分開，例如「49=LoveUno,1=+18005550100」。寄件身分是 AWS 核准的名稱或號碼。
+    // 寫錯的那一項不算（照舊走台灣簡訊），並記錯誤
+    public static function awsOrigins(): array
+    {
+        $out = [];
+        foreach (array_filter(array_map('trim', explode(',', (string) config('loveuno.sms.aws_origination')))) as $item) {
+            if (preg_match('/^(\d{1,3})=([A-Za-z0-9_:\/+-]{1,256})$/', $item, $m) && isset(Phone::COUNTRIES[$m[1]]) && $m[1] !== '886') {
+                $out[$m[1]] = $m[2];
+            } else {
+                Log::error('Sms: SMS_AWS_ORIGINATION 有一項看不懂，那一項沒有用', ['item' => $item]);
+            }
+        }
+
+        return $out;
+    }
+
+    // 寄件身分是號碼的才收得到回覆，才寫「回 STOP 退訂」；是名稱的（例如德國）對方回不了。整則 70 字以內＝一封的錢
+    public static function awsText(string $code, int $minutes, string $origin): string
+    {
+        return sprintf('【愛諾園 LoveUno】您的驗證碼是 %s，%d 分鐘內有效。若非本人操作請忽略。', $code, $minutes)
+            . (str_starts_with($origin, '+') ? ' Reply STOP to opt out' : '');
+    }
+
+    private static function sendAws(string $mobile, string $text, int $ttl, string $origin): array
+    {
+        if ((string) config('loveuno.sms.aws_key') === '' || (string) config('loveuno.sms.aws_secret') === '') {
+            Log::error('Sms: SMS_AWS_KEY／SMS_AWS_SECRET 沒有設定，沒有寄出');
+
+            return ['ok' => false, 'message' => '簡訊服務還沒設定好，請寫信跟我們聯繫。', 'code' => 'NOCONF', 'msgid' => ''];
+        }
+        try {
+            $res = app(PinpointSMSVoiceV2Client::class)->sendTextMessage([
+                'DestinationPhoneNumber' => $mobile,
+                'OriginationIdentity' => $origin,
+                'MessageBody' => $text,
+                'MessageType' => 'TRANSACTIONAL',
+                'TimeToLive' => max(5, min(259200, $ttl)),
+            ]);
+
+            return ['ok' => true, 'message' => '', 'code' => 'OK', 'msgid' => (string) ($res['MessageId'] ?? '')];
+        } catch (AwsException $e) {
+            // 只記代碼和原因：AWS 的錯誤全文可能帶號碼
+            $code = trim(($e->getAwsErrorCode() ?: 'CONNECT') . ' ' . (is_string($e->get('Reason')) ? $e->get('Reason') : ''));
+        } catch (Throwable $e) {
+            $code = class_basename($e);
+        }
+        Log::warning('Sms: AWS 沒有寄出', ['code' => $code, 'mobile' => self::mask($mobile)]);
+
+        return ['ok' => false, 'message' => match (true) {
+            str_contains($code, 'OPTED_OUT') => '這個門號之前回覆過 STOP，不收我們的簡訊，請寫信跟我們聯繫。',
+            str_contains($code, 'DESTINATION_') => '這個門號目前無法發送認證簡訊，請寫信跟我們聯繫。',
+            default => '簡訊沒有寄出去，請稍後再試，或寫信跟我們聯繫。',
+        }, 'code' => $code, 'msgid' => ''];
+    }
+
+    // 會員說「沒收到」時，用簡訊編號去跟簡訊商查。只存國碼，不存號碼、認證碼；記不進去也不可以害認證碼寄不出去
+    private static function record(?int $userId, string $country, string $provider, array $r): void
+    {
+        try {
+            DB::table('sms_sends')->insert([
+                'user_id' => $userId,
+                'country' => $country,
+                'provider' => $provider,
+                'ok' => $r['ok'],
+                'code' => mb_substr((string) ($r['code'] ?? ''), 0, 100),
+                'message_id' => mb_substr((string) ($r['msgid'] ?? ''), 0, 100) ?: null,
+                'created_at' => now(),
+            ]);
+        } catch (Throwable $e) {
+            Log::error('Sms: 寄送紀錄沒有存到', ['error' => class_basename($e)]);
+        }
+    }
+
+    // 直接走台灣簡訊（或 log）。回傳另外帶 code＝簡訊商回應代碼、msgid＝簡訊編號
     public static function send(string $mobile, string $text, int $expirySeconds): array
     {
         $driver = (string) config('loveuno.sms.driver', 'log');
         if ($driver !== 'twsms' && app()->isProduction()) {
             Log::critical('Sms: 正式站的 SMS_DRIVER 不是 twsms，沒有寄出（log 模式會把認證碼寫進記錄檔）');
 
-            return ['ok' => false, 'message' => '簡訊服務還沒設定好，請寫信跟我們聯繫。'];
+            return ['ok' => false, 'message' => '簡訊服務還沒設定好，請寫信跟我們聯繫。', 'code' => 'NOCONF'];
         }
         if ($driver !== 'twsms') {
             Log::info('簡訊（SMS_DRIVER=log，沒有真的寄出）', ['mobile' => $mobile, 'text' => $text]);
 
-            return ['ok' => true, 'message' => ''];
+            return ['ok' => true, 'message' => '', 'code' => 'LOG'];
         }
 
         $user = (string) config('loveuno.sms.twsms_username');
@@ -32,7 +130,7 @@ class Sms
         if ($user === '' || $pass === '') {
             Log::error('Sms: TWSMS_USERNAME／TWSMS_PASSWORD 沒有設定，沒有寄出');
 
-            return ['ok' => false, 'message' => '簡訊服務還沒設定好，請寫信跟我們聯繫。'];
+            return ['ok' => false, 'message' => '簡訊服務還沒設定好，請寫信跟我們聯繫。', 'code' => 'NOCONF'];
         }
         try {
             $res = Http::asForm()->timeout(20)->connectTimeout(10)->post(self::TWSMS_SEND_URL, [
@@ -43,17 +141,18 @@ class Sms
                 'expirytime' => max(300, min(28800, $expirySeconds)), // TwSMS 允許 300～28800 秒
             ]);
             $code = (string) ($res->json('code') ?? '');
+            $msgid = is_scalar($res->json('msgid')) ? (string) $res->json('msgid') : '';
         } catch (Throwable $e) {
             Log::error('Sms: 連不上 TwSMS', ['error' => $e->getMessage()]); // 不記 $user／$pass
 
-            return ['ok' => false, 'message' => '現在連不上簡訊服務，請稍後再試，或寫信跟我們聯繫。'];
+            return ['ok' => false, 'message' => '現在連不上簡訊服務，請稍後再試，或寫信跟我們聯繫。', 'code' => 'CONNECT'];
         }
         if ($code === '00000') {
-            return ['ok' => true, 'message' => ''];
+            return ['ok' => true, 'message' => '', 'code' => $code, 'msgid' => $msgid];
         }
         Log::warning('Sms: TwSMS 回錯誤碼', ['code' => $code, 'mobile' => self::mask($mobile)]);
 
-        return ['ok' => false, 'message' => self::userMessage($code)];
+        return ['ok' => false, 'message' => self::userMessage($code), 'code' => $code !== '' ? $code : 'PARSE', 'msgid' => $msgid];
     }
 
     // 記錄檔裡的手機只留前 4 碼和後 3 碼

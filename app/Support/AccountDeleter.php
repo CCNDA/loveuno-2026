@@ -46,6 +46,7 @@ class AccountDeleter
             DB::table('meetups')->where('sender_id', $user->id)->orWhere('recipient_id', $user->id)->delete(); // 舊站 delete_profile_final.php 也刪
             DB::table('point_transactions')->where('user_id', $user->id)->delete();
             Feedback::where('user_id', $user->id)->delete(); // 回報問題／建議（user_id 是 nullOnDelete，帳號列沒刪所以要自己刪）
+            DB::table('sms_sends')->where('user_id', $user->id)->delete(); // 簡訊寄送紀錄
             $user->profile()->delete();
             DB::table('sessions')->where('user_id', $user->id)->delete(); // 2026-11-26 小芯（小布審查）：所有裝置的登入一起失效
             $user->forceFill([
