@@ -336,20 +336,34 @@ class PhoneVerifyTest extends TestCase
         }
     }
 
-    // 輸入認證碼那一頁：大陸號碼才有「用微信認證」，按了就用寄過的那支
-    public function test_wechat_button_on_code_page_only_for_mainland(): void
+    // 剛寄第一次看不到微信；同一支大陸手機寄第二次、或認證碼過期才出現；台灣號碼一直沒有
+    public function test_wechat_button_only_after_sms_really_failed(): void
     {
-        foreach (['+86-13812345678' => true, '0912345678' => false] as $phone => $shown) {
+        foreach (['+86-13812345678' => true, '0912345678' => false] as $phone => $mainland) {
             $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
             $u->forceFill(['phone_pending' => $phone, 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->addMinutes(5)])->save();
-            $r = $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('輸入認證碼');
-            $shown ? $r->assertSee('用微信認證')->assertSee('value="13812345678"', false) : $r->assertDontSee('用微信認證');
+            $this->triedSms($u, $phone, 1);
+            $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('輸入認證碼')->assertDontSee('用微信認證');
+            $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345678'])->assertSessionHasErrors('phone');
+
+            $this->triedSms($u, $phone, 1);
+            $r = $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('輸入認證碼');
+            $mainland ? $r->assertSee('用微信認證')->assertSee('value="13812345678"', false) : $r->assertDontSee('用微信認證');
         }
+
+        // 只寄過一次，但 10 分鐘過了還沒認證成功
+        $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+        $u->forceFill(['phone_pending' => '+86-13812345671', 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->subMinute()])->save();
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('寄認證碼')->assertSee('用微信認證');
+        $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345671'])->assertRedirect(route('phone.notice'))->assertSessionHasNoErrors();
+        $this->assertSame('+86-13812345671', $u->fresh()->wechatPhone());
     }
 
-    private function triedSms(User $u, string $phone): void
+    private function triedSms(User $u, string $phone, int $times = 2): void
     {
-        \Illuminate\Support\Facades\RateLimiter::hit('phone-send-day:' . $u->id, 86400);
-        \Illuminate\Support\Facades\RateLimiter::hit('phone-send-number:' . $phone, 86400);
+        for ($i = 0; $i < $times; $i++) {
+            \Illuminate\Support\Facades\RateLimiter::hit('phone-send-day:' . $u->id, 86400);
+            \Illuminate\Support\Facades\RateLimiter::hit('phone-send-number:' . $phone, 86400);
+        }
     }
 }
