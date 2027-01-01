@@ -78,12 +78,23 @@ class NoteController extends Controller
     }
 
     // 我封鎖對方、或對方暫停／註銷了：還能唯讀看以前的紙條（被騷擾時要留證據），不能再寄
+    // 對方現在還不能收紙條（email 沒驗證、手機沒認證或過期、還沒開通、沒有個人檔案）：也是唯讀。2027-01-01 開站當天抓到：清單列得出來、點進去卻 404
     private static function readOnly(User $me, User $user): bool
     {
         return ! $me->is($user) && ($me->hasBlocked($user)
             // 對方註銷了：以前的紙條一律唯讀（不受協會帳號、管理員例外影響，不然會變 404 打不開；小雙 12/23 審 PR #35）
             || ($user->deleted_at !== null && Note::between($me, $user)->exists())
-            || (! \App\Support\Onboarding::isWelcomeSender($user) && ! self::staffLine($me, $user) && ! $user->isVisibleToOthers() && Note::between($me, $user)->exists()));
+            || (! \App\Support\Onboarding::isWelcomeSender($user) && ! self::staffLine($me, $user) && ! $user->isVisibleToOthers() && Note::between($me, $user)->exists())
+            || self::waitingForOther($me, $user));
+    }
+
+    // 對方帳號正常、也沒有誰封鎖誰，只差下面列的幾種，而且以前寫過紙條。對方封鎖我的照舊 404。
+    // 原因一種一種寫明，不寫成「只要不能寄就唯讀」；畫面也不說是哪一種（小鹿 2027-01-01 審 PR #79）
+    private static function waitingForOther(User $me, User $user): bool
+    {
+        return $me->is_active && $user->deleted_at === null && $user->isVisibleToOthers() && ! $me->blockedEitherWay($user)
+            && (! $user->hasVerifiedEmail() || ! $user->hasValidPhone() || ! $user->isOpened() || ! $user->profile()->exists())
+            && ! self::canNote($me, $user) && Note::between($me, $user)->exists(); // 協會帳號、管理員那條線本來就能寄，不改成唯讀
     }
 
     // 和某一位的紙條：兩人之間的主題清單＋寫新紙條（新主題）
