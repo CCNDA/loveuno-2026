@@ -28,6 +28,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Google Analytics 4 評估 ID（會出現在網頁原始碼，不是密碼）；跟舊站同一個
+    'ga4' => [
+        'id' => env('GA4_ID', 'G-7X61WCE0KM'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

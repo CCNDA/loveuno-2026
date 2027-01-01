@@ -536,7 +536,7 @@ class PhoneVerifyTest extends TestCase
             $html = $this->actingAs($u)->get($url)->assertOk()->getContent();
             $this->assertSame(1, preg_match('/<input id="sms_consent"[^>]*>/', $html, $m), $url);
             $this->assertStringNotContainsString('checked', $m[0]);
-            foreach (['Message and data rates may apply.', 'One message per verification request.', 'To stop receiving messages or to get help, email support@loveuno.com.', 'Members who cannot receive SMS can email support@loveuno.com, and our staff will verify the number manually.', '收不到簡訊，可以寫信到 support@loveuno.com', '/terms#sms', '/privacy#sms', '中華基督教網路發展協會'] as $need) {
+            foreach (['Message and data rates may apply.', 'One message per verification request.', 'To stop receiving messages or to get help, email support@loveuno.com.', 'Members who cannot receive SMS can email support@loveuno.com, and our staff will verify the number manually.', '收不到簡訊，可以寫信到 support@loveuno.com，我們會用人工幫您認證。', '要停止收簡訊，或需要幫忙，也請寫信到這個信箱。', '/terms#sms', '/privacy#sms', '中華基督教網路發展協會'] as $need) {
                 $this->assertStringContainsString($need, $html, $url);
             }
         }

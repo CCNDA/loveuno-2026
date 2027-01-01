@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Diary;
+use App\Support\PhotoUrl;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -47,6 +48,6 @@ class DiaryController extends Controller
             ? Diary::amensSeenBy($diary->prayers(), $me)->with('user.profile')->orderByDesc('id')->limit(200)->get()
             : null;
 
-        return view('diaries.show', ['diary' => $diary, 'comments' => $comments, 'amens' => $amens]);
+        return view('diaries.show', ['diary' => $diary, 'comments' => $comments, 'amens' => $amens, 'photo' => PhotoUrl::diaryPhoto($diary, $me)]);
     }
 }
