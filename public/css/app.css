@@ -1891,6 +1891,22 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .admin-note-meta { margin: 0; font-size: .85rem; color: var(--muted); }
 .admin-note-body { margin: 2px 0 0; overflow-wrap: anywhere; }
 
+/* 後台會員頁（熊叔叔 2027-01-01「一直往下拉有點過長了」）：寬螢幕兩欄；管理動作一件一行，點開才有表單 */
+.member-cols section > h2 { margin-top: 1.25rem; }
+@media (min-width: 64rem) { .member-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 40px; align-items: start; } .member-side { grid-column: 2; grid-row: 1 / span 2; } }
+.admin-folds { margin-top: 24px; }
+.admin-fold { border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 8px; }
+.admin-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 48px; padding: 8px 16px; border-radius: 12px; cursor: pointer; list-style: none; }
+.admin-fold > summary::-webkit-details-marker { display: none; }
+.admin-fold > summary::before { content: "▸"; width: 1em; color: var(--button); }
+.admin-fold[open] > summary::before { content: "▾"; }
+.admin-fold > summary:hover { background: var(--banner); }
+.admin-fold > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.admin-fold-title { font-weight: 700; }
+.admin-fold-state { color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
+.admin-fold-body { padding: 4px 16px 16px; }
+.admin-fold-body > :first-child { margin-top: 0; }
+
 /* 新會員開通三步（partials/onboarding-steps；2026-12-21） */
 .onboard-steps { display: flex; gap: 8px; justify-content: center; margin: 16px 0 4px; padding: 0; list-style: none; counter-reset: none; }
 .onboard-steps li { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #d6d6d6; border-radius: 999px; color: #5c5c5c; font-size: .9rem; }

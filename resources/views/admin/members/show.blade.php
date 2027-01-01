@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', '會員管理：' . $member->name)
+@section('main_class', 'wrap wrap-wide')
 
 @section('content')
 <h1>{{ $member->name }}（#{{ $member->id }}）</h1>
@@ -9,6 +10,9 @@
     @unless ($member->deleted_at)<li><a href="{{ route('members.show', $member) }}">@include('partials.icon', ['name' => 'person'])<span>看他的會員檔案</span></a></li>@endunless
 </ul>
 
+{{-- 順序照手機：帳號 → 備註、管理 → 個人資料；寬螢幕時備註和管理在右欄 --}}
+<div class="member-cols">
+<div>
 <section aria-labelledby="basic-title">
     <h2 id="basic-title">帳號</h2>
     @include('partials.avatar', ['user' => $member, 'size' => 'lg'])
@@ -24,8 +28,18 @@
         <dt>最後登入</dt><dd>{{ $member->last_login_at?->shown()->format('Y/n/j H:i') ?? '—' }}</dd>
         <dt>愛諾積點</dt><dd>{{ $member->points }} 點</dd>
     </dl>
+    @if ($member->legacy_dormant_hidden)
+        {{-- 舊站兩年沒登入關閉、還沒回新版登入（熊叔叔 2026-12-07 TG 甲） --}}
+        <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入後就會重新出現。</p>
+    @endif
+    @if ($member->legacy_profile_hidden)
+        {{-- 舊站交友檔案沒完成或本人關閉（熊叔叔 2026-12-12 TG 甲） --}}
+        <p class="hint">舊站交友檔案沒完成或本人關閉了，跟舊站一樣對其他會員隱藏：不出現在列表、推薦、好友，個人頁別人打不開。舊站「沒填完」的，他把基本資料填完就會出現；本人關閉的不會自動出現。</p>
+    @endif
 </section>
+</div>
 
+<div class="member-side">
 <section aria-labelledby="notes-title">
     <h2 id="notes-title">內部備註</h2>
     <p class="hint">只有管理員看得到，會員看不到。一則一則累加，寫了就不能改；要更正請再加一則。</p>
@@ -40,6 +54,9 @@
         </ol>
     @endif
     @php($bag = $errors->getBag('note'))
+    <details class="admin-fold"@if ($bag->any()) open @endif>
+    <summary><span class="admin-fold-title">加一則備註</span></summary>
+    <div class="admin-fold-body">
     <form method="POST" action="{{ route('admin.members.notes', $member) }}" class="form" novalidate>
         @csrf
         <div class="field">
@@ -51,47 +68,19 @@
         </div>
         <button type="submit" class="button">加上備註</button>
     </form>
+    </div>
+    </details>
 </section>
 
-@if ($member->profile)
-<section aria-labelledby="profile-title">
-    <h2 id="profile-title">個人資料</h2>
-    <dl class="report-meta">
-        @if ($member->profile->real_name !== '')<dt>真實姓名</dt><dd>{{ $member->profile->real_name }}</dd>@endif
-        @foreach ($member->profile->detailRows() as $label => $value)
-            <dt>{{ $label }}</dt><dd>{{ $value }}</dd>
-        @endforeach
-        <dt>大頭照</dt><dd>{{ ['approved' => '通過', 'pending' => '待審核', 'rejected' => '沒通過'][$member->profile->photo_status] ?? '沒有' }}</dd>
-    </dl>
-</section>
-@endif
-
-<section aria-labelledby="verify-title">
-    <h2 id="verify-title">身份認證</h2>
-    @if ($member->verifications->isEmpty())
-        <p>沒有申請過。</p>
-    @else
-        <ul class="plain-list">
-            @foreach ($member->verifications as $v)
-                <li>{{ $v->label() }}：{{ $v->statusLabel() }}</li>
-            @endforeach
-        </ul>
-    @endif
-</section>
-
-<section aria-labelledby="count-title">
-    <h2 id="count-title">活動</h2>
-    <dl class="report-meta">
-        @foreach ($counts as $label => $n)
-            <dt>{{ $label }}</dt><dd>{{ $n }}</dd>
-        @endforeach
-    </dl>
-</section>
-
+{{-- 一件事一行，旁邊寫現在的狀態，點開才有表單（熊叔叔 2027-01-01：「一直往下拉有點過長了」）。送出被擋下來的、正在等處理的會自己打開。
+     標題不放 <h3>：summary 在報讀軟體裡是按鈕，裡面的標題會不見 --}}
+<section class="admin-folds" aria-labelledby="manage-title">
+<h2 id="manage-title">管理</h2>
 @unless ($member->deleted_at)
-<section aria-labelledby="phone-title">
-    <h2 id="phone-title">手機認證</h2>
-    @php($phoneOk = $member->phone_verified_at !== null && $member->phone_verified_at->gte(\App\Support\Phone::cutoff()))
+@php($phoneOk = $member->phone_verified_at !== null && $member->phone_verified_at->gte(\App\Support\Phone::cutoff()))
+<details class="admin-fold" id="phone-title" @if (! $phoneOk && ($errors->getBag('phone')->any() || $member->phone_pending)) open @endif>
+    <summary><span class="admin-fold-title">手機認證</span><span class="admin-fold-state">{{ $phoneOk ? '已認證' : ($member->wechatPhone() ? '申請微信認證，等您核對' : ($member->phone_verified_at ? '已經過期' : '還沒認證')) }}</span></summary>
+    <div class="admin-fold-body">
     @if ($phoneOk)
         <p>已認證（{{ $member->phone_verified_at->shown()->format('Y/n/j') }}@if ($member->phone_manual_at)，管理員手動通過@endif）。</p>
     @else
@@ -112,21 +101,14 @@
             <button type="submit" class="button">手動通過手機認證</button>
         </form>
     @endif
-</section>
+    </div>
+</details>
 @endunless
 
-@if ($member->legacy_dormant_hidden)
-    {{-- 舊站兩年沒登入關閉、還沒回新版登入（熊叔叔 2026-12-07 TG 甲） --}}
-    <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入後就會重新出現。</p>
-@endif
-@if ($member->legacy_profile_hidden)
-    {{-- 舊站交友檔案沒完成或本人關閉（熊叔叔 2026-12-12 TG 甲） --}}
-    <p class="hint">舊站交友檔案沒完成或本人關閉了，跟舊站一樣對其他會員隱藏：不出現在列表、推薦、好友，個人頁別人打不開。舊站「沒填完」的，他把基本資料填完就會出現；本人關閉的不會自動出現。</p>
-@endif
-
 @unless ($member->deleted_at || $member->is_admin)
-<section aria-labelledby="suspend-title">
-    <h2 id="suspend-title">停用／停權</h2>
+<details class="admin-fold" id="suspend-title" @if ($member->suspended_at || $errors->getBag('suspend')->any()) open @endif>
+    <summary><span class="admin-fold-title">停用／停權</span><span class="admin-fold-state">{{ $member->suspended_at ? ($member->isOnHold() ? '停用中' : '停權中') : '沒有停用' }}</span></summary>
+    <div class="admin-fold-body">
     @if ($member->suspended_at)
         @php($kindLabel = $member->isOnHold() ? '停用' : '停權')
         <p>{{ $kindLabel }}中{{ $member->isOnHold() ? '（帳號有問題）' : '' }}，原因：{{ $member->suspended_reason !== '' ? $member->suspended_reason : '（沒有記錄）' }}。解除後就可以登入，別人也看得到他（如果{{ $kindLabel }}前他自己沒有暫停帳號）。</p>
@@ -162,7 +144,8 @@
             <button type="submit" class="button button-secondary">送出</button>
         </form>
     @endif
-</section>
+    </div>
+</details>
 @endunless
 
 @php($locked = $member->is_super_admin && ! auth()->user()->is_super_admin) {{-- 熊叔叔 11/2：最高管理員的資料只有最高管理員能改 --}}
@@ -170,8 +153,9 @@
 <p class="meta">這位是最高管理員，婚姻狀況、積點、暱稱只有最高管理員能改。</p>
 @endif
 @if ($member->profile && ! $member->deleted_at && ! $locked)
-<section aria-labelledby="marital-title">
-    <h2 id="marital-title">婚姻狀況</h2>
+<details class="admin-fold" id="marital-title" @if ($errors->getBag('marital')->any()) open @endif>
+    <summary><span class="admin-fold-title">婚姻狀況</span><span class="admin-fold-state">{{ $member->profile->marital ?: '沒填' }}</span></summary>
+    <div class="admin-fold-body">
     @php($bag = $errors->getBag('marital'))
     <p>現在：{{ $member->profile->marital ?: '沒填' }}。「已婚」只有管理員能設（例如愛的見證通過後），會員自己的選單裡沒有。</p>
     <form method="POST" action="{{ route('admin.members.marital', $member) }}" class="form" novalidate>
@@ -191,12 +175,14 @@
         </div>
         <button type="submit" class="button">改婚姻狀況</button>
     </form>
-</section>
+    </div>
+</details>
 @endif
 
 @unless ($member->deleted_at || $locked)
-<section aria-labelledby="points-title">
-    <h2 id="points-title">加減愛諾積點</h2>
+<details class="admin-fold" id="points-title" @if ($errors->getBag('points')->any()) open @endif>
+    <summary><span class="admin-fold-title">加減愛諾積點</span><span class="admin-fold-state">{{ $member->points }} 點</span></summary>
+    <div class="admin-fold-body">
     @php($bag = $errors->getBag('points'))
     @if ($member->is(auth()->user()))
     <p class="meta">不能幫自己加減點，請另一位管理員處理。</p>
@@ -228,10 +214,12 @@
             @endforeach
         </ul>
     @endif
-</section>
+    </div>
+</details>
 
-<section aria-labelledby="rename-title">
-    <h2 id="rename-title">改暱稱</h2>
+<details class="admin-fold" id="rename-title" @if ($errors->getBag('rename')->any()) open @endif>
+    <summary><span class="admin-fold-title">改暱稱</span><span class="admin-fold-state">{{ $member->name }}</span></summary>
+    <div class="admin-fold-body">
     @php($bag = $errors->getBag('rename'))
     <form method="POST" action="{{ route('admin.members.rename', $member) }}" class="form" novalidate>
         @csrf
@@ -243,11 +231,13 @@
         </div>
         <button type="submit" class="button">改暱稱</button>
     </form>
-</section>
+    </div>
+</details>
 @endunless
 
-<section aria-labelledby="role-title">
-    <h2 id="role-title">管理員權限</h2>
+<details class="admin-fold" id="role-title" @if ($errors->getBag('role')->any()) open @endif>
+    <summary><span class="admin-fold-title">管理員權限</span><span class="admin-fold-state">{{ $member->roleLabel() }}</span></summary>
+    <div class="admin-fold-body">
     <p>現在：{{ $member->roleLabel() }}{{ $member->is_super_admin ? '（可以設定別人當管理員）' : '' }}。</p>
     @php($rbag = $errors->getBag('role'))
     @if ($rbag->has('change'))<p id="role-change-error" class="field-error" role="alert">{{ $rbag->first('change') }}</p>@endif
@@ -270,12 +260,14 @@
             @endif
         </form>
     @endif
-</section>
+    </div>
+</details>
 
 {{-- 2026-11-26 小芯（Asana 1220690700083353）：代為註銷（只有最高管理員；管理員、自己、已註銷的不顯示） --}}
 @if (auth()->user()->is_super_admin && ! $member->deleted_at && ! $member->is_admin && ! $member->is(auth()->user()))
-<section aria-labelledby="delete-title">
-    <h2 id="delete-title">代為註銷</h2>
+<details class="admin-fold" id="delete-title" @if ($errors->getBag('delete')->any()) open @endif>
+    <summary><span class="admin-fold-title">代為註銷</span><span class="admin-fold-state">註銷後不能恢復</span></summary>
+    <div class="admin-fold-body">
     <p>會員要求刪除帳號時用。會清掉個資、照片、日記、相簿、認證、好友、積點；<strong>會員編號、紙條、禮物、檢舉紀錄留著</strong>。<strong>註銷後不能恢復</strong>。只是暫時不讓他登入，請用上面的「停用／停權」。</p>
     @if ($member->legacy_id && config('loveuno.beta_audit'))
     {{-- 公測期間（新舊站並行）：這裡只清新版；舊站的帳號不會跟著刪（2026-12-03） --}}
@@ -299,11 +291,13 @@
         </div>
         <button type="submit" class="button button-secondary">代為註銷</button>
     </form>
-</section>
+    </div>
+</details>
 @endif
 
-<section aria-labelledby="log-title">
-    <h2 id="log-title">管理紀錄</h2>
+<details class="admin-fold" id="log-title">
+    <summary><span class="admin-fold-title">管理紀錄</span><span class="admin-fold-state">{{ $actions->isEmpty() ? '還沒有' : $actions->count() . ' 筆' }}</span></summary>
+    <div class="admin-fold-body">
     @if ($actions->isEmpty())
         <p>還沒有。</p>
     @else
@@ -325,6 +319,47 @@
             @endforeach
         </ul>
     @endif
+    </div>
+</details>
 </section>
+</div>
+
+<div>
+@if ($member->profile)
+<section aria-labelledby="profile-title">
+    <h2 id="profile-title">個人資料</h2>
+    <dl class="report-meta">
+        @if ($member->profile->real_name !== '')<dt>真實姓名</dt><dd>{{ $member->profile->real_name }}</dd>@endif
+        @foreach ($member->profile->detailRows() as $label => $value)
+            <dt>{{ $label }}</dt><dd>{{ $value }}</dd>
+        @endforeach
+        <dt>大頭照</dt><dd>{{ ['approved' => '通過', 'pending' => '待審核', 'rejected' => '沒通過'][$member->profile->photo_status] ?? '沒有' }}</dd>
+    </dl>
+</section>
+@endif
+
+<section aria-labelledby="verify-title">
+    <h2 id="verify-title">身份認證</h2>
+    @if ($member->verifications->isEmpty())
+        <p>沒有申請過。</p>
+    @else
+        <ul class="plain-list">
+            @foreach ($member->verifications as $v)
+                <li>{{ $v->label() }}：{{ $v->statusLabel() }}</li>
+            @endforeach
+        </ul>
+    @endif
+</section>
+
+<section aria-labelledby="count-title">
+    <h2 id="count-title">活動</h2>
+    <dl class="report-meta">
+        @foreach ($counts as $label => $n)
+            <dt>{{ $label }}</dt><dd>{{ $n }}</dd>
+        @endforeach
+    </dl>
+</section>
+</div>
+</div>
 <script src="{{ asset('js/char-count.js') }}?v={{ $appVersion }}" defer></script>
 @endsection

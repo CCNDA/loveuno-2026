@@ -553,4 +553,33 @@ class AdminMemberTest extends TestCase
         $this->assertSame(substr_count($table, '<tr'), substr_count($table, 'role="row"'));
         $this->assertGreaterThan(0, substr_count($table, 'role="cell" data-label="Email"'));
     }
+
+    /** 會員頁：管理動作一件一行收起來；要處理的、送出被擋下的自己打開（熊叔叔 2027-01-01） */
+    public function test_member_page_folds_open_only_when_needed(): void
+    {
+        $admin = $this->admin();
+        $m = $this->member('收合測試', ['phone' => null, 'phone_verified_at' => null]);
+        $url = route('admin.members.show', $m);
+        $open = function (string $html): array {
+            preg_match_all('/<details class="admin-fold" id="([a-z]+)-title" +open *>/', $html, $r);
+
+            return $r[1];
+        };
+        $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
+        $this->assertSame([], $open($html));
+        $this->assertSame(substr_count($html, '<details'), substr_count($html, '</details>'));
+        $this->assertStringContainsString('id="suspend-title"', $html);
+
+        $m->forceFill(['phone_pending' => '0912345678'])->save();
+        $this->assertSame(['phone'], $open($this->get($url)->getContent()));
+
+        $m->forceFill(['phone_pending' => null, 'suspended_at' => now(), 'suspended_reason' => '測試'])->save();
+        $this->assertSame(['suspend'], $open($this->get($url)->getContent()));
+
+        $m->forceFill(['suspended_at' => null])->save();
+        foreach (['points' => 'points', 'rename' => 'rename', 'marital' => 'marital', 'suspend' => 'suspend', 'phone-verify' => 'phone'] as $path => $id) {
+            $this->from($url)->post("/admin/members/{$m->id}/{$path}", [])->assertRedirect($url);
+            $this->assertSame([$id], $open($this->get($url)->getContent()), $path);
+        }
+    }
 }
