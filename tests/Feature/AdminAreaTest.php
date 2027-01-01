@@ -55,6 +55,30 @@ class AdminAreaTest extends TestCase
         $this->assertStringNotContainsString('href="' . route('gifts.index') . '"', $html);
     }
 
+    // 每一個要處理的項目：各放一筆，首頁和選單都要看得到；沒有的寫 0
+    public function test_every_queue_shows_its_number_and_zero_is_written(): void
+    {
+        $admin = $this->member('管理員', true);
+        $zero = ['則還沒處理', '張待審核', '封還沒處理', '篇待審核', '件待審核', '件還沒處理'];
+        $page = $this->actingAs($admin)->get('/admin')->assertOk()->assertSee('現在沒有等著處理的事');
+        foreach ($zero as $unit) {
+            $page->assertSeeText('0 ' . $unit);
+        }
+        $this->assertSame(6, substr_count($page->getContent(), 'class="admin-card-todo"'), '會員管理、公告這種沒有要處理的不寫數字');
+
+        foreach ([1, 2] as $i) {
+            $this->member("等審照片{$i}")->profile()->updateOrCreate([], [])->forceFill(['photo_path' => "x{$i}.jpg", 'photo_status' => 'pending'])->save();
+        }
+        $m = new \App\Models\ContactMessage();
+        $m->forceFill(['name' => '訪客', 'subject' => '問題', 'email' => 'a@example.invalid', 'body' => '請問'])->save();
+        $this->actingAs($admin)->get('/admin')->assertOk()->assertSee('現在有 3 件等著處理')
+            ->assertSeeText('2 張待審核')->assertSeeText('1 封還沒處理')->assertSeeText('0 則還沒處理');
+        $this->actingAs($admin)->get('/admin/photos')->assertSee('待審核 2 張'); // 兩頁數字要一樣
+
+        $m->forceFill(['handled_at' => now()])->save();
+        $this->actingAs($admin)->get('/admin')->assertSeeText('0 封還沒處理')->assertSee('現在有 2 件等著處理');
+    }
+
     public function test_dashboard_lists_items_and_pending_counts(): void
     {
         $admin = $this->member('管理員', true);
@@ -62,7 +86,7 @@ class AdminAreaTest extends TestCase
         $f->forceFill(['user_id' => null, 'email' => '', 'kind' => 'problem', 'body' => '登不進去', 'page' => '/login', 'user_agent' => 't', 'screen' => '', 'context' => '', 'status' => 'open'])->save();
 
         $this->actingAs($admin)->get('/admin')->assertOk()
-            ->assertSee('管理後台')->assertSee('現在有 1 件等著處理')->assertSee('1 則還沒處理')
+            ->assertSee('管理後台')->assertSee('現在有 1 件等著處理')->assertSeeText('1 則還沒處理')
             ->assertSee('會員管理')->assertSee('檢舉');
 
         $this->actingAs($this->member('一般會員'))->get('/admin')->assertForbidden();

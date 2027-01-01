@@ -11,7 +11,7 @@
         <li class="admin-card{{ $it['todo'] > 0 ? ' has-todo' : '' }}">
             <a href="{{ route($it['route']) }}">
                 <span class="admin-card-title">{{ $it['label'] }}</span>
-                @if ($it['todo'] > 0)<span class="admin-card-todo">{{ $it['todo'] }} {{ $it['unit'] }}</span>@endif
+                @if ($it['todo'] !== null)<span class="admin-card-todo"><span class="admin-card-num">{{ $it['todo'] }}</span> {{ $it['unit'] }}</span>@endif
                 <span class="admin-card-desc">{{ $it['desc'] }}</span>
             </a>
         </li>
