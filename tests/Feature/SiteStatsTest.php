@@ -598,6 +598,140 @@ class SiteStatsTest extends TestCase
         $this->assertSame(33, SiteStats::latest()['members']['total'], '後台照算');
     }
 
+    // 小鹿 1/1 第二輪第 1 點：少一欄、型別不對也算壞檔；前台檔和月底備份同一套檢查
+    public function test_missing_fields_or_wrong_types_are_treated_as_broken_in_both_files(): void
+    {
+        $disk = Storage::disk('local');
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $good = SiteStats::latestPublic();
+        $backup = SiteStats::monthEndFile(now());
+        $this->assertSame('site-stats-month-end-2027-01.json', $backup);
+
+        $bad = [];
+        foreach (SiteStats::PUBLIC_KEYS as $k) {
+            $bad["少 $k"] = array_diff_key($good, [$k => 1]);
+            $bad["$k 是 null"] = [$k => null] + $good;
+            $bad["$k 是字"] = [$k => '壞'] + $good;
+        }
+        foreach (['age' => 'm', 'region' => 'n', 'marital' => 'name', 'yearly' => 'gifts'] as $k => $field) {
+            $bad["$k 空的"] = [$k => []] + $good;
+            $rows = $good[$k];
+            unset($rows[0][$field]);
+            $bad["$k 少 $field"] = [$k => $rows] + $good;
+        }
+        $bad['人數是字串'] = ['members' => ['total' => '1'] + $good['members']] + $good;
+        $bad['人數是負的'] = ['members' => ['f' => -1] + $good['members']] + $good;
+        $bad['時間是今天'] = ['computed_at' => 'today'] + $good;
+
+        $this->travelTo(now()->setDate(2027, 2, 15)->setTime(5, 20));
+        foreach ($bad as $why => $data) {
+            $disk->put(SiteStats::PUBLIC_FILE, json_encode($data));
+            $this->assertNull(SiteStats::latestPublic(), $why);
+            $this->get(route('stats'))->assertOk()->assertSee('統計資料準備中');
+            $this->assertTrue(SiteStats::publishMissed(), $why);
+            $this->assertEquals($good, SiteStats::latestPublic(), $why);
+        }
+        foreach ($bad as $why => $data) {   // 備份壞了：不可以拿去補
+            $disk->put($backup, json_encode($data));
+            $disk->put(SiteStats::PUBLIC_FILE, '{壞掉');
+            $this->assertFalse(SiteStats::publishMissed(), $why);
+            $this->assertSame('{壞掉', $disk->get(SiteStats::PUBLIC_FILE), $why);
+        }
+    }
+
+    // 第 2 點：月底當天早上前台檔不見，要救回上個月的；而且這個月的候補照留，兩份不互相蓋掉
+    public function test_month_end_morning_restores_last_month_and_keeps_both_backups(): void
+    {
+        $disk = Storage::disk('local');
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $dec = SiteStats::latestPublic();
+
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(5, 20));
+        $disk->delete(SiteStats::PUBLIC_FILE);
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $this->assertSame($dec, SiteStats::latestPublic(), '早上第一次跑：救回 12/31');
+        $disk->delete(SiteStats::PUBLIC_FILE);      // 候補已經存了，前台檔又不見
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $this->assertSame($dec, SiteStats::latestPublic(), '再跑一次：還是 12/31，不是今天早上的');
+
+        // 23:50 沒跑到，2/1 補發 1/31 早上的
+        $this->travelTo(now()->setDate(2027, 2, 1)->setTime(5, 20));
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $this->assertSame(2, SiteStats::latestPublic()['members']['total']);
+        $this->assertStringStartsWith('2027-01-31T05:20', SiteStats::latestPublic()['computed_at']);
+
+        foreach ([[2027, 2, 28], [2027, 3, 31]] as [$y, $m, $d]) {
+            $this->travelTo(now()->setDate($y, $m, $d)->setTime(23, 50));
+            $this->artisan('stats:snapshot --public')->assertSuccessful();
+        }
+        $left = array_values(array_filter($disk->files(), fn ($f) => str_starts_with($f, SiteStats::MONTH_END_PREFIX)));
+        sort($left);
+        $this->assertSame(['site-stats-month-end-2027-01.json', 'site-stats-month-end-2027-02.json', 'site-stats-month-end-2027-03.json'], $left, '只留最近三個月');
+    }
+
+    // 月底整天停機、前台檔又壞掉：上上個月的備份不可以拿來補，要報錯
+    public function test_whole_month_end_day_down_never_publishes_an_older_backup(): void
+    {
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        Storage::disk('local')->put(SiteStats::PUBLIC_FILE, '{壞掉');
+        $this->travelTo(now()->setDate(2027, 3, 1)->setTime(5, 20));
+        $this->artisan('stats:snapshot')->assertFailed();
+        $this->assertNull(SiteStats::latestPublic());
+        $this->get(route('stats'))->assertOk()->assertSee('統計資料準備中');
+        $this->assertNotNull(SiteStats::latest(), '後台照算');
+    }
+
+    // 第 3 點：寫不進去要回失敗，原本的檔一個字都不能動，也不留暫存檔
+    public function test_failed_writes_return_an_error_and_keep_the_old_files(): void
+    {
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $real = Storage::disk('local');
+        $before = fn () => array_map(fn ($f) => $real->get($f), [SiteStats::FILE, SiteStats::PUBLIC_FILE]);
+        $old = $before();
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+
+        foreach (['put 回 false', '只寫進一半', '換檔失敗'] as $case) {
+            $fake = \Mockery::mock($real)->makePartial();
+            if ($case === 'put 回 false') {
+                $fake->shouldReceive('put')->andReturn(false);
+            } elseif ($case === '只寫進一半') {
+                $fake->shouldReceive('put')->andReturnUsing(fn ($f, $c) => $real->put($f, substr($c, 0, 50)));
+            } else {
+                $fake->shouldReceive('move')->andReturn(false);
+            }
+            Storage::set('local', $fake);
+            $this->artisan('stats:snapshot --public')->assertFailed();
+            Storage::set('local', $real);
+            $this->assertSame($old, $before(), $case);
+            $this->assertSame([], array_filter($real->files(), fn ($f) => str_ends_with($f, '.tmp')), $case);
+        }
+
+        // 後台那份存好了、只有前台那份換不過去：也要回失敗，隔天用月底的備份補上
+        $fake = \Mockery::mock($real)->makePartial();
+        $fake->shouldReceive('move')->andReturnUsing(fn ($from, $to) => $to === SiteStats::PUBLIC_FILE ? false : $real->move($from, $to));
+        Storage::set('local', $fake);
+        $this->artisan('stats:snapshot --public')->assertFailed();
+        $this->assertSame($old[1], $real->get(SiteStats::PUBLIC_FILE));
+        $this->travelTo(now()->setDate(2027, 2, 1)->setTime(5, 20));
+        $this->artisan('stats:snapshot')->assertFailed();       // 補發也寫不進去：回失敗，但後台照更新
+        $this->assertStringStartsWith('2027-02-01', SiteStats::latest()['computed_at']);
+        Storage::set('local', $real);
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $this->assertSame(2, SiteStats::latestPublic()['members']['total']);
+        $this->assertStringStartsWith('2027-01-31T23:50', SiteStats::latestPublic()['computed_at']);
+        $this->assertSame('0664', substr(sprintf('%o', fileperms($real->path(SiteStats::PUBLIC_FILE))), -4));
+    }
+
     public function test_phone_reminder_skips_a_gender_with_no_members(): void
     {
         // 小布 12/20 C2：某一性別 0 人時不要印成「男生 %」
