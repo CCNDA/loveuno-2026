@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 // 把上傳的照片重新做成 JPEG（大頭照 600×600、封面 1200×400 裁切；日記附圖 fit() 只縮不裁）：
 // - 用 GD 重新編碼，原檔裡的 EXIF（拍攝地點、相機資訊）全部丟掉，也順便擋掉藏在圖片裡的其他內容
@@ -46,20 +48,41 @@ class AvatarImage
     public static function fromUploadWithFace(string $path, int $w = self::SIZE, int $h = self::SIZE): string
     {
         $src = self::load($path);
-        // 找臉用「轉正、縮小」之後的圖：手機直拍的原檔常是躺著的，拿原檔找會找不到或位置不對
-        $tmp = tempnam(sys_get_temp_dir(), 'face');
-        $focus = null;
+        $focus = self::faceFocus($src);
+
+        return self::crop($src, $w, $h, $focus ?? [50, imagesy($src) > imagesx($src) ? self::PORTRAIT_FOCUS_Y : 50]);
+    }
+
+    // 臉在哪裡（寬、高的 0～100）；找不到、或任何一步失敗都回 null，上傳照預設位置裁、不可以因為找臉而失敗
+    // （暫存空間滿、暫存資料夾不能寫時 PHP 會發警告，Laravel 會把警告變成例外，所以整段包起來；小鹿 2027-01-01 審查）
+    private static function faceFocus(\GdImage $src): ?array
+    {
+        if (! FaceFocus::available()) {
+            return null;
+        }
+        $tmp = false;
         try {
-            if ($tmp !== false && file_put_contents($tmp, self::jpeg(self::shrink($src, 960))) !== false) {
-                $focus = FaceFocus::find($tmp);
+            // 找臉用「轉正、縮小」之後的圖：手機直拍的原檔常是躺著的，拿原檔找會找不到或位置不對
+            $jpeg = self::jpeg(self::shrink($src, 960));
+            $tmp = @tempnam(sys_get_temp_dir(), 'face');
+            if ($tmp === false || @file_put_contents($tmp, $jpeg) !== strlen($jpeg)) {
+                throw new RuntimeException('暫存檔寫不進去');
             }
+
+            return FaceFocus::find($tmp);
+        } catch (Throwable $e) {
+            try {
+                Log::warning('大頭照找臉沒做成，照預設位置裁：' . $e->getMessage());
+            } catch (Throwable) {
+                // 記不了 log 也不影響上傳
+            }
+
+            return null;
         } finally {
             if ($tmp !== false) {
                 @unlink($tmp);
             }
         }
-
-        return self::crop($src, $w, $h, $focus ?? [50, imagesy($src) > imagesx($src) ? self::PORTRAIT_FOCUS_Y : 50]);
     }
 
     // 日記附圖：不裁切，長邊超過 $max 才等比例縮小（設計稿日記卡片的大圖）

@@ -9,11 +9,17 @@ use Symfony\Component\Process\Process;
 // 熊叔叔 2026-11-05「愛的見證照片是否可以判斷臉，而不是被切掉」→「好安裝」
 class FaceFocus
 {
+    // 找臉程式裝了沒（沒裝就不用先做縮圖、建暫存檔）
+    public static function available(): bool
+    {
+        return is_executable((string) config('loveuno.face.python')) && is_readable((string) config('loveuno.face.script'));
+    }
+
     public static function find(string $file): ?array
     {
         $py = (string) config('loveuno.face.python');
         $script = (string) config('loveuno.face.script');
-        if (! is_executable($py) || ! is_readable($script) || ! is_readable($file)) {
+        if (! self::available() || ! is_readable($file)) {
             return null;
         }
         $p = new Process([$py, $script, $file]);

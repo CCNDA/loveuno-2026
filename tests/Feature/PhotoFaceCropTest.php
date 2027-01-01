@@ -123,4 +123,42 @@ class PhotoFaceCropTest extends TestCase
         $this->upload($this->photo(600, 900, 300, 450, 50));
         $this->assertSame($before, glob(sys_get_temp_dir() . '/face??????'));
     }
+
+    // 暫存資料夾不能寫（暫存空間滿也一樣）：退回預設位置，不可以變成上傳失敗。
+    // 暫存資料夾的位置 PHP 一啟動就定了，這裡另開一個 PHP 來跑，把它指到不能寫的 /proc（小鹿 2027-01-01）
+    public function test_unwritable_temp_folder_falls_back_to_default_crop(): void
+    {
+        $this->faceTool('{"faces":1,"x":50,"y":90}');
+        $this->photo(600, 1200, 300, 150, 50);
+        file_put_contents($this->dir . '/run.php', '<?php
+            require ' . var_export(base_path('vendor/autoload.php'), true) . ';
+            $app = require ' . var_export(base_path('bootstrap/app.php'), true) . ';
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            config(["loveuno.face.python" => $argv[2], "loveuno.face.script" => $argv[3], "logging.default" => "null"]);
+            try { echo sys_get_temp_dir(), " ", md5(App\Support\AvatarImage::fromUploadWithFace($argv[1])); }
+            catch (Throwable $e) { echo "例外 ", get_class($e), " ", $e->getMessage(); }');
+        $run = function (string $tmp, string $py, string $file = 'up.jpg'): string {
+            $p = new \Symfony\Component\Process\Process([PHP_BINARY, '-d', 'sys_temp_dir=' . $tmp, $this->dir . '/run.php', $this->dir . '/' . $file, $py, $this->dir . '/face.sh'], null, ['TMPDIR' => $tmp]);
+            $p->run();
+
+            return trim($p->getOutput());
+        };
+        $default = str_replace($this->dir, '', $run($this->dir, '/no/such'));
+        $found = str_replace($this->dir, '', $run($this->dir, '/bin/sh'));
+        $this->assertMatchesRegularExpression('/^ [0-9a-f]{32}$/', $default);
+        $this->assertNotSame($default, $found, '對照：暫存能寫時真的有照臉的位置裁');
+        $this->assertSame('/proc' . $default, $run('/proc', '/bin/sh'));
+
+        // 原圖壞掉：照舊是 RuntimeException（畫面說「這個檔案讀不出來」），不會被當成找臉失敗吃掉
+        file_put_contents($this->dir . '/bad.jpg', 'not an image');
+        $this->assertStringStartsWith($this->dir . ' 例外 RuntimeException', $run($this->dir, '/bin/sh', 'bad.jpg'));
+    }
+
+    public function test_available_only_when_the_tool_is_installed(): void
+    {
+        config(['loveuno.face.python' => '/no/such', 'loveuno.face.script' => '/no/such']);
+        $this->assertFalse(\App\Support\FaceFocus::available());
+        $this->faceTool('{}');
+        $this->assertTrue(\App\Support\FaceFocus::available());
+    }
 }
