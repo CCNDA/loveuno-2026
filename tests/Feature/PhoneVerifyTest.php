@@ -328,7 +328,7 @@ class PhoneVerifyTest extends TestCase
             $this->triedSms($u, '+86-' . $new);
             $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => $new])->assertRedirect(route('phone.notice'));
             $this->actingAs($admin)->get("/admin/members/{$u->id}")->assertOk()->assertSee('微信認證')->assertSee('+86-' . $new);
-            $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => '微信核對'])->assertRedirect();
+            $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => '微信核對', 'checked_phone' => '+86-' . $new])->assertRedirect();
             $f = $u->fresh();
             $this->assertSame('+86-' . $new, $f->phone);
             $this->assertNotNull($f->phone_verified_at);
@@ -359,11 +359,68 @@ class PhoneVerifyTest extends TestCase
         $this->assertSame('+86-13812345671', $u->fresh()->wechatPhone());
     }
 
+    // 次數照「同一個會員、同一支號碼」算
+    public function test_wechat_needs_same_member_and_same_number(): void
+    {
+        $a = $this->newMember();
+        $b = $this->newMember();
+        $send = fn (User $u, string $p) => $this->actingAs($u->fresh())->post('/phone/send', ['phone_country' => '86', 'phone' => $p])->assertSessionHasNoErrors();
+        $ask = fn (User $u, string $p) => $this->actingAs($u->fresh())->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => $p]);
+        $send($a, '13800000001');
+        $send($b, '13800000002');
+        $this->travel(61)->seconds();
+        $send($a, '13800000001');
+        $send($b, '13800000002');
+
+        $ask($a, '13800000002')->assertSessionHasErrors('phone');
+        $ask($b, '13800000001')->assertSessionHasErrors('phone');
+        $this->assertNull($a->fresh()->wechatPhone());
+        $this->assertNull($b->fresh()->wechatPhone());
+
+        // 同一個會員，兩支號碼各寄一次也不算
+        $c = $this->newMember();
+        $send($c, '13800000003');
+        $this->travel(61)->seconds();
+        $send($c, '13800000004');
+        $ask($c, '13800000003')->assertSessionHasErrors('phone');
+        $ask($c, '13800000004')->assertSessionHasErrors('phone');
+
+        $ask($a, '13800000001')->assertSessionHasNoErrors();
+        $this->assertSame('+86-13800000001', $a->fresh()->wechatPhone());
+    }
+
+    // 簡訊商退回兩次也算；號碼沒寫進資料庫，回到頁面還是先填好剛才那支、看得到微信認證
+    public function test_wechat_after_provider_failures_and_number_is_prefilled(): void
+    {
+        config(['loveuno.sms.driver' => 'twsms', 'loveuno.sms.twsms_username' => 'u', 'loveuno.sms.twsms_password' => 'p']);
+        Http::fake(['api.twsms.com/*' => Http::response(['code' => '00020', 'text' => 'no credit'])]);
+        $u = $this->newMember();
+        $post = fn () => $this->actingAs($u->fresh())->from('/phone/verify')->post('/phone/send', ['phone_country' => '86', 'phone' => '13800000005'])->assertSessionHasErrors('phone');
+        $post();
+        $this->get('/phone/verify');
+        $this->get('/phone/verify')->assertSee('value="13800000005"', false)->assertDontSee('用微信認證');
+        $this->travel(61)->seconds();
+        $post();
+        $this->get('/phone/verify');
+        $this->get('/phone/verify')->assertSee('value="13800000005"', false)->assertSee('用微信認證');
+        $this->assertNull($u->fresh()->phone_pending);
+        $this->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13800000005'])->assertSessionHasNoErrors();
+        $this->assertSame('+86-13800000005', $u->fresh()->wechatPhone());
+    }
+
+    // 認證過期的人改填新號碼、認證碼又過期：先填好的是剛才那支，不是舊號碼
+    public function test_expired_code_prefills_the_number_just_tried(): void
+    {
+        $u = $this->newMember();
+        $u->forceFill(['phone' => '0911222333', 'phone_pending' => '+86-13800000006', 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->subMinute()])->save();
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('value="13800000006"', false)->assertDontSee('0911222333')->assertSee('用微信認證');
+    }
+
     private function triedSms(User $u, string $phone, int $times = 2): void
     {
         for ($i = 0; $i < $times; $i++) {
-            \Illuminate\Support\Facades\RateLimiter::hit('phone-send-day:' . $u->id, 86400);
-            \Illuminate\Support\Facades\RateLimiter::hit('phone-send-number:' . $phone, 86400);
+            \Illuminate\Support\Facades\RateLimiter::hit(\App\Http\Controllers\Auth\PhoneVerifyController::triesKey($u, $phone), 86400);
         }
+        \Illuminate\Support\Facades\Cache::put('phone-tried:' . $u->id, $phone, 86400);
     }
 }

@@ -96,21 +96,27 @@
         <p>已認證（{{ $member->phone_verified_at->shown()->format('Y/n/j') }}@if ($member->phone_manual_at)，管理員手動通過@endif）。</p>
     @else
         @php($pbag = $errors->getBag('phone'))
-        <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@endif @if ($member->wechatPhone())他申請用<strong>微信認證</strong>。@endif</p>
-        @if ($phoneOwner ?? null)
-            <p class="notice" role="note">注意：這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>）。號碼不能重複，手動通過的話只會通過認證，不會把這個號碼記成他的。請先確認是不是同一個人開了兩個帳號。</p>
-        @endif
-        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；中國大陸手機用微信的，要確認那個微信綁定的就是這支號碼；對不上、或他還沒填過號碼，請他先到認證頁填。</p>
-        <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要手動通過這位會員的手機認證嗎？')">
+        @php($toCheck = $member->phoneToCheck())
+        <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($toCheck)要核對的號碼：<strong>{{ $toCheck }}</strong>{{ $member->phone_pending ? '（會員在認證頁填的）' : '（上次認證的，沒有填新的）' }}。@endif @if ($member->wechatPhone())他申請用<strong>微信認證</strong>。@endif</p>
+        @if ($pbag->has('checked_phone'))<p class="field-error" role="alert">{{ $pbag->first('checked_phone') }}</p>@endif
+        @if (! $toCheck)
+            <p class="hint">他還沒有填手機號碼，不能手動通過。請他先到認證頁填號碼。</p>
+        @elseif ($phoneOwner ?? null)
+            <p class="notice" role="note">這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>），所以不能通過：一支手機只能認證一個帳號。請先確認是不是同一個人開了兩個帳號。</p>
+        @else
+        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟上面的號碼一樣才通過；中國大陸手機用微信的，要確認那個微信綁定的就是這支號碼；對不上，請他到認證頁重新填。</p>
+        <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要通過上面那支號碼的手機認證嗎？')">
             @csrf
+            <input type="hidden" name="checked_phone" value="{{ $toCheck }}">
             <div class="field">
                 <label for="phone-note">怎麼核對的（必填，只有後台看得到）</label>
-                <input id="phone-note" name="note" type="text" maxlength="200" required value="{{ old('note') }}" placeholder="例：12/2 來訊號碼與認證頁填的相同"
+                <input id="phone-note" name="note" type="text" maxlength="200" required value="{{ $pbag->any() ? old('note') : '' }}" placeholder="例：12/2 來訊號碼與認證頁填的相同"
                        @if ($pbag->has('note')) aria-invalid="true" aria-describedby="phone-note-error" @endif>
                 @if ($pbag->has('note'))<p id="phone-note-error" class="field-error">{{ $pbag->first('note') }}</p>@endif
             </div>
             <button type="submit" class="button">手動通過手機認證</button>
         </form>
+        @endif
     @endif
 </section>
 @endunless

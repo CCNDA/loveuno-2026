@@ -10,6 +10,7 @@ use App\Support\Sms;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
@@ -32,20 +33,22 @@ class PhoneVerifyController extends Controller
             return redirect()->route('verify.index');
         }
 
-        [$country, $local] = Phone::split($user->phone);
+        // 剛才試過、還沒認證成功的那支先填好（認證碼過期、簡訊商退回都算），不用重打；沒有才填原本認證過的
+        $tried = $user->phone_verified_at === null ? $this->triedPhone($user) : null;
+        [$country, $local] = Phone::split($tried ?? $user->phone);
 
         return view('auth.verify-phone', [
             'pending' => $this->pendingOf($user),
             'expired' => $user->phone !== null && $user->phone_verified_at === null, // 認證過、超過 12 個月了
-            'country' => $user->phone ? $country : Phone::countryFromPlace($user->profile?->live_place),
-            'local' => $user->phone ? $local : '',
+            'country' => $tried || $user->phone ? $country : Phone::countryFromPlace($user->profile?->live_place),
+            'local' => $tried || $user->phone ? $local : '',
             'changing' => $user->phone_verified_at !== null,
             'minutes' => self::CODE_MINUTES,
             'contact' => config('loveuno.contact_email'),
             'helpSms' => config('loveuno.help_sms_number'),
             'wechat' => config('loveuno.help_wechat'),
             'wechatPhone' => $user->wechatPhone(), // 已經申請微信認證、等同工核對的號碼
-            'smsFailed' => $this->smsFailed($user, $this->pendingOf($user)), // 簡訊認證不了的人才看得到微信認證
+            'smsFailed' => $this->smsFailed($user, $this->pendingOf($user) ?? $tried), // 簡訊認證不了的人才看得到微信認證
             // 公測期間同工在舊站後台查人，所以從舊站搬來的會員給舊站編號
             'memberNo' => $user->legacy_id ?: $user->id,
         ]);
@@ -79,6 +82,10 @@ class PhoneVerifyController extends Controller
                 throw ValidationException::withMessages(['phone' => sprintf('認證碼寄太多次了，請 %d 秒後再試；一直收不到的話，請寫信跟我們聯繫。', RateLimiter::availableIn($key))]);
             }
         }
+
+        // 這個會員對這支號碼試了幾次（簡訊商退回也算），微信認證看這個
+        RateLimiter::hit(self::triesKey($user, $phone), 86400);
+        Cache::put('phone-tried:' . $user->id, $phone, 86400);
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         // 先寄簡訊再寫資料庫：寄不出去就不動狀態（舊站也是這個順序）
@@ -122,7 +129,9 @@ class PhoneVerifyController extends Controller
         if (! $this->smsFailed($user, $phone)) {
             throw ValidationException::withMessages(['phone' => '請先用這支手機按「寄認證碼」，寄了兩次都收不到，再用微信認證。']);
         }
-        $user->forceFill(['phone_pending' => $phone, 'phone_code_hash' => null, 'phone_code_expires_at' => null, 'phone_code_attempts' => 0])->save();
+        // 還沒認證的才寫（條件式 UPDATE）：管理員剛好在這時候通過，就不要再留一筆待核對
+        User::whereKey($user->id)->whereNull('phone_verified_at')
+            ->update(['phone_pending' => $phone, 'phone_code_hash' => null, 'phone_code_expires_at' => null, 'phone_code_attempts' => 0]);
 
         return redirect()->route('phone.notice');
     }
@@ -184,17 +193,27 @@ class PhoneVerifyController extends Controller
         return redirect()->route($user->phone_verified_at ? 'verify.index' : 'phone.notice');
     }
 
-    // 簡訊認證不了：認證碼過期了還沒認證成功，或一天內寄過兩次以上（次數是 send() 記的，簡訊商退回也算）。
-    // 有給號碼就看那一支；沒給（還在填號碼的畫面）看這個帳號
+    // 這支號碼簡訊認證不了：寄到這支的認證碼過期了還沒認證成功，或這個會員一天內對「這一支」寄過兩次以上（簡訊商退回也算）。
+    // 照同一個會員、同一支號碼算
     private function smsFailed(User $user, ?string $phone): bool
     {
-        $expired = $user->phone_pending && $user->phone_code_hash && $user->phone_code_expires_at?->isPast();
-        if ($phone === null) {
-            return $expired || RateLimiter::attempts('phone-send-day:' . $user->id) >= 2;
+        if ($phone === null || ! str_starts_with($phone, '+86-')) { // 微信認證只給大陸手機
+            return false;
         }
 
-        return ($expired && $phone === $user->phone_pending)
-            || (RateLimiter::attempts('phone-send-day:' . $user->id) >= 2 && RateLimiter::attempts('phone-send-number:' . $phone) >= 2);
+        return ($phone === $user->phone_pending && $user->phone_code_hash && $user->phone_code_expires_at?->isPast())
+            || RateLimiter::attempts(self::triesKey($user, $phone)) >= 2;
+    }
+
+    public static function triesKey(User $user, string $phone): string
+    {
+        return 'phone-tries:' . $user->id . ':' . $phone;
+    }
+
+    // 最近試過、還沒認證成功的號碼（認證碼過期的留在 phone_pending；簡訊商退回的沒寫進資料庫，另外記一天）
+    private function triedPhone(User $user): ?string
+    {
+        return $user->phone_pending ?: Cache::get('phone-tried:' . $user->id);
     }
 
     // 有寄出、還沒過期的待驗證號碼
