@@ -536,13 +536,15 @@ class PhoneVerifyTest extends TestCase
             $html = $this->actingAs($u)->get($url)->assertOk()->getContent();
             $this->assertSame(1, preg_match('/<input id="sms_consent"[^>]*>/', $html, $m), $url);
             $this->assertStringNotContainsString('checked', $m[0]);
-            foreach (['Message and data rates may apply.', 'One message per verification request.', 'To stop receiving messages or to get help, email support@loveuno.com.', '/terms#sms', '/privacy#sms', '中華基督教網路發展協會'] as $need) {
+            foreach (['Message and data rates may apply.', 'One message per verification request.', 'To stop receiving messages or to get help, email support@loveuno.com.', 'Members who cannot receive SMS can email support@loveuno.com, and our staff will verify the number manually.', '收不到簡訊，可以寫信到 support@loveuno.com', '/terms#sms', '/privacy#sms', '中華基督教網路發展協會'] as $need) {
                 $this->assertStringContainsString($need, $html, $url);
             }
         }
         foreach (['/terms', '/privacy', '/phone/verify'] as $url) { // 現在的簡訊商不會處理回覆，不能叫會員回 STOP／HELP
             $this->actingAs($this->newMember())->get($url)->assertOk()->assertDontSee('STOP')->assertDontSee('HELP');
         }
+        $this->get('/terms')->assertSee('Members who cannot receive SMS can email support@loveuno.com, and our staff will verify the number manually.')
+            ->assertSee('收不到簡訊，可以寫信到'); // 人工認證只給收不到簡訊的會員（熊叔叔 2027-01-01）
         foreach (['/terms', '/privacy'] as $url) {
             $this->get($url)->assertOk()->assertSee('id="sms"', false)->assertSee('verification codes');
         }

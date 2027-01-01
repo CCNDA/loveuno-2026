@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 // 文字在 resources/views/partials/sms-consent.blade.php；改了那裡的文字，TEXT_VERSION 要一起換，紀錄才對得上當時看到的內容。
 class SmsConsent
 {
-    public const TEXT_VERSION = '2027-01-01';
+    public const TEXT_VERSION = '2027-01-01-2';
 
     private const COUNTRIES = ['1'];
 

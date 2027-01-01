@@ -13,8 +13,8 @@
     </div>
     @error('sms_consent')<p id="sms_consent-error" class="field-error">{{ $message }}</p>@enderror
     <div id="sms-consent-terms" class="hint">
-        <p>每按一次「寄認證碼」寄一則，不會寄廣告。電信公司可能會收簡訊費和數據費。不想再收，或需要幫忙，請寫信到 {{ config('loveuno.contact_email') }}。</p>
-        <p lang="en">One message per verification request. No marketing messages. Message and data rates may apply. To stop receiving messages or to get help, email {{ config('loveuno.contact_email') }}.</p>
+        <p>每按一次「寄認證碼」寄一則，不會寄廣告。電信公司可能會收簡訊費和數據費。收不到簡訊，可以寫信到 {{ config('loveuno.contact_email') }}，我們會用人工幫您認證。要停止收簡訊，或需要幫忙，也請寫信到這個信箱。</p>
+        <p lang="en">One message per verification request. No marketing messages. Message and data rates may apply. Members who cannot receive SMS can email {{ config('loveuno.contact_email') }}, and our staff will verify the number manually. To stop receiving messages or to get help, email {{ config('loveuno.contact_email') }}.</p>
     </div>
     <p class="hint">請看<a href="{{ route('terms') }}#sms" target="_blank" rel="noopener">服務條款 <span lang="en">(Terms)</span><span class="visually-hidden">（另開新分頁）</span></a>、<a href="{{ route('privacy') }}#sms" target="_blank" rel="noopener">隱私權政策 <span lang="en">(Privacy Policy)</span><span class="visually-hidden">（另開新分頁）</span></a>。</p>
 </div>
