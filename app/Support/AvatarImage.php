@@ -60,28 +60,68 @@ class AvatarImage
         if (! FaceFocus::available()) {
             return null;
         }
-        $tmp = false;
+        $tmp = null;
         try {
             // 找臉用「轉正、縮小」之後的圖：手機直拍的原檔常是躺著的，拿原檔找會找不到或位置不對
             $jpeg = self::jpeg(self::shrink($src, 960));
-            $tmp = @tempnam(sys_get_temp_dir(), 'face');
-            if ($tmp === false || @file_put_contents($tmp, $jpeg) !== strlen($jpeg)) {
+            $tmp = self::faceTempFile();
+            if (@file_put_contents($tmp, $jpeg) !== strlen($jpeg)) {
                 throw new RuntimeException('暫存檔寫不進去');
             }
 
             return FaceFocus::find($tmp);
         } catch (Throwable $e) {
-            try {
-                Log::warning('大頭照找臉沒做成，照預設位置裁：' . $e->getMessage());
-            } catch (Throwable) {
-                // 記不了 log 也不影響上傳
-            }
+            self::warn('大頭照找臉沒做成，照預設位置裁：' . $e->getMessage());
 
             return null;
         } finally {
-            if ($tmp !== false) {
-                @unlink($tmp);
+            if ($tmp !== null) {
+                self::removeFaceTemp($tmp);
             }
+        }
+    }
+
+    // 找臉用的暫存檔。這是會員還沒裁切的照片，所以放程式自己的私有資料夾（不放系統共用的 /tmp），資料夾和檔案都只有網站帳號能讀。
+    // 不用 tempnam()：資料夾不能寫時它會改放到 /tmp。建之前先清掉一小時以上的舊檔（程式中途被中斷留下的）。小鹿 2027-01-01 審查
+    private static function faceTempFile(): string
+    {
+        $dir = (string) config('loveuno.face.tmp');
+        if (! is_dir($dir) && ! @mkdir($dir, 0700, true) && ! is_dir($dir)) {
+            throw new RuntimeException('暫存資料夾建不起來');
+        }
+        @chmod($dir, 0700);
+        foreach (glob($dir . '/face-*') ?: [] as $old) {
+            if ((@filemtime($old) ?: PHP_INT_MAX) < time() - 3600) {
+                self::removeFaceTemp($old);
+            }
+        }
+        $file = $dir . '/face-' . bin2hex(random_bytes(12)) . '.jpg';
+        $fh = @fopen($file, 'x');
+        if (! $fh) {
+            throw new RuntimeException('暫存檔建不起來');
+        }
+        fclose($fh);
+        @chmod($file, 0600);
+
+        return $file;
+    }
+
+    // 刪完要看有沒有真的刪掉：刪不掉就記一行（只記檔名），不影響上傳
+    private static function removeFaceTemp(string $file): void
+    {
+        @unlink($file);
+        clearstatcache(true, $file);
+        if (file_exists($file)) {
+            self::warn('找臉用的暫存照片刪不掉：' . basename($file));
+        }
+    }
+
+    private static function warn(string $message): void
+    {
+        try {
+            Log::warning($message);
+        } catch (Throwable) {
+            // 記不了 log 也不影響上傳
         }
     }
 

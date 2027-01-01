@@ -6,6 +6,8 @@ use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -22,19 +24,24 @@ class PhotoFaceCropTest extends TestCase
         Storage::fake('avatars');
         $this->dir = sys_get_temp_dir() . '/facetest-' . bin2hex(random_bytes(5));
         mkdir($this->dir);
+        config(['loveuno.face.tmp' => $this->tmp()]);
     }
 
     protected function tearDown(): void
     {
-        array_map('unlink', glob($this->dir . '/*'));
-        rmdir($this->dir);
+        File::deleteDirectory($this->dir);
         parent::tearDown();
     }
 
-    // 假的找臉程式：把收到的圖留一份，再印 $json
-    private function faceTool(string $json, int $exit = 0): void
+    private function tmp(): string
     {
-        file_put_contents($this->dir . '/face.sh', "cp \"\$1\" {$this->dir}/seen.jpg\necho '{$json}'\nexit {$exit}\n");
+        return $this->dir . '/private/face-tmp';
+    }
+
+    // 假的找臉程式：把收到的圖留一份，再印 $json
+    private function faceTool(string $json, int $exit = 0, string $extra = ''): void
+    {
+        file_put_contents($this->dir . '/face.sh', "cp \"\$1\" {$this->dir}/seen.jpg\n{$extra}\necho '{$json}'\nexit {$exit}\n");
         config(['loveuno.face.python' => '/bin/sh', 'loveuno.face.script' => $this->dir . '/face.sh']);
     }
 
@@ -116,42 +123,62 @@ class PhotoFaceCropTest extends TestCase
         }
     }
 
-    public function test_temp_file_is_removed(): void
+    public function test_temp_photo_is_private_and_removed(): void
     {
-        $this->faceTool('{"faces":1,"x":50,"y":50}');
-        $before = glob(sys_get_temp_dir() . '/face??????');
+        $this->faceTool('{"faces":1,"x":50,"y":50}', 0, 'stat -c "%a %n" "$(dirname "$1")" "$1" > ' . $this->dir . '/perm.txt');
+        $shared = glob(sys_get_temp_dir() . '/face*');
         $this->upload($this->photo(600, 900, 300, 450, 50));
-        $this->assertSame($before, glob(sys_get_temp_dir() . '/face??????'));
+        $perm = file($this->dir . '/perm.txt', FILE_IGNORE_NEW_LINES);
+        $this->assertSame('700 ' . $this->tmp(), $perm[0]);
+        $this->assertStringStartsWith('600 ' . $this->tmp() . '/face-', $perm[1]);
+        $this->assertSame([], glob($this->tmp() . '/*'), '用完就刪');
+        $this->assertSame($shared, glob(sys_get_temp_dir() . '/face*'), '系統共用的暫存資料夾沒有東西');
     }
 
-    // 暫存資料夾不能寫（暫存空間滿也一樣）：退回預設位置，不可以變成上傳失敗。
-    // 暫存資料夾的位置 PHP 一啟動就定了，這裡另開一個 PHP 來跑，把它指到不能寫的 /proc（小鹿 2027-01-01）
+    // 刪不掉：記一行 log（有檔名、沒有路徑），上傳照常成功，也照臉的位置裁。找臉程式把暫存檔換成同名的資料夾，unlink 就一定失敗
+    public function test_temp_photo_that_cannot_be_removed_is_logged_and_upload_still_works(): void
+    {
+        $this->faceTool('{"faces":1,"x":50,"y":35}', 0, 'rm "$1"; mkdir "$1"');
+        Log::spy();
+        [, $y] = $this->upload($this->photo(600, 1800, 300, 630, 50));
+        $this->assertEqualsWithDelta(300, $y, 10);
+        $left = glob($this->tmp() . '/face-*');
+        $this->assertCount(1, $left);
+        Log::shouldHaveReceived('warning')->once()->with('找臉用的暫存照片刪不掉：' . basename($left[0]));
+    }
+
+    public function test_leftovers_older_than_an_hour_are_cleaned_and_new_ones_are_kept(): void
+    {
+        $this->faceTool('{"faces":1,"x":50,"y":50}');
+        mkdir($this->tmp(), 0755, true);
+        foreach (['face-old.jpg' => 3700, 'face-new.jpg' => 3500, 'other.txt' => 9999] as $f => $age) {
+            touch($this->tmp() . '/' . $f, time() - $age);
+        }
+        $this->upload($this->photo(600, 900, 300, 450, 50));
+        $this->assertSame(['face-new.jpg', 'other.txt'], array_map('basename', glob($this->tmp() . '/*')));
+        $this->assertSame('700', decoct(fileperms($this->tmp()) & 0777), '原本開太大的權限會收回來');
+    }
+
+    // 暫存資料夾建不起來或不能寫（暫存空間滿也一樣）：退回預設位置，不可以變成上傳失敗，也不可以改放到系統的 /tmp
     public function test_unwritable_temp_folder_falls_back_to_default_crop(): void
     {
         $this->faceTool('{"faces":1,"x":50,"y":90}');
-        $this->photo(600, 1200, 300, 150, 50);
-        file_put_contents($this->dir . '/run.php', '<?php
-            require ' . var_export(base_path('vendor/autoload.php'), true) . ';
-            $app = require ' . var_export(base_path('bootstrap/app.php'), true) . ';
-            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-            config(["loveuno.face.python" => $argv[2], "loveuno.face.script" => $argv[3], "logging.default" => "null"]);
-            try { echo sys_get_temp_dir(), " ", md5(App\Support\AvatarImage::fromUploadWithFace($argv[1])); }
-            catch (Throwable $e) { echo "例外 ", get_class($e), " ", $e->getMessage(); }');
-        $run = function (string $tmp, string $py, string $file = 'up.jpg'): string {
-            $p = new \Symfony\Component\Process\Process([PHP_BINARY, '-d', 'sys_temp_dir=' . $tmp, $this->dir . '/run.php', $this->dir . '/' . $file, $py, $this->dir . '/face.sh'], null, ['TMPDIR' => $tmp]);
-            $p->run();
+        $shared = glob(sys_get_temp_dir() . '/face*');
+        foreach (['/proc/no-such-place', '/proc'] as $dir) { // /proc：連 root 都不能在裡面建檔
+            config(['loveuno.face.tmp' => $dir]);
+            $this->assertEqualsWithDelta(90, $this->upload($this->photo(600, 1200, 300, 150, 50))[1], 10, $dir);
+        }
+        $this->assertFileDoesNotExist($this->dir . '/seen.jpg');
+        $this->assertSame($shared, glob(sys_get_temp_dir() . '/face*'));
+    }
 
-            return trim($p->getOutput());
-        };
-        $default = str_replace($this->dir, '', $run($this->dir, '/no/such'));
-        $found = str_replace($this->dir, '', $run($this->dir, '/bin/sh'));
-        $this->assertMatchesRegularExpression('/^ [0-9a-f]{32}$/', $default);
-        $this->assertNotSame($default, $found, '對照：暫存能寫時真的有照臉的位置裁');
-        $this->assertSame('/proc' . $default, $run('/proc', '/bin/sh'));
-
-        // 原圖壞掉：照舊是 RuntimeException（畫面說「這個檔案讀不出來」），不會被當成找臉失敗吃掉
+    // 原圖壞掉：照舊是 RuntimeException（畫面說「這個檔案讀不出來」），不會被當成找臉失敗吃掉
+    public function test_broken_photo_is_still_an_error(): void
+    {
+        $this->faceTool('{"faces":1,"x":50,"y":50}');
         file_put_contents($this->dir . '/bad.jpg', 'not an image');
-        $this->assertStringStartsWith($this->dir . ' 例外 RuntimeException', $run($this->dir, '/bin/sh', 'bad.jpg'));
+        $this->expectException(\RuntimeException::class);
+        \App\Support\AvatarImage::fromUploadWithFace($this->dir . '/bad.jpg');
     }
 
     public function test_available_only_when_the_tool_is_installed(): void
