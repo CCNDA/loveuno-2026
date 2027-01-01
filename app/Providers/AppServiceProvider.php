@@ -14,7 +14,14 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // AWS 簡訊（App\Support\Sms）：不自動重試，免得逾時其實寄出了又寄一次
+        $this->app->singleton(\Aws\PinpointSMSVoiceV2\PinpointSMSVoiceV2Client::class, fn () => new \Aws\PinpointSMSVoiceV2\PinpointSMSVoiceV2Client([
+            'version' => '2022-03-31',
+            'region' => config('loveuno.sms.aws_region'),
+            'credentials' => ['key' => (string) config('loveuno.sms.aws_key'), 'secret' => (string) config('loveuno.sms.aws_secret')],
+            'retries' => 0,
+            'http' => ['connect_timeout' => 10, 'timeout' => 20],
+        ]));
     }
 
     public function boot(): void

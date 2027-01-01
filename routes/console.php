@@ -22,6 +22,14 @@ Artisan::command('beta:prune-audits', function () {
 })->purpose('公測寫入紀錄 beta_audits 只留 N 天');
 Schedule::command('beta:prune-audits')->dailyAt('03:40');
 
+// 簡訊寄送紀錄（sms_sends：簡訊編號、回應代碼，沒有號碼）只留 Sms::KEEP_DAYS 天
+Artisan::command('sms:prune-sends', function () {
+    $days = \App\Support\Sms::KEEP_DAYS;
+    $n = \Illuminate\Support\Facades\DB::table('sms_sends')->where('created_at', '<', now()->subDays($days))->delete();
+    $this->info("刪掉 {$n} 筆超過 {$days} 天的簡訊寄送紀錄");
+})->purpose('簡訊寄送紀錄只留 N 天');
+Schedule::command('sms:prune-sends')->dailyAt('03:45');
+
 // 日記／代禱的草稿只留當天（熊叔叔 2026-12-01「但都是維持當天」）：過了半夜把昨天以前的清掉。
 // 就算這支沒跑，寫日記頁也只會帶出今天存的（DiaryDraft::today）。
 Artisan::command('diaries:purge-drafts', function () {

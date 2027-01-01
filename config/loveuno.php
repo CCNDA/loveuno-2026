@@ -60,6 +60,12 @@ return [
         'driver' => env('SMS_DRIVER', 'log'),
         'twsms_username' => env('TWSMS_USERNAME'),
         'twsms_password' => env('TWSMS_PASSWORD'),
+        // 哪些國碼改走 AWS End User Messaging（App\Support\Sms::awsOrigins）；空的＝全部走台灣簡訊
+        // 🔴 +1 要等手機認證頁有「同意收簡訊」方塊（美加電信規定）才可以加
+        'aws_origination' => env('SMS_AWS_ORIGINATION', ''),
+        'aws_region' => env('SMS_AWS_REGION', 'ap-northeast-1'),
+        'aws_key' => env('SMS_AWS_KEY'),       // 只給 sms-voice:SendTextMessage 的金鑰，不跟照片那組共用
+        'aws_secret' => env('SMS_AWS_SECRET'),
     ],
 
     // Web Push 的 VAPID 金鑰（php artisan push:vapid 產生、寫進 .env；沒有就不送推播）

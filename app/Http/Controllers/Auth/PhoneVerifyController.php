@@ -79,7 +79,7 @@ class PhoneVerifyController extends Controller
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         // 先寄簡訊再寫資料庫：寄不出去就不動狀態（舊站也是這個順序）
-        $result = Sms::send(Phone::toTwsms($phone), sprintf('CCNDA簡訊：愛諾園手機認證碼 %s，%d 分鐘內有效。', $code, self::CODE_MINUTES), self::CODE_MINUTES * 60);
+        $result = Sms::sendCode($phone, $code, self::CODE_MINUTES, $user->id);
         if (! $result['ok']) {
             throw ValidationException::withMessages(['phone' => $result['message']]);
         }
