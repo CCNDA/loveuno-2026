@@ -43,6 +43,8 @@ class PhoneVerifyController extends Controller
             'minutes' => self::CODE_MINUTES,
             'contact' => config('loveuno.contact_email'),
             'helpSms' => config('loveuno.help_sms_number'),
+            'wechat' => config('loveuno.help_wechat'),
+            'wechatPhone' => $user->wechatPhone(), // 已經申請微信認證、等同工核對的號碼
             // 公測期間同工在舊站後台查人，所以從舊站搬來的會員給舊站編號
             'memberNo' => $user->legacy_id ?: $user->id,
         ]);
@@ -91,6 +93,32 @@ class PhoneVerifyController extends Controller
         ])->save();
 
         return redirect()->route('phone.notice')->with('status', sprintf('認證碼已經用簡訊寄到 %s，%d 分鐘內有效。', $phone, self::CODE_MINUTES));
+    }
+
+    // 中國認證（熊叔叔 2027-01-01 TG）：大陸手機常收不到簡訊，改成記下號碼、不寄簡訊，請會員用綁定那支手機的微信加協會微信、
+    // 傳會員編號來，同工核對後在後台手動通過。只給還沒認證（或過期）的 +86 號碼用；這裡不會讓任何人通過認證。
+    public function wechat(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        if ($user->phone_verified_at !== null) {
+            return redirect()->route('verify.index');
+        }
+        if ((string) $request->input('phone_country') !== '86') {
+            throw ValidationException::withMessages(['phone_country' => '微信認證是給中國大陸（+86）的手機用的，請先把國碼選成中國大陸。']);
+        }
+        [$phone, $error] = Phone::normalize('86', (string) $request->input('phone'));
+        if ($phone !== null && ! preg_match('/^\+86-1\d{10}$/', $phone)) { // 同工要拿這個號碼去對微信，打錯就對不上
+            [$phone, $error] = [null, '中國大陸的手機號碼是 1 開頭的 11 碼，請再看一次。'];
+        }
+        if ($phone === null) {
+            throw ValidationException::withMessages(['phone' => $error]);
+        }
+        if (User::where('phone', $phone)->whereKeyNot($user->id)->exists()) {
+            throw ValidationException::withMessages(['phone' => '這支手機已經用在別的帳號了。如果是您本人的，請寫信跟我們聯繫。']);
+        }
+        $user->forceFill(['phone_pending' => $phone, 'phone_code_hash' => null, 'phone_code_expires_at' => null, 'phone_code_attempts' => 0])->save();
+
+        return redirect()->route('phone.notice');
     }
 
     public function verify(Request $request): RedirectResponse

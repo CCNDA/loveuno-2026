@@ -424,26 +424,42 @@ class AdminMemberTest extends TestCase
         $this->assertStringContainsString("return confirm('確定要' + (k.value === 'hold' ? '停用' : '停權') + '這位會員嗎？')", $html);
     }
 
-    // 公測期間：舊站還停著的會員，新站後台不能解除（熊叔叔 2026-12-02 選乙；小布審 6e7a1f8）
-    public function test_cannot_unsuspend_while_legacy_site_still_suspends(): void
+    // 開站後（2027-01-01）：舊站帶過來的停權／停用，在新站後台解除（舊站後台只能看、同步停掉，沒有別的地方可以解除）
+    public function test_can_unsuspend_member_suspended_by_legacy_site(): void
     {
         $admin = $this->admin();
-        $u = $this->member('舊站停用的人');
-        $u->forceFill(['legacy_id' => 1012345, 'legacy_status' => -12, 'suspended_at' => now(), 'suspended_reason' => '舊站原因',
-            'suspend_kind' => 'hold', 'suspend_prev_active' => true, 'is_active' => false])->save();
+        foreach ([-12 => 'hold', -2 => 'ban', -1 => null] as $legacy => $kind) {
+            $u = $this->member('舊站停的人' . abs($legacy));
+            $u->forceFill(['legacy_id' => 1012300 + abs($legacy), 'legacy_status' => $legacy, 'suspended_at' => now(), 'suspended_reason' => '舊站原因',
+                'suspend_kind' => $kind, 'suspend_prev_active' => null, 'is_active' => false])->save();
+            $this->assertTrue($u->fresh()->legacyBlocked());
 
-        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertOk()
-            ->assertSee('這裡不能解除')->assertDontSee(route('admin.members.unsuspend', $u), false);
-        $this->actingAs($admin)->post("/admin/members/{$u->id}/unsuspend")->assertRedirect(route('admin.members.show', $u))
-            ->assertSessionHas('status', fn ($s) => str_contains($s, '請先到舊站後台解除'));
-        $this->assertNotNull($u->fresh()->suspended_at, '沒有被解除');
-        $this->assertSame(0, AdminAction::where('action', 'unsuspend')->count(), '沒有留下解除紀錄');
+            $this->actingAs($admin)->get(route('admin.members.show', $u))->assertOk()
+                ->assertSee('從舊站帶過來的狀態')->assertDontSee('公測期間')->assertSee(route('admin.members.unsuspend', $u), false);
+            $this->actingAs($admin)->post("/admin/members/{$u->id}/unsuspend")->assertRedirect(route('admin.members.show', $u))
+                ->assertSessionHas('status', fn ($s) => str_contains($s, '已經解除停權'));
+            $f = $u->fresh();
+            $this->assertNull($f->suspended_at);
+            $this->assertTrue($f->is_active);
+            $this->assertSame(2, (int) $f->legacy_status);
+            $this->assertFalse($f->legacyBlocked());
+            $log = AdminAction::where('action', 'unsuspend')->where('user_id', $u->id)->sole();
+            $this->assertSame($legacy, $log->detail['was_legacy_status'], '舊站原值留在紀錄裡');
+        }
+    }
 
-        // 舊站解除後（同步把 legacy_status 變回正的），或新站自己停的（legacy_status 一直是正的）：照常可以解除
-        $u->forceFill(['legacy_status' => 2])->save();
-        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee(route('admin.members.unsuspend', $u), false);
-        $this->actingAs($admin)->post("/admin/members/{$u->id}/unsuspend")->assertRedirect();
+    // 一般會員、沒登入的人不能解除；新站自己停的，舊站狀態不動
+    public function test_unsuspend_needs_admin_and_keeps_normal_legacy_status(): void
+    {
+        $u = $this->member('新站停的人');
+        $u->forceFill(['legacy_id' => 1012399, 'legacy_status' => 4, 'suspended_at' => now(), 'suspended_reason' => '測試', 'is_active' => false])->save();
+        $this->post("/admin/members/{$u->id}/unsuspend");
+        $this->actingAs($this->member('路人'))->post("/admin/members/{$u->id}/unsuspend");
+        $this->assertNotNull($u->fresh()->suspended_at, '不是管理員，解除不了');
+
+        $this->actingAs($this->admin())->post("/admin/members/{$u->id}/unsuspend")->assertRedirect();
         $this->assertNull($u->fresh()->suspended_at);
+        $this->assertSame(4, (int) $u->fresh()->legacy_status);
     }
 
     // 管理員不用過手機認證就能進後台（熊叔叔 2026-12-02「手機認證要直接放行」）；一般會員照舊要

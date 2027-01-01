@@ -96,11 +96,11 @@
         <p>已認證（{{ $member->phone_verified_at->shown()->format('Y/n/j') }}@if ($member->phone_manual_at)，管理員手動通過@endif）。</p>
     @else
         @php($pbag = $errors->getBag('phone'))
-        <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@endif</p>
+        <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@endif @if ($member->wechatPhone())他申請用<strong>微信認證</strong>。@endif</p>
         @if ($phoneOwner ?? null)
             <p class="notice" role="note">注意：這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>）。號碼不能重複，手動通過的話只會通過認證，不會把這個號碼記成他的。請先確認是不是同一個人開了兩個帳號。</p>
         @endif
-        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上、或他還沒填過號碼，請他先到認證頁填。</p>
+        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；中國大陸手機用微信的，要確認那個微信綁定的就是這支號碼；對不上、或他還沒填過號碼，請他先到認證頁填。</p>
         <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要手動通過這位會員的手機認證嗎？')">
             @csrf
             <div class="field">
@@ -121,7 +121,7 @@
 @endif
 @if ($member->legacy_profile_hidden)
     {{-- 舊站交友檔案沒完成或本人關閉（熊叔叔 2026-12-12 TG 甲） --}}
-    <p class="hint">舊站交友檔案沒完成或本人關閉了，跟舊站一樣對其他會員隱藏：不出現在列表、推薦、好友，個人頁別人打不開。他在舊站把檔案填完或按「開啟檔案」，下次同步就會出現；舊站「沒填完」的，在新版把基本資料填完也會出現（本人關閉的不會）。</p>
+    <p class="hint">舊站交友檔案沒完成或本人關閉了，跟舊站一樣對其他會員隱藏：不出現在列表、推薦、好友，個人頁別人打不開。舊站「沒填完」的，他把基本資料填完就會出現；本人關閉的不會自動出現。</p>
 @endif
 
 @unless ($member->deleted_at || $member->is_admin)
@@ -131,20 +131,15 @@
         @php($kindLabel = $member->isOnHold() ? '停用' : '停權')
         <p>{{ $kindLabel }}中{{ $member->isOnHold() ? '（帳號有問題）' : '' }}，原因：{{ $member->suspended_reason !== '' ? $member->suspended_reason : '（沒有記錄）' }}。解除後就可以登入，別人也看得到他（如果{{ $kindLabel }}前他自己沒有暫停帳號）。</p>
         @if ($member->legacyBlocked())
-            {{-- 舊站還停著：這裡不給解除（解了會被同步停回去；熊叔叔 2026-12-02 選乙） --}}
-            <p class="hint">這是從舊站同步過來的狀態，舊站那邊還停著。公測期間請到舊站後台解除，大約 15 分鐘內會同步過來；這裡不能解除。</p>
-        @else
+            <p class="hint">這是開站時從舊站帶過來的狀態。解除前請先看原因和舊站的紀錄。</p>
+        @endif
             <form method="POST" action="{{ route('admin.members.unsuspend', $member) }}" onsubmit="return confirm('確定要解除這位會員的{{ $kindLabel }}嗎？')">
                 @csrf
                 <button type="submit" class="button">解除{{ $kindLabel }}</button>
             </form>
-        @endif
     @else
         @php($bag = $errors->getBag('suspend'))
         <p>兩種都是：不能登入（已經登入的會被登出）、別人看不到他的檔案和日記、不能傳紙條或送禮物給他。資料都留著，之後可以解除。差別在顯示的文字。</p>
-        @if ($member->legacy_id)
-            <p class="hint">公測期間新舊站並行：在這裡停用／停權<strong>不會</strong>寫回舊站，他還是可以登入舊站。要兩邊都停，請到舊站後台「會員搜尋」操作，15 分鐘內會同步到這裡。</p>
-        @endif
         <form method="POST" action="{{ route('admin.members.suspend', $member) }}" class="form" novalidate
               onsubmit="var k = this.querySelector('input[name=kind]:checked'); if (!k) { alert('請先選「停用」或「停權」'); return false; } return confirm('確定要' + (k.value === 'hold' ? '停用' : '停權') + '這位會員嗎？')">
             @csrf
