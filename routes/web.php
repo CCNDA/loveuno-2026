@@ -114,6 +114,7 @@ Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
     Route::get('/phone/verify', [PhoneVerifyController::class, 'show'])->name('phone.notice');
     Route::post('/phone/send', [PhoneVerifyController::class, 'send'])->middleware('throttle:10,60,phone-send')->name('phone.send');
     Route::post('/phone/verify', [PhoneVerifyController::class, 'verify'])->middleware('throttle:20,60,phone-verify')->name('phone.verify');
+    Route::post('/phone/wechat', [PhoneVerifyController::class, 'wechat'])->middleware('throttle:10,60,phone-wechat')->name('phone.wechat');
     Route::post('/phone/reset', [PhoneVerifyController::class, 'reset'])->name('phone.reset');
 });
 

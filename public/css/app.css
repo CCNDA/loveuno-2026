@@ -711,6 +711,8 @@ html.fs-large { font-size: 118.75%; }
 .auth-submit { width: 100%; border-radius: 24px; }
 .auth-links { margin: 32px 0 0; font-size: .85rem; }
 .auth-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.wechat-steps { margin: 16px 0; padding-left: 1.6em; text-align: left; }
+.wechat-steps li { margin: 0 0 10px; }
 .auth-serve { margin: 8px 0 0; font-size: .78rem; color: #666; text-align: center; }
 @media (min-width: 64rem) {
     .auth-page { grid-template-columns: minmax(0, 1fr) 480px; }
@@ -1888,6 +1890,32 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 .admin-notes li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .admin-note-meta { margin: 0; font-size: .85rem; color: var(--muted); }
 .admin-note-body { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+/* 後台會員頁（熊叔叔 2027-01-01「一直往下拉有點過長了」）：寬螢幕兩欄；管理動作一件一行，點開才有表單 */
+.member-cols section > h2 { margin-top: 1.25rem; }
+@media (min-width: 64rem) { .member-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 40px; align-items: start; } .member-side { grid-column: 2; grid-row: 1 / span 2; } }
+/* 短的資料一行排好幾項，超過 7 個字的自己一行（熊叔叔 2027-01-01「個人資料不用這樣拉下來，內容沒那麼長」） */
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 4px 16px; margin: 0 0 8px; }
+.fact-grid > div { display: flex; gap: 8px; align-items: baseline; }
+.fact-grid > .is-long { grid-column: 1 / -1; }
+.fact-grid dt { flex: none; font-size: .9rem; color: var(--muted); }
+.fact-grid dd { margin: 0; overflow-wrap: anywhere; }
+.member-id { display: flex; align-items: flex-start; gap: 16px; }
+.member-id > .report-meta { flex: 1; min-width: 0; }
+.member-id dd { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .member-id > :first-child { width: 56px; height: 56px; font-size: 1.4rem; } }
+.admin-folds { margin-top: 24px; }
+.admin-fold { border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 0 0 8px; }
+.admin-fold > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 48px; padding: 8px 16px; border-radius: 12px; cursor: pointer; list-style: none; }
+.admin-fold > summary::-webkit-details-marker { display: none; }
+.admin-fold > summary::before { content: "▸"; width: 1em; color: var(--button); }
+.admin-fold[open] > summary::before { content: "▾"; }
+.admin-fold > summary:hover { background: var(--banner); }
+.admin-fold > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.admin-fold-title { font-weight: 700; }
+.admin-fold-state { color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
+.admin-fold-body { padding: 4px 16px 16px; }
+.admin-fold-body > :first-child { margin-top: 0; }
 
 /* 新會員開通三步（partials/onboarding-steps；2026-12-21） */
 .onboard-steps { display: flex; gap: 8px; justify-content: center; margin: 16px 0 4px; padding: 0; list-style: none; counter-reset: none; }

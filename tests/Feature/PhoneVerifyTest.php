@@ -275,4 +275,95 @@ class PhoneVerifyTest extends TestCase
         $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('0900-000-111')->assertDontSee('0981-454-265');
         $this->get('/faq')->assertOk()->assertSee('傳簡訊到協會手機 0900-000-111');
     }
+
+    // 中國認證（熊叔叔 2027-01-01）：不寄簡訊、不會自己通過，記下號碼等同工核對
+    public function test_wechat_request_stores_number_without_sms_or_verifying(): void
+    {
+        Http::fake();
+        $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertDontSee('用微信認證'); // 還沒試過簡訊：看不到、也不收
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345678'])->assertSessionHasErrors('phone');
+        $this->assertNull($u->fresh()->phone_pending);
+        $this->triedSms($u, '+86-13812345678');
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('用微信認證')->assertSee(route('phone.wechat'), false);
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345670'])->assertSessionHasErrors('phone'); // 沒寄過的另一支
+
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '886', 'phone' => '0912345678'])->assertSessionHasErrors('phone_country');
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '1381234567'])->assertSessionHasErrors('phone');
+        $this->assertNull($u->fresh()->phone_pending);
+
+        $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345678'])->assertRedirect(route('phone.notice'));
+        $f = $u->fresh();
+        $this->assertSame('+86-13812345678', $f->phone_pending);
+        $this->assertNull($f->phone_verified_at, '只是申請，沒有通過');
+        $this->assertNull($f->phone);
+        $this->assertSame('+86-13812345678', $f->wechatPhone());
+        Http::assertNothingSent();
+        $this->actingAs($f)->get('/phone/verify')->assertOk()->assertSee(config('loveuno.help_wechat'))->assertSee('+86-13812345678')->assertSee((string) $f->id);
+        $this->actingAs($f)->get('/members')->assertRedirect(route('phone.notice'));
+        $this->actingAs($f)->from('/phone/verify')->post('/phone/verify', ['code' => '000000'])->assertSessionHasErrors('code');
+
+        $this->actingAs($f)->post('/phone/reset')->assertRedirect(route('phone.notice'));
+        $this->assertNull($u->fresh()->wechatPhone());
+    }
+
+    public function test_wechat_number_already_used_or_verified_member(): void
+    {
+        User::factory()->create(['phone' => '+86-13812345678', 'phone_verified_at' => now()]);
+        $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345678'])->assertSessionHasErrors('phone');
+        $ok = User::factory()->create(['phone' => '+886912000111', 'phone_verified_at' => now()]);
+        $this->actingAs($ok)->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345679'])->assertRedirect(route('verify.index'));
+        $this->assertNull($ok->fresh()->phone_pending);
+    }
+
+    // 後台手動通過：換成這次申請的號碼（認證過期、換了號碼的人也是）
+    public function test_admin_approves_wechat_request(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        foreach ([null, '+86-13900000001'] as $i => $old) {
+            $u = User::factory()->create(['phone' => $old, 'phone_verified_at' => null]);
+            $new = '1381234567' . $i;
+            $this->triedSms($u, '+86-' . $new);
+            $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => $new])->assertRedirect(route('phone.notice'));
+            $this->actingAs($admin)->get("/admin/members/{$u->id}")->assertOk()->assertSee('微信認證')->assertSee('+86-' . $new);
+            $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => '微信核對'])->assertRedirect();
+            $f = $u->fresh();
+            $this->assertSame('+86-' . $new, $f->phone);
+            $this->assertNotNull($f->phone_verified_at);
+            $this->assertNull($f->phone_pending);
+        }
+    }
+
+    // 剛寄第一次看不到微信；同一支大陸手機寄第二次、或認證碼過期才出現；台灣號碼一直沒有
+    public function test_wechat_button_only_after_sms_really_failed(): void
+    {
+        foreach (['+86-13812345678' => true, '0912345678' => false] as $phone => $mainland) {
+            $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+            $u->forceFill(['phone_pending' => $phone, 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->addMinutes(5)])->save();
+            $this->triedSms($u, $phone, 1);
+            $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('輸入認證碼')->assertDontSee('用微信認證');
+            $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345678'])->assertSessionHasErrors('phone');
+
+            $this->triedSms($u, $phone, 1);
+            $r = $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('輸入認證碼');
+            $mainland ? $r->assertSee('用微信認證')->assertSee('value="13812345678"', false) : $r->assertDontSee('用微信認證');
+        }
+
+        // 只寄過一次，但 10 分鐘過了還沒認證成功
+        $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+        $u->forceFill(['phone_pending' => '+86-13812345671', 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->subMinute()])->save();
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('寄認證碼')->assertSee('用微信認證');
+        $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345671'])->assertRedirect(route('phone.notice'))->assertSessionHasNoErrors();
+        $this->assertSame('+86-13812345671', $u->fresh()->wechatPhone());
+    }
+
+    private function triedSms(User $u, string $phone, int $times = 2): void
+    {
+        for ($i = 0; $i < $times; $i++) {
+            \Illuminate\Support\Facades\RateLimiter::hit('phone-send-day:' . $u->id, 86400);
+            \Illuminate\Support\Facades\RateLimiter::hit('phone-send-number:' . $phone, 86400);
+        }
+    }
 }

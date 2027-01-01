@@ -126,8 +126,10 @@ Schedule::command('members:inactive-stages')->dailyAt('04:30')->withoutOverlappi
 
 // 愛諾園現況統計（熊叔叔 2026-12-20；Asana 1221684498503589）：整套查詢約 15 秒，每天算一次存檔，前台 /stats、後台 /admin/stats 只讀檔。
 // 05:20：在舊站全量同步（台北 03:37）之後
-Artisan::command('stats:snapshot', function () {
-    $s = \App\Services\SiteStats::snapshot();
+Artisan::command('stats:snapshot {--public : 連前台 /stats 那份一起換（每月最後一天的排程用）}', function () {
+    $s = \App\Services\SiteStats::snapshot((bool) $this->option('public'));
     $this->info('現況統計已更新：活躍交友會員 ' . $s['members']['total'] . ' 人');
 })->purpose('算一次愛諾園現況統計（前台 /stats、後台 /admin/stats 用）');
 Schedule::command('stats:snapshot')->dailyAt('05:20')->withoutOverlapping(30);
+// 前台 /stats 每月最後一天換一次（熊叔叔 2027-01-01）：23:50 算，整天的資料都算進去
+Schedule::command('stats:snapshot --public')->lastDayOfMonth('23:50')->withoutOverlapping(30);

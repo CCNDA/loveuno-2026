@@ -278,8 +278,10 @@ class SiteStatsTest extends TestCase
     public function test_snapshot_is_scheduled_daily_after_sync(): void
     {
         $events = collect(app(Schedule::class)->events())->filter(fn ($e) => str_contains($e->command ?? '', 'stats:snapshot'));
-        $this->assertCount(1, $events);
-        $this->assertSame('20 5 * * *', $events->first()->expression);
+        $this->assertCount(2, $events);
+        [$public, $daily] = $events->partition(fn ($e) => str_contains($e->command, '--public'));
+        $this->assertSame(['20 5 * * *'], $daily->pluck('expression')->values()->all());
+        $this->assertSame(['50 23 ' . now()->daysInMonth . ' * *'], $public->pluck('expression')->values()->all(), '前台那份：每月最後一天 23:50');
     }
 
     public function test_chart_entrance_motion_is_gated_and_only_on_stats_pages(): void
@@ -388,7 +390,7 @@ class SiteStatsTest extends TestCase
                 $this->assertStringNotContainsString($no, $html, '前台不放：' . $no);
             }
         }
-        $this->assertSame($a, $b, '同一個月公開頁一個字都不變');
+        $this->assertSame($a, $b, '每天的排程不動公開頁，一個字都不變');
         $pub = SiteStats::latestPublic();
         $this->assertSame(SiteStats::PUBLIC_KEYS, array_keys($pub), '公開檔只存公開欄位');
         foreach (['note_reply', 'gift_back', 'logins', 'top10', 'got_gift'] as $k) {
@@ -504,29 +506,33 @@ class SiteStatsTest extends TestCase
         $this->assertStringContainsString('弟兄 <b>15</b>（25%）', $pie, '15／60，不是 13／60');
     }
 
-    // 小鹿 12/20 第二輪：每天的快照相鄰兩份只差一人時，跨過取整邊界就看得出那一人。前台改成每月一份：
-    // 同一個月裡每天排程照算（後台用），公開那份不動；下個月第一次排程才換
-    public function test_public_numbers_change_only_once_a_month(): void
+    // 小鹿 12/20 第二輪：每天的快照相鄰兩份只差一人時，跨過取整邊界就看得出那一人，所以前台不能每天換。
+    // 熊叔叔 2027-01-01：每月最後一天更新一次 → 只有 --public 那次換；每天 05:20（含月底當天、跨月第一天）只更新後台
+    public function test_public_numbers_change_only_on_the_month_end_run(): void
     {
-        $this->travelTo(now()->setDate(2026, 12, 3)->setTime(5, 20));
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 50));
         foreach (range(1, 22) as $i) {
             $this->member('女', 32);
         }
-        SiteStats::snapshot();
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
         $a = $this->get(route('stats'))->assertOk()->getContent();
         $this->assertStringContainsString('<td>20</td>', $a);
+        $this->assertStringContainsString('每月最後一天更新，這次是 2026/12/31', $a);
 
-        $this->travelTo(now()->addDay());
-        $this->member('女', 32);    // 23 人：取整會跳到 25，但公開那份這個月不換
-        SiteStats::snapshot();
-        $this->assertSame(23, SiteStats::latest()['members']['total'], '後台每天照算');
-        $this->assertSame($a, $this->get(route('stats'))->assertOk()->getContent(), '同一個月公開頁不變');
+        $this->member('女', 32);    // 23 人：取整會跳到 25
+        $file = SiteStats::latestPublic();
+        foreach ([[2027, 1, 1], [2027, 1, 2], [2027, 1, 31]] as [$y, $m, $d]) {
+            $this->travelTo(now()->setDate($y, $m, $d)->setTime(5, 20));
+            $this->artisan('stats:snapshot')->assertSuccessful();
+            $this->assertSame(23, SiteStats::latest()['members']['total'], '後台每天照算');
+            $this->assertSame($file, SiteStats::latestPublic(), "$y/$m/$d 05:20 前台不換");
+        }
 
-        $this->travelTo(now()->setDate(2027, 1, 1)->setTime(5, 20));
-        SiteStats::snapshot();
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
         $c = $this->get(route('stats'))->assertOk()->getContent();
-        $this->assertStringContainsString('<td>25</td>', $c, '下個月第一次排程才換成新的');
-        $this->assertStringContainsString('每月更新一次，這次是 2027/1/1', $c);
+        $this->assertStringContainsString('<td>25</td>', $c, '月底那次才換成新的');
+        $this->assertStringContainsString('每月最後一天更新，這次是 2027/1/31', $c);
     }
 
     public function test_phone_reminder_skips_a_gender_with_no_members(): void

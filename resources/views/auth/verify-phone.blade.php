@@ -34,6 +34,28 @@
         @csrf
         <button type="submit" class="link-button">{{ $changing ? '不換了（原本的號碼還是認證過的）' : '號碼打錯了，或要重寄認證碼' }}</button>
     </form>
+    @if ($smsFailed && ! $changing && str_starts_with($pending, '+86-'))
+        <h2>一直收不到簡訊？</h2>
+        <form method="POST" action="{{ route('phone.wechat') }}">
+            @csrf
+            <input type="hidden" name="phone_country" value="86">
+            <input type="hidden" name="phone" value="{{ \App\Support\Phone::split($pending)[1] }}">
+            <p id="wechat-hint" class="hint">中國大陸的手機可以改用微信認證。這要等我們人工核對，會比簡訊慢。</p>
+            <button type="submit" class="button button-secondary" aria-describedby="wechat-hint">用微信認證</button>
+        </form>
+    @endif
+@elseif ($wechatPhone)
+    <h2>用微信認證（中國大陸手機）</h2>
+    <p>您要認證的手機：<strong>{{ $wechatPhone }}</strong></p>
+    <ol class="wechat-steps">
+        <li>請用<strong>綁定這支手機號碼</strong>的微信，加我們的微信：<strong>{{ $wechat }}</strong></li>
+        <li>加好之後，把您的會員編號 <strong>{{ $memberNo }}</strong> 傳給我們。</li>
+        <li>我們核對後，會幫您完成認證。完成後再打開愛諾園，就可以繼續。</li>
+    </ol>
+    <form method="POST" action="{{ route('phone.reset') }}" class="phone-reset">
+        @csrf
+        <button type="submit" class="link-button">號碼打錯了，或想改用簡訊認證</button>
+    </form>
 @else
     <form method="POST" action="{{ route('phone.send') }}" class="form" novalidate>
         @csrf
@@ -47,6 +69,11 @@
             @error('phone')<p id="phone-error" class="field-error">{{ $message }}</p>@enderror
         </div>
         <button type="submit" class="button">寄認證碼</button>
+        @if ($smsFailed && ! $changing)
+            <h2>一直收不到簡訊？</h2>
+            <p id="wechat-hint" class="hint">中國大陸的手機可以改用微信認證：國碼選中國大陸、填剛才那支手機號碼，再按下面這顆。這要等我們人工核對，會比簡訊慢。</p>
+            <button type="submit" formaction="{{ route('phone.wechat') }}" class="button button-secondary" aria-describedby="wechat-hint">用微信認證</button>
+        @endif
     </form>
 @endif
 

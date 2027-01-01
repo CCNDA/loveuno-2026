@@ -15,7 +15,8 @@ class SiteStats
     public const FILE = 'site-stats.json';
 
     /**
-     * 前台那份：每月第一次排程時從當天的整份挑出公開欄位另存，整個月不變（小鹿 12/20 第二輪：每天更新的話，
+     * 前台那份：每月最後一天 23:50 的排程（stats:snapshot --public）從當天的整份挑出公開欄位另存，到下個月底都不變
+     * （熊叔叔 2027-01-01「每月最後一天更新一次」；原本是每月第一次排程換）。只有這一次會換，每天 05:20 那次只更新後台（小鹿 12/20 第二輪：每天更新的話，
      * 知道「這兩天只有一個人變動」的人能從數字跳動推回那個人；改成一個月一份，並且只放人口組成這類不隨單一互動跳動的數字）。
      * 回應比例、最近登入這種「個人行為」的數字不公開，只在後台。
      */
@@ -207,22 +208,21 @@ class SiteStats
         ];
     }
 
-    public static function snapshot(): array
+    /** $public＝true（每月最後一天那次）才換前台那份；前台還沒有檔案時也會先產生一份 */
+    public static function snapshot(bool $public = false): array
     {
         $data = self::compute();
         $disk = Storage::disk('local');
         $disk->put(self::FILE, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 
-        // 前台那份一個月換一次：還沒有、或上一份不是這個月算的才換
-        $pub = self::latestPublic();
-        if ($pub === null || substr((string) $pub['computed_at'], 0, 7) !== substr((string) $data['computed_at'], 0, 7)) {
+        if ($public || self::latestPublic() === null) {
             $disk->put(self::PUBLIC_FILE, json_encode(array_intersect_key($data, array_flip(self::PUBLIC_KEYS)), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
         }
 
         return $data;
     }
 
-    /** 前台用：這個月的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
+    /** 前台用：最近一次月底的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
     public static function latestPublic(): ?array
     {
         $disk = Storage::disk('local');
