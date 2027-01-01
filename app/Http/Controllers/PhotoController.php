@@ -46,7 +46,7 @@ class PhotoController extends Controller
         ], ['photo' => '照片']);
 
         try {
-            $jpeg = AvatarImage::fromUpload($request->file('photo')->getRealPath(), $cfg['w'], $cfg['h']);
+            $jpeg = AvatarImage::fromUploadWithFace($request->file('photo')->getRealPath(), $cfg['w'], $cfg['h']);
         } catch (RuntimeException) {
             return back()->withErrors(['photo' => '這個檔案讀不出來，請換一張照片試試看。'], 'photo');
         }
