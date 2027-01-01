@@ -8,14 +8,14 @@
 {{-- 公開統計（熊叔叔 2026-12-20「前台只顯示數據」；Asana 1221684498503589）：只放數字，不放解讀。
      每格少於 10 人寫「少於 10」、為了保護別格而遮的寫「不公開」；人數取到 5 的倍數；
      圖的長度、角度只用顯示出來的數字（Chart::cell）。
-     讀的是每月一份的公開檔（SiteStats::latestPublic），只有人口組成和每年總數；回應比例、最近登入這種個人行為的數字只在後台（小鹿 12/20 第二輪）。 --}}
+     讀的是每月最後一天換一次的公開檔（SiteStats::latestPublic），只有人口組成和每年總數；回應比例、最近登入這種個人行為的數字只在後台（小鹿 12/20 第二輪）。 --}}
 @php($S = \App\Services\SiteStats::class)
 @php($B = \App\Support\Chart::class)
 <h1>愛諾園現況</h1>
 @if (! $s)
-    <p>統計資料準備中，請明天再來看看。</p>
+    <p>統計資料準備中，每月最後一天更新，請月底過後再來看看。</p>
 @else
-    <p class="meta">每月更新一次，這次是 {{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；人數四捨五入到 5 的倍數；少於 10 人的格子不寫數字，為了不讓別格被算出來而遮的寫「不公開」。</p>
+    <p class="meta">每月最後一天更新，這次是 {{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；人數四捨五入到 5 的倍數；少於 10 人的格子不寫數字，為了不讓別格被算出來而遮的寫「不公開」。</p>
 
     <section aria-labelledby="st-members">
         <h2 id="st-members">活躍交友會員</h2>

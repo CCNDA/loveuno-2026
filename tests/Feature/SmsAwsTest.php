@@ -152,6 +152,9 @@ class SmsAwsTest extends TestCase
         config(['loveuno.sms.aws_origination' => '49=LoveUno,44=愛諾園']);
         $home()->assertSee('第 2 項，國碼 +44')->assertDontSee('44=愛諾園')->assertSee('照舊走台灣簡訊')->assertDontSee('金鑰沒有設定');
 
+        config(['loveuno.sms.aws_origination' => '49=LoveUno,0']); // 單獨一個 0 也是寫錯，不可以當成沒寫
+        $home()->assertSee('（第 2 項）');
+
         // 把金鑰誤貼進這一格：畫面和日誌都不可以出現原文
         config(['loveuno.sms.aws_origination' => '49=LoveUno,,FakeSecret+Pasted/Here,44=Fake Secret']);
         $home()->assertSee('（第 3 項）')->assertSee('（第 4 項，國碼 +44）')->assertDontSee('Fake');
