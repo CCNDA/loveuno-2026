@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\Phone;
 use App\Support\Points;
 use App\Support\Sms;
+use App\Support\SmsConsent;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -75,6 +76,12 @@ class PhoneVerifyController extends Controller
             throw ValidationException::withMessages(['phone' => '這支手機已經用在別的帳號了。如果是您本人的，請寫信跟我們聯繫。']);
         }
 
+        // 美國、加拿大的號碼要先勾同意才寄（放在記次數前面：忘了勾不會少一次機會）
+        $consentNeeded = SmsConsent::needed($country);
+        if ($consentNeeded && ! $request->boolean('sms_consent')) {
+            throw ValidationException::withMessages(['sms_consent' => '美國、加拿大的手機，請先勾選「我同意用簡訊寄認證碼」，我們才能寄。']);
+        }
+
         // 先記次數再寄（寄簡訊要等最久 20 秒，同時送很多個請求也只會寄出上限那麼多封）：
         // 同一個帳號 60 秒一次、一天 5 次；同一支號碼一天 3 次（不能拿來轟炸別人的手機）
         foreach ([['phone-send-min:' . $user->id, 1, 60], ['phone-send-day:' . $user->id, 5, 86400], ['phone-send-number:' . $phone, 3, 86400]] as [$key, $max, $decay]) {
@@ -86,6 +93,10 @@ class PhoneVerifyController extends Controller
         // 這個會員對這支號碼試了幾次（簡訊商退回也算），微信認證看這個
         RateLimiter::hit(self::triesKey($user, $phone), 86400);
         Cache::put('phone-tried:' . $user->id, $phone, 86400);
+
+        if ($consentNeeded) { // 寄之前就記：寄失敗也是同意過的
+            SmsConsent::record($user, $phone, $changing ? 'web:/center/account' : 'web:/phone/verify');
+        }
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         // 先寄簡訊再寫資料庫：寄不出去就不動狀態（舊站也是這個順序）

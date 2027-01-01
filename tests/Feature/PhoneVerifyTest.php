@@ -448,4 +448,86 @@ class PhoneVerifyTest extends TestCase
         }
         \Illuminate\Support\Facades\Cache::put('phone-tried:' . $u->id, $phone, 86400);
     }
+
+    // ── 美國、加拿大簡訊同意（0.51.13）──
+    public function test_us_number_needs_consent_before_anything_is_sent(): void
+    {
+        $u = $this->newMember();
+        Log::spy();
+        foreach ([[], ['sms_consent' => '0'], ['sms_consent' => '']] as $extra) {
+            $this->actingAs($u)->post('/phone/send', ['phone_country' => '1', 'phone' => '2025550123'] + $extra)->assertSessionHasErrors('sms_consent');
+        }
+        Log::shouldNotHaveReceived('info');
+        $this->assertNull($u->fresh()->phone_pending);
+        $this->assertDatabaseCount('sms_consents', 0);
+
+        // 忘了勾不算次數：補勾馬上就能寄（不會被 60 秒一次擋住）
+        $this->travelTo(now()->startOfSecond());
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '1', 'phone' => '202-555-0123', 'sms_consent' => '1'])
+            ->assertSessionHasNoErrors()->assertRedirect('/phone/verify');
+        Log::shouldHaveReceived('info')->once()->withArgs(fn ($m, $ctx = []) => ($ctx['mobile'] ?? null) === '12025550123');
+        $this->assertDatabaseHas('sms_consents', ['user_id' => $u->id, 'phone' => '+1-2025550123', 'source' => 'web:/phone/verify',
+            'text_version' => \App\Support\SmsConsent::TEXT_VERSION, 'created_at' => now()->toDateTimeString()]);
+    }
+
+    public function test_every_send_needs_its_own_consent(): void
+    {
+        $u = $this->newMember();
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '1', 'phone' => '2025550123', 'sms_consent' => '1'])->assertSessionHasNoErrors();
+        $this->post('/phone/reset');
+        $this->travel(2)->minutes();
+        $this->get('/phone/verify')->assertSee('name="sms_consent"', false)->assertDontSee('value="1" checked', false); // 重寄時又是沒勾
+        $this->post('/phone/send', ['phone_country' => '1', 'phone' => '2025550123'])->assertSessionHasErrors('sms_consent');
+        $this->post('/phone/send', ['phone_country' => '1', 'phone' => '2025550123', 'sms_consent' => '1'])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('sms_consents', 2);
+    }
+
+    public function test_other_countries_send_without_consent_and_leave_no_record(): void
+    {
+        foreach ([['886', '0912345678'], ['852', '91234567'], ['61', '412345678']] as [$country, $phone]) {
+            $this->actingAs($this->newMember())->post('/phone/send', ['phone_country' => $country, 'phone' => $phone])->assertSessionHasNoErrors();
+        }
+        $this->actingAs($this->newMember())->post('/phone/send', ['phone' => '0987654321'])->assertSessionHasNoErrors(); // 沒送國碼＝台灣
+        $this->assertDatabaseCount('sms_consents', 0);
+    }
+
+    public function test_consent_box_is_unchecked_with_required_disclosures_on_both_forms(): void
+    {
+        $member = User::factory()->create(['phone' => '0911222333', 'phone_verified_at' => now()]);
+        Profile::create(['user_id' => $member->id, 'gender' => '女', 'birth_year' => 1990]);
+        foreach ([[$this->newMember(), '/phone/verify'], [$member, route('center.account', absolute: false)]] as [$u, $url]) {
+            $html = $this->actingAs($u)->get($url)->assertOk()->getContent();
+            $this->assertSame(1, preg_match('/<input id="sms_consent"[^>]*>/', $html, $m), $url);
+            $this->assertStringNotContainsString('checked', $m[0]);
+            foreach (['Message and data rates may apply.', 'One message per verification request.', 'Reply STOP to opt out.', '/terms#sms', '/privacy#sms', '中華基督教網路發展協會'] as $need) {
+                $this->assertStringContainsString($need, $html, $url);
+            }
+        }
+        foreach (['/terms', '/privacy'] as $url) {
+            $this->get($url)->assertOk()->assertSee('id="sms"', false)->assertSee('verification codes');
+        }
+    }
+
+    public function test_changing_to_us_number_needs_consent_and_reopens_the_panel(): void
+    {
+        $u = User::factory()->create(['phone' => '0911222333', 'phone_verified_at' => now(), 'password' => Hash::make('secret-pass-1')]);
+        Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990]);
+        $url = route('center.account', absolute: false);
+        $data = ['phone_country' => '1', 'phone' => '2025550123', 'current_password' => 'secret-pass-1'];
+        $this->actingAs($u)->from($url)->followingRedirects()->post('/phone/send', $data)->assertSee('id="sms_consent-error"', false)
+            ->assertSeeInOrder(['id="phone-edit"', 'data-open="1"'], false);
+        $this->actingAs($u)->post('/phone/send', $data + ['sms_consent' => '1'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('sms_consents', ['user_id' => $u->id, 'source' => 'web:/center/account']);
+        $this->assertSame('0911222333', $u->fresh()->phone);
+    }
+
+    public function test_consents_are_deleted_with_the_account(): void
+    {
+        $u = $this->newMember();
+        \App\Support\SmsConsent::record($u, '+1-2025550123', 'web:/phone/verify');
+        $keep = $this->newMember();
+        \App\Support\SmsConsent::record($keep, '+1-2025550124', 'web:/phone/verify');
+        \App\Support\AccountDeleter::delete($u, '測試', $u);
+        $this->assertSame([$keep->id], \Illuminate\Support\Facades\DB::table('sms_consents')->pluck('user_id')->all());
+    }
 }

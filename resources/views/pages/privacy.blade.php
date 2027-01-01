@@ -18,6 +18,16 @@
         <li>身份認證的資料：職業 Email、身分證明文件和教會週報的照片。照片只有管理員看得到，審核完就會刪掉。</li>
     </ul>
 
+    <h2 id="sms">手機簡訊</h2>
+    <ul>
+        <li>我們只用簡訊寄手機認證碼，您每按一次「寄認證碼」寄一則，不會寄廣告。</li>
+        <li>您的號碼只會交給幫我們寄簡訊的電信服務商，用來寄這則認證碼。號碼和同意紀錄不會賣給或分享給其他人做行銷。</li>
+        <li>美國、加拿大的手機，要先勾選同意才會寄。我們會記下您同意的時間、號碼、在哪一頁同意；註銷帳號時一起刪掉。</li>
+    </ul>
+    <div lang="en">
+        <p>SMS (US and Canada): we send one-time verification codes only, one message per request, and no marketing messages. Your phone number is shared only with the carrier service that delivers the code. Phone numbers and SMS consent records are never sold or shared with third parties for marketing. We keep the date, time, number and page of each consent, and delete them when you delete your account.</p>
+    </div>
+
     <h2>誰看得到</h2>
     <ul>
         <li>交友檔案、公開的日記、相簿和通過審核的大頭照：登入的會員看得到。不公開的日記只有您自己看得到。</li>

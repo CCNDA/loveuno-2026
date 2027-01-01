@@ -68,6 +68,7 @@
                    aria-describedby="phone-hint @error('phone') phone-error @enderror" @error('phone') aria-invalid="true" @enderror>
             @error('phone')<p id="phone-error" class="field-error">{{ $message }}</p>@enderror
         </div>
+        @include('partials.sms-consent')
         <button type="submit" class="button">寄認證碼</button>
         @if ($smsFailed && ! $changing)
             <h2>一直收不到簡訊？</h2>

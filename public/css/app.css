@@ -2039,3 +2039,15 @@ main.auth-card .button-secondary:focus-visible { background: #f6eff2; color: var
 @keyframes chart-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .chart-go, .chart-go * { animation: none !important; } }
 @media print { .chart-go, .chart-go * { animation: none !important; } }
+
+/* 美國、加拿大手機的簡訊同意（partials/sms-consent）：國碼選 +1 才顯示；不支援 :has() 的瀏覽器一律顯示 */
+.sms-consent { margin: 0 0 20px; padding: 14px 16px; border: 1px solid #8c857b; border-radius: 4px; background: #fff; }
+.sms-consent p { margin: 0 0 8px; }
+.sms-consent p:last-child { margin-bottom: 0; }
+.sms-consent-title { font-weight: 700; }
+.sms-consent-check { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.sms-consent-check input { flex: none; width: 24px; height: 24px; margin: 2px 0 0; }
+.sms-consent-check label { margin: 0; font-weight: 400; cursor: pointer; }
+@supports selector(:has(*)) {
+    form:not(:has(select[name="phone_country"] option[value="1"]:checked)) .sms-consent { display: none; }
+}
