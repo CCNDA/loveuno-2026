@@ -73,7 +73,7 @@ return [
     'face' => [
         'python' => env('LOVEUNO_FACE_PYTHON', '/opt/loveuno-face/venv/bin/python'),
         'script' => env('LOVEUNO_FACE_SCRIPT', '/opt/loveuno-face/face_focus.py'),
-        'tmp' => storage_path('app/private/face-tmp'), // 找臉用的暫存照片，用完就刪；只有網站帳號能讀
+        'timeout' => 15, // 秒；超過就不等，用預設焦點
     ],
 
     // 名錄公開的機構清單（每天同步教會，自我介紹選教會用；熊叔叔 11/6 決定 #11 甲）
