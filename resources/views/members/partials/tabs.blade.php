@@ -84,14 +84,9 @@
             @endif
         </div>
     @endif
-    @php($love = \App\Support\LoveHistory::displayRows($p->love_history))
+    @php($love = \App\Support\LoveHistory::display($p->love_history))
     @if (! empty($love))
-        <h3 class="profile-subtitle" id="love-title">戀愛履歷</h3>
-        <dl class="profile-list profile-list-qa" aria-labelledby="love-title">
-            @foreach ($love as [$q, $a])
-                <div><dt>{{ $q }}</dt><dd>{!! nl2br(e($a)) !!}</dd></div>
-            @endforeach
-        </dl>
+        @include('members.partials.love-history', ['love' => $love])
     @endif
     @if (! $p->hasIntroduction() && empty($love))
         <p>這位會員還沒有寫自我介紹。</p>

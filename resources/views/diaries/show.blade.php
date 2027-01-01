@@ -15,7 +15,9 @@
 </section>
 @endif
 {{-- 單篇日記用跟日記牆一樣的卡片（.wall-card：頭像、名字、日期在上，白底圓角），不再是一路排下來的純文字 --}}
-<article class="diary wall-card diary-single" id="d{{ $diary->id }}">
+{{-- 有照片的版面（熊叔叔 2027-01-01 看過對照圖選「照這樣改」）：直式、正方形在電腦上照片在左、文字在右；橫式和手機照片在最上面。
+     HTML 的順序一律是標題、內文、照片（讀屏先聽到標題），畫面上的位置用 app.css 的 .photo-side／.photo-top 排 --}}
+<article class="diary wall-card diary-single{{ $photo ? ' has-photo photo-' . $photo['layout'] : '' }}" id="d{{ $diary->id }}">
     <header class="wall-card-head">
         @include('partials.avatar', ['user' => $diary->user])
         <div>
@@ -43,11 +45,11 @@
     </header>
     <h1>{{ \App\Support\LuEmoji::title($diary->title) }}</h1>
     <div class="diary-body">{!! nl2br(\App\Support\LuEmoji::rich($diary->body)) !!}</div>
-    @if ($diary->imageVisibleTo(auth()->user()))
+    @if ($photo)
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
         <a class="diary-image-link" href="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), false) }}" data-zoom-href>
-            <img class="diary-image" src="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), true) }}"
-                 alt="{{ $diary->user->name }} 這篇日記附的照片（點了放大看原圖）" loading="lazy">
+            <img class="diary-image" src="{{ $photo['url'] }}" @if ($photo['width']) width="{{ $photo['width'] }}" height="{{ $photo['height'] }}" @endif
+                 alt="{{ $diary->user->name }} 這篇日記附的照片（點了放大看原圖）">
         </a>
     @endif
     @include('diaries.partials.interact', ['d' => $diary, 'from' => 'show'])
