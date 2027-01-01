@@ -69,14 +69,14 @@ final class PhotoUrl
         return self::thumb($diary->image_path, 960, false) ?? $fallback;
     }
 
-    // 日記附圖的站內路由（會檢查權限、做縮圖、記下縮圖的寬高）
+    // 日記附圖的站內路由（會檢查權限、做縮圖）
     public static function diaryRoute(Diary $diary, bool $medium): string
     {
         return route('diaries.image', $diary) . '?v=' . $diary->image_updated_at?->timestamp . ($medium ? '&s=m' : '');
     }
 
     // 單篇日記頁的附圖：網址、寬高、怎麼排。side＝照片在左（直式、正方形），top＝照片在最上面（橫式）。
-    // 還不知道寬高（舊照片第一次有人看）：先排 top，網址給站內路由，路由做好縮圖就記下寬高，下一次打開就排對了
+    // 還不知道寬高（舊照片第一次有人看）：先排 top，網址給站內路由，路由做好縮圖，下一次打開就排對了
     /** @return array{url:string,width:?int,height:?int,layout:string}|null */
     public static function diaryPhoto(Diary $diary, ?User $viewer): ?array
     {

@@ -191,9 +191,6 @@ final class PhotoStore
         } catch (Throwable) {
             // 存不了（磁碟滿、權限）不影響這一次回應
         }
-        if (! $crop) {
-            self::rememberThumbSize($cache, @getimagesizefromstring($jpeg)); // 裁成正方形的本來就知道寬高，不用記
-        }
         self::pushThumb($cache, $jpeg, $size, $crop);
 
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
@@ -215,46 +212,22 @@ final class PhotoStore
     }
 
     // 縮圖的寬高 [寬, 高]；還不知道回 null。單篇日記頁要先知道照片是直的還是橫的，才排得出版面、頁面也不會先跳一下。
-    // 記在縮圖旁邊的小檔（<key 去掉 .jpg>.wh，內容像 960x720），不動資料庫；thumbs:prune 只刪 .jpg，這個檔留著。
-    // 以前做好的縮圖沒有這個檔：本機還有縮圖就讀標頭補上；本機沒有（被清掉、還沒做過）回 null，等站內路由做好縮圖就有了。
+    // 直接讀本機那張縮圖的檔頭，不另外記一份：沒有第二份資料，就不會跟縮圖對不起來、也不會在照片刪掉以後留著。
+    // 本機沒有縮圖（還沒做過、被 thumbs:prune 清掉）或剛好寫到一半：回 null，這一次走站內路由，做好縮圖下次就知道了。
     /** @return array{0:int,1:int}|null */
     public static function thumbSize(?string $path, int $size, bool $crop): ?array
     {
         if ($path === null || $path === '') {
             return null;
         }
-        $key = self::thumbKey($path, $size, $crop);
         try {
-            $disk = Storage::disk('local');
-            $file = self::thumbSizeFile($key);
-            if ($disk->exists($file) && preg_match('/^([1-9]\d{0,4})x([1-9]\d{0,4})$/', trim((string) $disk->get($file)), $m)) {
-                return [(int) $m[1], (int) $m[2]];
-            }
-
-            return $disk->exists($key) ? self::rememberThumbSize($key, @getimagesize($disk->path($key))) : null;
+            $file = Storage::disk('local')->path(self::thumbKey($path, $size, $crop));
+            $info = is_file($file) ? @getimagesize($file) : false; // 看完檔案還在、讀的時候剛好被刪：回 false
         } catch (Throwable) {
             return null;
         }
-    }
 
-    /** @return array{0:int,1:int}|null */
-    private static function rememberThumbSize(string $key, array|false $info): ?array
-    {
-        if (! $info || $info[0] < 1 || $info[1] < 1) {
-            return null;
-        }
-        try {
-            Storage::disk('local')->put(self::thumbSizeFile($key), $info[0] . 'x' . $info[1]);
-        } catch (Throwable) {
-            // 存不了：下次再算
-        }
-
-        return [$info[0], $info[1]];
-    }
-
-    private static function thumbSizeFile(string $key): string
-    {
-        return substr($key, 0, -4) . '.wh';
+        return $info && $info[0] > 0 && $info[1] > 0 ? [$info[0], $info[1]] : null;
     }
 
     private static function thumbMarker(string $key): string
@@ -449,7 +422,7 @@ final class PhotoStore
             try {
                 Storage::disk('avatars')->delete($key);
                 // 本機那張也刪：留著的話 thumbs:push-r2 可能又把它推上去（小布 12/24 審查）
-                Storage::disk('local')->delete([self::thumbMarker($key), self::thumbSizeFile($key), $key]);
+                Storage::disk('local')->delete([self::thumbMarker($key), $key]);
             } catch (Throwable) {
                 // 刪不掉：記號檔留著，網址照給（權限檢查已經擋住看不到的人）
             }

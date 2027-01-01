@@ -367,7 +367,7 @@ class PhotoThumbTest extends TestCase
         $ib = getimagesizefromstring($b['bytes']);
         $this->assertSame([480, 480], [$ia[0], $ia[1]]);
         $this->assertSame([480, 240], [$ib[0], $ib[1]]);
-        $this->assertCount(2, array_filter(Storage::disk('local')->allFiles('thumbs'), fn ($f) => str_ends_with($f, '.jpg')));
+        $this->assertCount(2, Storage::disk('local')->allFiles('thumbs'));
     }
 
     // 縮圖快取上限（Asana 1220767466375779）：超過就從最舊的刪到上限以下；沒超過不動；鎖檔不碰

@@ -11,7 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
-// 單篇日記有照片的版面（熊叔叔 2027-01-01「照這樣改」）：直式、正方形 side，橫式 top；寬高記在縮圖旁邊的小檔
+// 單篇日記有照片的版面（熊叔叔 2027-01-01「照這樣改」）：直式、正方形 side，橫式 top；寬高直接讀縮圖的檔頭
 class DiaryPhotoLayoutTest extends TestCase
 {
     use RefreshDatabase;
@@ -76,29 +76,66 @@ class DiaryPhotoLayoutTest extends TestCase
         $this->assertStringNotContainsString('has-photo', $html);
     }
 
-    // 以前做好的縮圖沒有寬高小檔：本機還有縮圖就讀出來補上；縮圖被清掉以後小檔還在；檔案壞掉當作不知道；刪照片一起刪
-    public function test_size_file_is_backfilled_survives_prune_and_is_forgotten(): void
+    // 寬高只從本機的縮圖讀，不另外留檔：沒有縮圖、縮圖被清掉、刪了照片、檔案寫到一半都當作不知道，不會猜錯
+    public function test_size_is_read_from_the_thumb_itself_and_leaves_no_extra_file(): void
     {
         Storage::fake('local');
         Storage::fake('avatars');
+        $local = Storage::disk('local');
+        $size = fn () => PhotoStore::thumbSize('diary/old.jpg', 960, false);
         $key = PhotoStore::thumbKey('diary/old.jpg', 960, false);
-        $wh = substr($key, 0, -4) . '.wh';
-        $this->assertNull(PhotoStore::thumbSize('diary/old.jpg', 960, false));
+        $this->assertNull($size());
         $this->assertNull(PhotoStore::thumbSize(null, 960, false));
-        Storage::disk('local')->put($key, $this->jpeg(400, 700));
-        $this->assertSame([400, 700], PhotoStore::thumbSize('diary/old.jpg', 960, false));
-        Storage::disk('local')->assertExists($wh);
+
+        $jpeg = $this->jpeg(600, 900);
+        $local->put($key, $jpeg);
+        $this->assertSame([600, 900], $size());
+        $this->assertSame([$key], $local->allFiles('thumbs'), '不留第二份檔案');
+
+        // 寫到一半：每一種長度都只會是「不知道」或正確的寬高，不會讀出別的數字
+        foreach (range(0, strlen($jpeg) - 1, 7) as $n) {
+            $local->put($key, substr($jpeg, 0, $n));
+            $this->assertContains($size(), [null, [600, 900]], "前 {$n} bytes");
+        }
+        $local->put($key, '這不是圖片');
+        $this->assertNull($size());
+
+        $local->put($key, $jpeg);
         PhotoStore::pruneThumbs(0);
-        Storage::disk('local')->assertMissing($key);
-        $this->assertSame([400, 700], PhotoStore::thumbSize('diary/old.jpg', 960, false));
-        Storage::disk('local')->put($wh, '0x"onload=');
-        $this->assertNull(PhotoStore::thumbSize('diary/old.jpg', 960, false));
-        Storage::disk('local')->put($wh, '400x700');
+        $this->assertNull($size());
+        $local->put($key, $jpeg);
         PhotoStore::forgetThumbs('diary/old.jpg');
-        Storage::disk('local')->assertMissing($wh);
+        $this->assertNull($size());
+        $this->assertSame([], $local->allFiles('thumbs'));
     }
 
-    // 縮圖已經在 R2、本機沒有寬高：這一次走站內路由（才會補記），知道寬高以後才直接給 R2 網址
+    // 縮圖被清掉：那一次走站內路由重做，再打開就排對；換照片、刪照片以後舊照片什麼都不留
+    public function test_pruned_then_reopened_and_replace_or_remove_leaves_nothing(): void
+    {
+        Storage::fake('local');
+        Storage::fake('avatars');
+        Storage::disk('avatars')->put('diary/a.jpg', $this->jpeg(600, 900));
+        $d = $this->diary('diary/a.jpg');
+        $this->actingAs($d->user)->get(PhotoUrl::diaryRoute($d, true))->assertOk();
+        $this->assertStringContainsString('photo-side', $this->page($d));
+        PhotoStore::pruneThumbs(0);
+        $this->assertStringContainsString('photo-unknown', $this->page($d));
+        $this->actingAs($d->user)->get(PhotoUrl::diaryRoute($d, true))->assertOk();
+        $this->assertStringContainsString('photo-side', $this->page($d));
+
+        $form = ['title' => '標題', 'body' => '內文', 'visibility' => 'public'];
+        $this->actingAs($d->user)->put(route('diaries.update', $d), $form + ['image' => \Illuminate\Http\UploadedFile::fake()->image('b.jpg', 900, 600)])->assertRedirect();
+        $this->assertSame([], Storage::disk('local')->allFiles('thumbs'));
+        $d->refresh();
+        $this->assertNotSame('diary/a.jpg', $d->image_path);
+        $this->actingAs($d->user)->get(PhotoUrl::diaryRoute($d, true))->assertOk();
+        $this->assertStringContainsString('photo-top photo-full', $this->page($d));
+        $this->actingAs($d->user)->put(route('diaries.update', $d), $form + ['remove_image' => 1])->assertRedirect();
+        $this->assertSame([], Storage::disk('local')->allFiles('thumbs'));
+        $this->assertStringNotContainsString('has-photo', $this->page($d->fresh()));
+    }
+
+    // 縮圖已經在 R2、本機沒有寬高：這一次走站內路由（才會做本機縮圖），知道寬高以後才直接給 R2 網址
     public function test_r2_photo_goes_through_route_until_size_is_known(): void
     {
         Storage::fake('local');
