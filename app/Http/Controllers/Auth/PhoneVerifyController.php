@@ -45,6 +45,7 @@ class PhoneVerifyController extends Controller
             'helpSms' => config('loveuno.help_sms_number'),
             'wechat' => config('loveuno.help_wechat'),
             'wechatPhone' => $user->wechatPhone(), // 已經申請微信認證、等同工核對的號碼
+            'smsTried' => RateLimiter::attempts('phone-send-day:' . $user->id) > 0, // 一天內寄過認證碼的人才看得到微信認證
             // 公測期間同工在舊站後台查人，所以從舊站搬來的會員給舊站編號
             'memberNo' => $user->legacy_id ?: $user->id,
         ]);
@@ -95,8 +96,9 @@ class PhoneVerifyController extends Controller
         return redirect()->route('phone.notice')->with('status', sprintf('認證碼已經用簡訊寄到 %s，%d 分鐘內有效。', $phone, self::CODE_MINUTES));
     }
 
-    // 中國認證（熊叔叔 2027-01-01 TG）：大陸手機常收不到簡訊，改成記下號碼、不寄簡訊，請會員用綁定那支手機的微信加協會微信、
-    // 傳會員編號來，同工核對後在後台手動通過。只給還沒認證（或過期）的 +86 號碼用；這裡不會讓任何人通過認證。
+    // 中國認證（熊叔叔 2027-01-01 TG；同日「如果收不到簡訊的才另外處理」）：先寄簡訊，大陸手機收不到的才走這條。
+    // 記下號碼、不寄簡訊，請會員用綁定那支手機的微信加協會微信、傳會員編號來，同工核對後在後台手動通過。
+    // 只給還沒認證（或過期）的 +86 號碼用；這裡不會讓任何人通過認證。
     public function wechat(Request $request): RedirectResponse
     {
         $user = $request->user();
@@ -115,6 +117,10 @@ class PhoneVerifyController extends Controller
         }
         if (User::where('phone', $phone)->whereKeyNot($user->id)->exists()) {
             throw ValidationException::withMessages(['phone' => '這支手機已經用在別的帳號了。如果是您本人的，請寫信跟我們聯繫。']);
+        }
+        // 一天內這個帳號寄過、這支號碼也寄過，才算「試過簡訊」（次數是 send() 記的，寄失敗也算）
+        if (RateLimiter::attempts('phone-send-day:' . $user->id) < 1 || RateLimiter::attempts('phone-send-number:' . $phone) < 1) {
+            throw ValidationException::withMessages(['phone' => '請先按「寄認證碼」試試看，收不到簡訊再用微信認證。']);
         }
         $user->forceFill(['phone_pending' => $phone, 'phone_code_hash' => null, 'phone_code_expires_at' => null, 'phone_code_attempts' => 0])->save();
 
