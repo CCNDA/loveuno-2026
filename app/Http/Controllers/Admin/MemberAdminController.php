@@ -88,7 +88,7 @@ class MemberAdminController extends Controller
                 ->where('d.user_id', $user->id)->orderByDesc('d.id')->first(['d.created_at', 'd.deleted_by', 'a.name as by_name']),
             'suspendReasons' => self::SUSPEND_REASONS,
             // 會員在認證頁填的號碼已經是別的帳號認證過的：手動通過時不會設成他的號碼，先讓管理員看到（小布 2026-12-02 審查）
-            'phoneOwner' => $user->phone === null && filled($user->phone_pending)
+            'phoneOwner' => ($user->phone === null || $user->wechatPhone()) && filled($user->phone_pending)
                 ? User::where('phone', $user->phone_pending)->whereKeyNot($user->id)->first(['id', 'name']) : null,
             'maritalOptions' => array_merge(ProfileOptions::MARITAL, ProfileOptions::MARITAL_ADMIN),
         ]);
@@ -146,13 +146,14 @@ class MemberAdminController extends Controller
             // 這個號碼已經是別的帳號認證過的就不設（號碼不能重複），只通過認證。
             $set = [];
             $taken = false;
-            if ($fresh->phone === null && filled($fresh->phone_pending)) {
+            // 微信認證的（wechatPhone）同工核對的是這次填的號碼：認證過期、換了號碼的人，也要換成新填的
+            if (($fresh->phone === null || $fresh->wechatPhone()) && filled($fresh->phone_pending)) {
                 $taken = User::where('phone', $fresh->phone_pending)->whereKeyNot($fresh->id)->exists();
                 if (! $taken) {
                     $set = ['phone' => $fresh->phone_pending, 'phone_pending' => null];
                 }
             }
-            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $fresh->phone ?? $fresh->phone_pending, 'phone_set' => $set !== []]);
+            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $set['phone'] ?? $fresh->phone ?? $fresh->phone_pending, 'phone_set' => $set !== []]);
             $user->forceFill($set + ['phone_verified_at' => now(), 'phone_manual_at' => now()])->save();
 
             return $taken ? 'taken' : 'ok';
@@ -168,21 +169,19 @@ class MemberAdminController extends Controller
 
     public function unsuspend(Request $request, User $user): RedirectResponse
     {
-        // 公測期間（新舊站並行）：舊站還停著的（legacy_status < 0）不能在這裡解除。這裡解了，下次同步又會照舊站停回去，
-        // 兩邊狀態也會不一致。要解除請到舊站後台，15 分鐘內同步過來（熊叔叔 2026-12-02 選乙；小布同日審查）。
-        // 舊站「兩年沒登入關閉」不算（不會被同步停回去；2026-12-07）
-        if ($user->legacyBlocked() && $user->suspended_at !== null) {
-            return $this->back($user, '這位會員在舊站還是停用／封鎖中，請先到舊站後台解除，大約 15 分鐘內會同步到新版。這裡沒有更動。');
-        }
-
+        // 舊站帶過來的停權／停用（legacy_status < 0）也在這裡解除：2027-01-01 開站後舊站後台只能看、同步永久停掉，
+        // 沒有別的地方可以解除（原本公測期間擋在這裡、要到舊站解除；熊叔叔 2026-12-02 選乙，只適用並行期間）
         $done = DB::transaction(function () use ($request, $user) {
             $fresh = User::whereKey($user->id)->lockForUpdate()->first();
             if ($fresh->suspended_at === null) {
                 return false;
             }
             $active = $fresh->suspend_prev_active ?? true; // 停權前會員自己有沒有關「啟用帳號」
-            AdminAction::record($request->user(), $user, 'unsuspend', ['was_reason' => $fresh->suspended_reason, 'restore_active' => $active]);
-            $user->forceFill([
+            // 舊站狀態原值記在紀錄裡；解除後改成 2（舊站「正常」），不然他解除了還會被當成舊站停權中（現況統計也不會算他）
+            $legacy = $fresh->legacyBlocked() ? (int) $fresh->legacy_status : null;
+            AdminAction::record($request->user(), $user, 'unsuspend', ['was_reason' => $fresh->suspended_reason, 'restore_active' => $active]
+                + ($legacy !== null ? ['was_legacy_status' => $legacy] : []));
+            $user->forceFill(($legacy !== null ? ['legacy_status' => 2] : []) + [
                 'suspended_at' => null, 'suspended_reason' => '', 'suspend_kind' => null, 'suspend_prev_active' => null, 'is_active' => $active,
             ])->save();
 
