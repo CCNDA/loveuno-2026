@@ -45,10 +45,12 @@ class FaceFocus
             return null;
         }
         $j = json_decode(trim($p->getOutput()), true);
-        if (! is_array($j) || ! is_numeric($j['x'] ?? null) || ! is_numeric($j['y'] ?? null)) { // 小鹿 11/6：先確認是數字再收
+        // 結果要完整才收：真的有臉、x 和 y 都是 0～100 的數字。不合理的不夾成 0 或 100，當作沒找到、用預設位置（小鹿 2027-01-01）
+        $ok = fn ($v): bool => (is_int($v) || is_float($v)) && $v >= 0 && $v <= 100;
+        if (! is_array($j) || ! is_int($j['faces'] ?? null) || $j['faces'] < 1 || ! $ok($j['x'] ?? null) || ! $ok($j['y'] ?? null)) {
             return null;
         }
 
-        return [max(0, min(100, (int) $j['x'])), max(0, min(100, (int) $j['y']))];
+        return [(int) $j['x'], (int) $j['y']];
     }
 }

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\LoveStory;
 use App\Models\Profile;
 use App\Models\User;
+use App\Support\FaceFocus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
@@ -143,6 +145,46 @@ class PhotoFaceCropTest extends TestCase
         }
     }
 
+    // 結果不完整或不合理：不猜、不夾到邊邊，當作沒找到。愛的見證用同一支（檔名那條路），也一樣
+    public function test_unreasonable_results_are_ignored(): void
+    {
+        $this->photo(600, 1200, 300, 150, 50);
+        $file = $this->dir . '/up.jpg';
+        foreach (['{"faces":0,"x":50,"y":90}', '{"faces":1,"x":999,"y":-1}', '{"faces":1,"x":50,"y":101}', '{"faces":1,"x":-1,"y":50}', '{"x":50,"y":90}',
+            '{"faces":"1","x":50,"y":90}', '{"faces":1,"x":"50","y":90}', '{"faces":1,"x":true,"y":90}', '{"faces":1,"x":50}', '[1,50,90]', '5'] as $json) {
+            $this->faceTool($json);
+            $this->assertNull(FaceFocus::findInImage('x'), $json);
+            $this->assertNull(FaceFocus::find($file), $json);
+        }
+        $this->faceTool('{"faces":1,"x":999,"y":-1}');
+        $this->assertEqualsWithDelta(90, $this->upload($this->photo(600, 1200, 300, 150, 50))[1], 10, '上傳照預設位置裁');
+
+        foreach (['{"faces":1,"x":0,"y":100}' => [0, 100], '{"faces":3,"x":12.6,"y":50}' => [12, 50]] as $json => $want) {
+            $this->faceTool($json);
+            $this->assertSame($want, FaceFocus::findInImage('x'), $json);
+        }
+    }
+
+    public function test_love_story_keeps_focus_empty_when_the_result_is_unreasonable(): void
+    {
+        $this->faceTool('{"faces":1,"x":999,"y":-1}');
+        $u = User::factory()->create();
+        Profile::create(['user_id' => $u->id, 'gender' => '男', 'birth_year' => 1990]);
+        $w = User::factory()->create();
+        Profile::create(['user_id' => $w->id, 'gender' => '女', 'birth_year' => 1990]);
+        $send = function (string $title) use ($u, $w): LoveStory {
+            $this->actingAs($u)->post(route('love-stories.store'), ['male_id' => $u->id, 'female_id' => $w->id, 'title' => $title, 'body' => str_repeat('感謝主', 20), 'photo' => $this->photo(600, 900, 300, 200, 50)])->assertSessionHasNoErrors();
+
+            return LoveStory::latest('id')->first();
+        };
+        $s = $send('第一篇');
+        $this->assertNotNull($s->photo_path);
+        $this->assertNull($s->photo_focus_x);
+        $this->assertNull($s->photo_focus_y);
+        $this->faceTool('{"faces":1,"x":40,"y":22}'); // 對照：合理的結果有存
+        $this->assertSame([40, 22], [(int) ($t = $send('第二篇'))->photo_focus_x, (int) $t->photo_focus_y]);
+    }
+
     // 圖比管線的緩衝區大很多、程式又不讀：不會卡住，也不會變成錯誤
     public function test_big_image_to_a_tool_that_does_not_read_it(): void
     {
@@ -171,8 +213,8 @@ class PhotoFaceCropTest extends TestCase
     public function test_available_only_when_the_tool_is_installed(): void
     {
         config(['loveuno.face.python' => '/no/such', 'loveuno.face.script' => '/no/such']);
-        $this->assertFalse(\App\Support\FaceFocus::available());
+        $this->assertFalse(FaceFocus::available());
         $this->faceTool('{}');
-        $this->assertTrue(\App\Support\FaceFocus::available());
+        $this->assertTrue(FaceFocus::available());
     }
 }
