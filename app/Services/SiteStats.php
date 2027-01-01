@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 // 愛諾園現況統計（熊叔叔 2026-12-20 TG「統計公開資料，針對交友網站現況公示分析」「前台只顯示數據，後台要顯示說明和經營提醒」；
 // Asana 1221684498503589）。
@@ -15,13 +16,30 @@ class SiteStats
     public const FILE = 'site-stats.json';
 
     /**
-     * 前台那份：每月第一次排程時從當天的整份挑出公開欄位另存，整個月不變（小鹿 12/20 第二輪：每天更新的話，
+     * 前台那份：每月最後一天 23:50 的排程（stats:snapshot --public）從當天的整份挑出公開欄位另存，到下個月底都不變
+     * （熊叔叔 2027-01-01「每月最後一天更新一次」；原本是每月第一次排程換）。只有這一次會換，每天 05:20 那次只更新後台（那次沒跑到才由 05:20 用月底的數字補發，見 publishMissed）（小鹿 12/20 第二輪：每天更新的話，
      * 知道「這兩天只有一個人變動」的人能從數字跳動推回那個人；改成一個月一份，並且只放人口組成這類不隨單一互動跳動的數字）。
      * 回應比例、最近登入這種「個人行為」的數字不公開，只在後台。
      */
     public const PUBLIC_FILE = 'site-stats-public.json';
 
+    /**
+     * 月底當天（05:20 或 23:50）算的公開數字，一個月一個檔：site-stats-month-end-2027-01.json。上個月的和這個月的候補分開，
+     * 這個月底早上先存候補時，上個月那份還在，前台檔壞了照樣救得回來（小鹿 1/1 第二輪第 2 點）。
+     * 23:50 那次沒跑到時，隔天起第一次排程用它補發。沒有這份就不補，絕不拿月中的數字頂上。
+     */
+    public const MONTH_END_PREFIX = 'site-stats-month-end-';
+
+    /** 月底的檔留幾個月（上個月一定要在；多留一個月方便對照） */
+    private const MONTH_END_KEEP = 3;
+
     public const PUBLIC_KEYS = ['computed_at', 'members', 'age', 'region', 'marital', 'yearly', 'love_stories'];
+
+    /** 每年總數列今年和前幾年 */
+    private const YEARS_BACK = 4;
+
+    /** 換檔時的鎖：每天那支和月底那支共用，手動跑也一樣要等 */
+    public const LOCK_FILE = 'site-stats.lock';
 
     public const MIN_CELL = 10;
 
@@ -81,6 +99,7 @@ class SiteStats
     /** 算一次全部數字（排程用；正式庫約 15 秒） */
     public static function compute(): array
     {
+        $at = now(); // 年份和「哪一天算的」都看這一刻，算到一半跨年、跨日也不會對不上
         $one = fn (string $sql) => (array) (DB::selectOne($sql) ?? []);
         $all = fn (string $sql) => array_map(fn ($r) => (array) $r, DB::select($sql));
         $byGender = function (array $rows, string $key = 'g'): array {
@@ -120,11 +139,11 @@ class SiteStats
         $maritalMap = collect($all("select case when p.marital = '未婚' then '未婚' when p.marital = '離婚' then '離婚' when p.marital = '喪偶' then '喪偶' else '其他或沒填' end k, count(*) n
             from users u join profiles p on p.user_id = u.id where " . self::ACTIVE . " and p.gender in ('男','女') group by k"))->keyBy('k');
 
-        $from = (int) date('Y') - 4;
+        $from = $at->year - self::YEARS_BACK;
         $gy = collect($all("select year(sent_on) y, count(*) gifts, count(distinct sender_id) senders from gifts where sent_on >= '$from-01-01' group by y"))->keyBy('y');
         $ny = collect($all("select year(created_at) y, count(*) notes from notes where created_at >= '$from-01-01' group by y"))->keyBy('y');
         $yearly = [];
-        for ($y = $from; $y <= (int) date('Y'); $y++) {
+        for ($y = $from; $y <= $at->year; $y++) {
             $yearly[] = ['year' => $y, 'gifts' => (int) ($gy[$y]['gifts'] ?? 0), 'notes' => (int) ($ny[$y]['notes'] ?? 0), 'senders' => (int) ($gy[$y]['senders'] ?? 0)];
         }
 
@@ -186,7 +205,7 @@ class SiteStats
         }
 
         return [
-            'computed_at' => now()->toIso8601String(),
+            'computed_at' => $at->toIso8601String(),
             'members' => $members,
             'logins' => array_map('intval', array_merge(['d7' => 0, 'd30' => 0, 'd90' => 0, 'd365' => 0], array_filter($logins, fn ($v) => $v !== null))),
             'age' => array_map(fn ($b) => ['band' => $b, 'm' => (int) ($ageMap[$b]['m'] ?? 0), 'f' => (int) ($ageMap[$b]['f'] ?? 0)], self::AGE_BANDS),
@@ -207,43 +226,262 @@ class SiteStats
         ];
     }
 
-    public static function snapshot(): array
+    /**
+     * $public＝true（每月最後一天 23:50 那次）才換前台那份；其他時候只更新後台，月底當天多留一份備用。
+     * 任何一個檔沒寫好就丟 RuntimeException，原本的檔不會動到。
+     */
+    public static function snapshot(bool $public = false): array
     {
         $data = self::compute();
-        $disk = Storage::disk('local');
-        $disk->put(self::FILE, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        $day = self::day($data);
+        self::write(self::FILE, $data);
 
-        // 前台那份一個月換一次：還沒有、或上一份不是這個月算的才換
-        $pub = self::latestPublic();
-        if ($pub === null || substr((string) $pub['computed_at'], 0, 7) !== substr((string) $data['computed_at'], 0, 7)) {
-            $disk->put(self::PUBLIC_FILE, json_encode(array_intersect_key($data, array_flip(self::PUBLIC_KEYS)), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        $open = array_intersect_key($data, array_flip(self::PUBLIC_KEYS));
+        if ($day->isLastOfMonth()) {
+            self::write(self::monthEndFile($day), $open);
+            self::pruneMonthEnds();
+        }
+        if ($public) {
+            self::write(self::PUBLIC_FILE, $open);
         }
 
         return $data;
     }
 
-    /** 前台用：這個月的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
-    public static function latestPublic(): ?array
+    /**
+     * 一次只讓一支指令算數字、換檔（小鹿 1/1 第三輪第 2 點）。用檔案鎖：程式中途被砍，系統會自己放開，不會卡住之後的排程。
+     * 等 $wait 秒還輪不到就丟 RuntimeException，什麼都不動。
+     */
+    public static function locked(callable $work, ?int $wait = null): mixed
     {
-        $disk = Storage::disk('local');
-        if (! $disk->exists(self::PUBLIC_FILE)) {
+        $wait ??= (int) config('loveuno.stats_lock_wait', 120);
+        $h = @fopen(Storage::disk('local')->path(self::LOCK_FILE), 'c');
+        if ($h === false) {
+            throw new RuntimeException('開不了鎖檔 ' . self::LOCK_FILE);
+        }
+        try {
+            for ($until = microtime(true) + $wait; ! flock($h, LOCK_EX | LOCK_NB); usleep(200000)) {
+                if (microtime(true) >= $until) {
+                    throw new RuntimeException("另一支現況統計還在跑，等了 {$wait} 秒，這次不跑");
+                }
+            }
+
+            return $work();
+        } finally {
+            fclose($h); // 關檔就放鎖；鎖檔留著（刪掉的話，兩支會各鎖各的）
+        }
+    }
+
+    /**
+     * 每天 05:20 先做：前台那份應該是上個月最後一天的。不是（那次沒跑到）或讀不到（檔案壞了），就用上個月底留的那份補上。
+     * 回 null＝本來就好好的、true＝補好了、false＝沒有上個月底的數字可以補（前台維持原樣，要通知人）；補的時候寫不進去丟 RuntimeException
+     */
+    public static function publishMissed(): ?bool
+    {
+        $want = now()->startOfMonth()->subDay();
+        $public = self::latestPublic();
+        if ($public !== null && self::day($public)->toDateString() >= $want->toDateString()) {
             return null;
         }
-        $data = json_decode((string) $disk->get(self::PUBLIC_FILE), true);
+        $kept = self::read(self::monthEndFile($want));
+        if ($kept === null || self::day($kept)->toDateString() !== $want->toDateString()) {
+            return false;
+        }
+        self::write(self::PUBLIC_FILE, array_intersect_key($kept, array_flip(self::PUBLIC_KEYS)));
 
-        return is_array($data) && isset($data['members']) ? $data : null;
+        return true;
+    }
+
+    public static function monthEndFile(\DateTimeInterface $day): string
+    {
+        return self::MONTH_END_PREFIX . $day->format('Y-m') . '.json';
+    }
+
+    private static function pruneMonthEnds(): void
+    {
+        $disk = Storage::disk('local');
+        $files = array_values(array_filter($disk->files(), fn ($f) => preg_match('/^' . self::MONTH_END_PREFIX . '\d{4}-\d{2}\.json$/', $f)));
+        rsort($files); // 檔名是年月，倒排就是新的在前
+        foreach (array_slice($files, self::MONTH_END_KEEP) as $old) {
+            $disk->delete($old);
+        }
+    }
+
+    /** 這份數字是哪一天算的（網站時區） */
+    private static function day(array $data): \Illuminate\Support\Carbon
+    {
+        return \Illuminate\Support\Carbon::parse($data['computed_at'])->timezone(config('app.timezone'));
+    }
+
+    /**
+     * 存一份數字：先寫暫存檔、讀回來一樣，才換掉正式的那個（同一個資料夾改名，不會有人讀到寫一半的）。
+     * 暫存檔每次名字不一樣，兩支同時寫也不會寫到同一個；出錯只刪自己這次的。
+     * 內容不完整、轉不成 JSON、磁碟滿、權限設不成、換不過去，都丟 RuntimeException，原本的檔照舊。
+     */
+    private static function write(string $file, array $data): void
+    {
+        if (! self::validFor($file, $data)) {
+            throw new RuntimeException("{$file}：算出來的數字不完整，沒有存");
+        }
+        $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if ($json === false) {
+            throw new RuntimeException("{$file}：轉不成 JSON（" . json_last_error_msg() . '），沒有存');
+        }
+        $disk = Storage::disk('local');
+        $tmp = $file . '.' . bin2hex(random_bytes(8)) . '.tmp';
+        $why = match (true) {
+            ! $disk->put($tmp, $json) || $disk->get($tmp) !== $json => '寫不進去',
+            ! self::readable($disk->path($tmp)) => '檔案權限設不成 0664',
+            ! $disk->move($tmp, $file) => '換不過去',
+            default => null,
+        };
+        if ($why !== null) {
+            $disk->delete($tmp);
+            throw new RuntimeException("{$file}：{$why}，沒有換");
+        }
+    }
+
+    /** 排程是 ubuntu、網站是 www-data：不受當時的 umask 影響，要網站讀得到才可以換上去。設完再看一次是不是真的 */
+    private static function readable(string $path): bool
+    {
+        if (! @chmod($path, 0664)) {
+            return false;
+        }
+        clearstatcache(true, $path);
+
+        return (@fileperms($path) & 0777) === 0664;
+    }
+
+    /** 讀一份存好的數字；沒有檔案、內容壞掉、少欄位、型別不對都回 null（前台、後台、月底備份同一套） */
+    private static function read(string $file): ?array
+    {
+        $disk = Storage::disk('local');
+        $data = $disk->exists($file) ? json_decode((string) $disk->get($file), true) : null;
+
+        return is_array($data) && self::validFor($file, $data) ? $data : null;
+    }
+
+    /** 後台那份（FILE）多驗後台才有的欄位；前台那份和月底備份只有公開欄位 */
+    private static function validFor(string $file, array $d): bool
+    {
+        return self::valid($d) && ($file !== self::FILE || self::validAdmin($d));
+    }
+
+    /**
+     * 公開欄位（PUBLIC_KEYS）都在、型別都對：頁面直接拿來畫，少一個就會變成錯誤頁。
+     * 年齡、地區、婚姻的列要跟固定的分類一模一樣（名稱、順序、列數），每年總數要剛好是算的那年和前 4 年；
+     * 少一列的話，次要遮蔽會遮錯格（小鹿 1/1 第三輪第 1 點）
+     */
+    private static function valid(array $d): bool
+    {
+        $count = fn ($v) => is_int($v) && $v >= 0;
+        // $want＝那一欄照順序應該有的值
+        $rows = function ($list, string $key, array $want, array $counts) use ($count): bool {
+            if (! is_array($list) || ! array_is_list($list) || count($list) !== count($want)) {
+                return false;
+            }
+            foreach ($list as $i => $r) {
+                if (! is_array($r) || ($r[$key] ?? null) !== $want[$i]) {
+                    return false;
+                }
+                foreach ($counts as $k) {
+                    if (! $count($r[$k] ?? null)) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        };
+        $m = $d['members'] ?? null;
+
+        if (! is_string($d['computed_at'] ?? null)
+            || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/', $d['computed_at']) !== 1 || strtotime($d['computed_at']) === false) {
+            return false;
+        }
+        $year = self::day($d)->year;
+
+        return is_array($m) && $count($m['m'] ?? null) && $count($m['f'] ?? null) && ($m['total'] ?? null) === $m['m'] + $m['f']
+            && $rows($d['age'] ?? null, 'band', self::AGE_BANDS, ['m', 'f'])
+            && $rows($d['region'] ?? null, 'name', self::REGIONS, ['n'])
+            && $rows($d['marital'] ?? null, 'name', self::MARITALS, ['n'])
+            && $rows($d['yearly'] ?? null, 'year', range($year - self::YEARS_BACK, $year), ['gifts', 'notes', 'senders'])
+            && $count($d['love_stories'] ?? null);
+    }
+
+    /** 後台頁（admin/stats）和經營提醒直接拿來用的欄位：少一個後台就會變成錯誤頁 */
+    private static function validAdmin(array $d): bool
+    {
+        $count = fn ($v) => is_int($v) && $v >= 0;
+        $num = fn ($v) => $v === null || is_int($v) || is_float($v); // 沒有樣本時是 null
+        // $d[$key] 底下弟兄、姊妹各有這些欄
+        $pair = function ($v, array $keys, callable $ok): bool {
+            foreach (['m', 'f'] as $g) {
+                foreach ($keys as $k) {
+                    if (! is_array($v[$g] ?? null) || ! array_key_exists($k, $v[$g]) || ! $ok($v[$g][$k])) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        };
+        $has = function ($v, array $keys, callable $ok): bool {
+            foreach ($keys as $k) {
+                if (! is_array($v) || ! array_key_exists($k, $v) || ! $ok($v[$k])) {
+                    return false;
+                }
+            }
+
+            return true;
+        };
+        foreach (['photo', 'phone', 'church'] as $k) {
+            if (! $has($d['members'][$k] ?? null, ['m', 'f'], $count)) {
+                return false;
+            }
+        }
+        foreach (['note_reply' => ['n', 'people', 'pct'], 'gift_back' => ['n', 'people', 'pct'], 'age_gap' => ['n', 'younger', 'older_pct'],
+            'top10' => ['people', 'pct'], 'pref' => ['n', 'lo', 'hi']] as $k => $keys) {
+            if (! $pair($d[$k] ?? null, $keys, $num)) {
+                return false;
+            }
+        }
+        // 收過禮物的比例：沒有人的年齡層本來就不會有那一列
+        if (! is_array($d['got_gift'] ?? null)) {
+            return false;
+        }
+        foreach ($d['got_gift'] as $bands) {
+            foreach (is_array($bands) ? $bands : [null] as $r) {
+                if (! $has($r, ['n'], $count) || ! $has($r, ['pct'], fn ($v) => $v !== null && $num($v))) {
+                    return false;
+                }
+            }
+        }
+        if (! is_array($d['signups'] ?? null) || ! array_is_list($d['signups'])) {
+            return false;
+        }
+        foreach ($d['signups'] as $r) {
+            if (! $has($r, ['year', 'n'], $count) || ! $has($r, ['pct'], fn ($v) => $v !== null && $num($v))) {
+                return false;
+            }
+        }
+
+        return $has($d['logins'] ?? null, ['d7', 'd30', 'd90', 'd365'], $count)
+            && $has($d['avg_age'] ?? null, ['m', 'f'], $num)
+            && $has($d['gift_direction'] ?? null, ['mf', 'fm'], $count)
+            && $has($d['cross_region'] ?? null, ['n', 'pct'], $num);
+    }
+
+    /** 前台用：最近一次月底的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
+    public static function latestPublic(): ?array
+    {
+        return self::read(self::PUBLIC_FILE);
     }
 
     /** 最近一次排程算好的數字；還沒算過回 null */
     public static function latest(): ?array
     {
-        $disk = Storage::disk('local');
-        if (! $disk->exists(self::FILE)) {
-            return null;
-        }
-        $data = json_decode((string) $disk->get(self::FILE), true);
-
-        return is_array($data) && isset($data['members']) ? $data : null;
+        return self::read(self::FILE);
     }
 
     /** 前台用：四捨五入到 5 的倍數（已經確定不少於 10 才會用到，結果也不會少於 10） */

@@ -137,6 +137,16 @@ class FriendTest extends TestCase
         }
         $this->actingAs($me)->get(route('members.show', $open))->assertOk();
 
+        // 管理員打得開那些會員頁，但自己的好友名單一樣不列
+        $me->forceFill(['is_admin' => true])->save();
+        $page = $this->actingAs($me->fresh())->get('/friends')->assertOk()->assertSee('普通好友（1）');
+        foreach ($users as $name => $u) {
+            $page->assertDontSee($name);
+        }
+        $this->get(route('members.show', $users['舊站關檔的朋友']))->assertOk();
+        $me->forceFill(['is_admin' => false])->save();
+        $this->actingAs($me->fresh());
+
         // 重新開啟（例：舊站打開檔案）→ 回到名單
         $users['舊站關檔的朋友']->forceFill(['legacy_profile_hidden' => false])->save();
         $this->actingAs($me)->get('/friends')->assertSee('普通好友（2）')->assertSee('舊站關檔的朋友');

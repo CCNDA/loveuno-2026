@@ -8,7 +8,7 @@
 
 ## 環境鏈
 
-- 測試站：test-loveuno-2026.ps194.net（熊叔叔 10/28 通則：test-<站名>.ps194.net）
+- 測試站：協會內部（Cloudflare Access 保護，不對外）
 - 公測站：2026.loveuno.com
 - 正式站：loveuno.com（上線後）
 
@@ -32,7 +32,7 @@ php artisan push:vapid   # 第一次部署跑一次：產生推播金鑰寫進 .
 php artisan view:clear && php artisan route:clear
 ```
 
-.env 還要設：`SMS_DRIVER=twsms`、`TWSMS_USERNAME`、`TWSMS_PASSWORD`（手機認證，熊叔叔設定）、`LOVEUNO_CONTACT_EMAIL=support@loveuno.com`、寄信（MAIL_*）。
+.env 還要設：`SMS_DRIVER=twsms`、`TWSMS_USERNAME`、`TWSMS_PASSWORD`（手機認證，由管理員設定）、`LOVEUNO_CONTACT_EMAIL=support@loveuno.com`、寄信（MAIL_*）。
 不要跑 `php artisan config:cache`（測試會連到錯的庫，見 tests/TestCase.php）。
 
 ## 設定與機密
@@ -51,7 +51,7 @@ php artisan view:clear && php artisan route:clear
 | `BETA_AUDIT=true` | 每筆寫入記進 `beta_audits`，要回寫舊站的排進 `legacy_outbox`（`php artisan legacy:push-outbox` 送出） |
 | `BETA_AUDIT_KEEP_DAYS=60` | `beta_audits` 存整筆欄位（含 email、手機），每天 03:40 `php artisan beta:prune-audits` 只留這麼多天；公測結束後整張清掉（**切換前對帳 `legacy:reconcile-credentials` 跑完、Q10 處理完才能清**，也不能把天數改小、不能關 BETA_AUDIT）|
 
-回寫的已知限制（小布 11/21 審查提醒）：
+回寫的已知限制（11/21 審查提醒）：
 - `legacy_outbox` 某一筆變成 `failed` 後，同一筆後面的會一直「等前一筆」；要人看過 `last_error`、處理完把它改成 `skipped` 才會放行。排程包裝會在 failed 筆數大於 0 時通知。送禮的「轉人工」每一種怎麼處理、誰處理見 `docs/legacy-migration.md` 第七節。
 - 日記新增重送時用「同作者＋標題＋日期＋內容」找舊站已有的那篇；同一位作者同一天寫兩篇一模一樣的，會共用同一個舊站編號。
 - 停權只同步一個方向：舊站停權 → 新版停權；舊站解除停權不會自動解除，要在新版後台手動解除。

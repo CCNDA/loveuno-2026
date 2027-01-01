@@ -11,7 +11,7 @@ use Throwable;
 
 // Web Push（熊叔叔 10/29「Web app 加到主畫面可以做」）。
 // 只送「沒有內容」的推播：手機收到後，service worker（public/sw.js）自己回網站抓「您有幾封新紙條」再顯示。
-// 這樣不用做推播內容加密（cora-lab／正式站都沒有 gmp、也沒有 composer 可以裝 web-push 套件），只要 VAPID 簽章（openssl ES256）。
+// 這樣不用做推播內容加密（開發機／正式站都沒有 gmp、也沒有 composer 可以裝 web-push 套件），只要 VAPID 簽章（openssl ES256）。
 // 金鑰在 .env：VAPID_PUBLIC_KEY（base64url 的 65 bytes 公鑰）、VAPID_PRIVATE_KEY（PEM，base64 包一層），用 php artisan push:vapid 產生。
 class WebPush
 {
