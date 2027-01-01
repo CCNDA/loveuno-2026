@@ -72,6 +72,20 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->legacy_id !== null && (int) $this->legacy_status < 0 && ! $this->legacy_dormant;
     }
 
+    // 管理員手動通過時要核對的號碼：會員這次填的；沒有填新的（認證過期、號碼沒換）才是原本那支。
+    // 畫面顯示、送出時比對、寫進資料庫都用這一個
+    public function phoneToCheck(): ?string
+    {
+        return $this->phone_pending ?: ($this->phone ?: null);
+    }
+
+    // 申請了微信認證、等同工核對的大陸手機（PhoneVerifyController::wechat）：有待認證號碼、但沒有寄過認證碼
+    public function wechatPhone(): ?string
+    {
+        return $this->phone_verified_at === null && $this->phone_code_hash === null && str_starts_with((string) $this->phone_pending, '+86-')
+            ? $this->phone_pending : null;
+    }
+
     // 停用（帳號有問題）中：熊叔叔 12/1。停權（suspended_at）分 hold／ban 兩種，欄位是 null 的舊資料當 ban
     public function isOnHold(): bool
     {

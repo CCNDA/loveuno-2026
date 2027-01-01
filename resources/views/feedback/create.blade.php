@@ -4,7 +4,7 @@
 
 @section('content')
 <h1>回報問題／建議</h1>
-<p class="meta">新版愛諾園還在試用，遇到不順、看不懂、或是有想法，都歡迎告訴我們。我們會自動記下您是在哪一頁按的、用什麼手機或電腦，不用另外寫。這一頁是另外開的，寫完可以直接關掉，原本那一頁不會不見。</p>
+<p class="meta">新版愛諾園剛上線，遇到不順、看不懂、或是有想法，都歡迎告訴我們。我們會自動記下您是在哪一頁按的、用什麼手機或電腦，不用另外寫。這一頁是另外開的，寫完可以直接關掉，原本那一頁不會不見。</p>
 
 <form method="POST" action="{{ route('feedback.store') }}" class="form form-wide" enctype="multipart/form-data" novalidate>
     @csrf

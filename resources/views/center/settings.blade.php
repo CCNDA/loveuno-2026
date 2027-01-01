@@ -4,7 +4,7 @@
 @php($bag = $errors->getBag('settings'))
 @php($ebag = $errors->getBag('email'))
 {{-- 換手機和換密碼都用預設的錯誤袋、都有 current_password：用送出時有沒有 phone 欄位分辨是哪一張 --}}
-@php($phoneOpen = $errors->has('phone') || $errors->has('phone_country') || ($errors->has('current_password') && old('phone') !== null))
+@php($phoneOpen = $errors->has('phone') || $errors->has('phone_country') || $errors->has('sms_consent') || ($errors->has('current_password') && old('phone') !== null))
 @php($pwOpen = ! $phoneOpen && ($errors->has('password') || $errors->has('password_confirmation') || $errors->has('current_password')))
 @php($tz = app()->bound('display_tz') ? app('display_tz') : config('app.timezone'))
 <h2 id="settings-title">帳號管理</h2>
@@ -156,6 +156,7 @@
         <input id="phone_current_password" name="current_password" type="password" autocomplete="current-password"
                @if ($phoneOpen && $errors->has('current_password')) aria-invalid="true" @endif>
     </div>
+    @include('partials.sms-consent')
     <button type="submit" class="button">寄認證碼到新號碼</button>
 </form>
 </section>

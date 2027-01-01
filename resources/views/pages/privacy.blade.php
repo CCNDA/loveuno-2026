@@ -19,6 +19,16 @@
         <li>瀏覽統計：我們用 Google Analytics 統計網站流量，它會在您的瀏覽器存 cookie。送給 Google 的是：看了哪一類的頁面、從哪個網站連過來（只有網域）、用什麼裝置和大概的地區。會員編號、暱稱、您填的內容、重設密碼和認證的連結都不送，也不用來做個人化廣告。</li>
     </ul>
 
+    <h2 id="sms">手機簡訊</h2>
+    <ul>
+        <li>我們只用簡訊寄手機認證碼，您每按一次「寄認證碼」寄一則，不會寄廣告。</li>
+        <li>您的號碼只會交給幫我們寄簡訊的電信服務商，用來寄這則認證碼。號碼和同意紀錄不會賣給或分享給其他人做行銷。</li>
+        <li>美國、加拿大的手機，要先勾選同意才會寄。我們會記下您同意的時間、號碼、在哪一頁同意；註銷帳號時一起刪掉。</li>
+    </ul>
+    <div lang="en">
+        <p>SMS (US and Canada): we send one-time verification codes only, one message per request, and no marketing messages. Your phone number is shared only with the carrier service that delivers the code. Phone numbers and SMS consent records are never sold or shared with third parties for marketing. We keep the date, time, number and page of each consent, and delete them when you delete your account.</p>
+    </div>
+
     <h2>誰看得到</h2>
     <ul>
         <li>交友檔案、公開的日記、相簿和通過審核的大頭照：登入的會員看得到。不公開的日記只有您自己看得到。</li>

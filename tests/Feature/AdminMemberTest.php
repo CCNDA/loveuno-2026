@@ -424,26 +424,42 @@ class AdminMemberTest extends TestCase
         $this->assertStringContainsString("return confirm('確定要' + (k.value === 'hold' ? '停用' : '停權') + '這位會員嗎？')", $html);
     }
 
-    // 公測期間：舊站還停著的會員，新站後台不能解除（熊叔叔 2026-12-02 選乙；小布審 6e7a1f8）
-    public function test_cannot_unsuspend_while_legacy_site_still_suspends(): void
+    // 開站後（2027-01-01）：舊站帶過來的停權／停用，在新站後台解除（舊站後台只能看、同步停掉，沒有別的地方可以解除）
+    public function test_can_unsuspend_member_suspended_by_legacy_site(): void
     {
         $admin = $this->admin();
-        $u = $this->member('舊站停用的人');
-        $u->forceFill(['legacy_id' => 1012345, 'legacy_status' => -12, 'suspended_at' => now(), 'suspended_reason' => '舊站原因',
-            'suspend_kind' => 'hold', 'suspend_prev_active' => true, 'is_active' => false])->save();
+        foreach ([-12 => 'hold', -2 => 'ban', -1 => null] as $legacy => $kind) {
+            $u = $this->member('舊站停的人' . abs($legacy));
+            $u->forceFill(['legacy_id' => 1012300 + abs($legacy), 'legacy_status' => $legacy, 'suspended_at' => now(), 'suspended_reason' => '舊站原因',
+                'suspend_kind' => $kind, 'suspend_prev_active' => null, 'is_active' => false])->save();
+            $this->assertTrue($u->fresh()->legacyBlocked());
 
-        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertOk()
-            ->assertSee('這裡不能解除')->assertDontSee(route('admin.members.unsuspend', $u), false);
-        $this->actingAs($admin)->post("/admin/members/{$u->id}/unsuspend")->assertRedirect(route('admin.members.show', $u))
-            ->assertSessionHas('status', fn ($s) => str_contains($s, '請先到舊站後台解除'));
-        $this->assertNotNull($u->fresh()->suspended_at, '沒有被解除');
-        $this->assertSame(0, AdminAction::where('action', 'unsuspend')->count(), '沒有留下解除紀錄');
+            $this->actingAs($admin)->get(route('admin.members.show', $u))->assertOk()
+                ->assertSee('從舊站帶過來的狀態')->assertDontSee('公測期間')->assertSee(route('admin.members.unsuspend', $u), false);
+            $this->actingAs($admin)->post("/admin/members/{$u->id}/unsuspend")->assertRedirect(route('admin.members.show', $u))
+                ->assertSessionHas('status', fn ($s) => str_contains($s, '已經解除停權'));
+            $f = $u->fresh();
+            $this->assertNull($f->suspended_at);
+            $this->assertTrue($f->is_active);
+            $this->assertSame(2, (int) $f->legacy_status);
+            $this->assertFalse($f->legacyBlocked());
+            $log = AdminAction::where('action', 'unsuspend')->where('user_id', $u->id)->sole();
+            $this->assertSame($legacy, $log->detail['was_legacy_status'], '舊站原值留在紀錄裡');
+        }
+    }
 
-        // 舊站解除後（同步把 legacy_status 變回正的），或新站自己停的（legacy_status 一直是正的）：照常可以解除
-        $u->forceFill(['legacy_status' => 2])->save();
-        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee(route('admin.members.unsuspend', $u), false);
-        $this->actingAs($admin)->post("/admin/members/{$u->id}/unsuspend")->assertRedirect();
+    // 一般會員、沒登入的人不能解除；新站自己停的，舊站狀態不動
+    public function test_unsuspend_needs_admin_and_keeps_normal_legacy_status(): void
+    {
+        $u = $this->member('新站停的人');
+        $u->forceFill(['legacy_id' => 1012399, 'legacy_status' => 4, 'suspended_at' => now(), 'suspended_reason' => '測試', 'is_active' => false])->save();
+        $this->post("/admin/members/{$u->id}/unsuspend");
+        $this->actingAs($this->member('路人'))->post("/admin/members/{$u->id}/unsuspend");
+        $this->assertNotNull($u->fresh()->suspended_at, '不是管理員，解除不了');
+
+        $this->actingAs($this->admin())->post("/admin/members/{$u->id}/unsuspend")->assertRedirect();
         $this->assertNull($u->fresh()->suspended_at);
+        $this->assertSame(4, (int) $u->fresh()->legacy_status);
     }
 
     // 管理員不用過手機認證就能進後台（熊叔叔 2026-12-02「手機認證要直接放行」）；一般會員照舊要
@@ -470,7 +486,7 @@ class AdminMemberTest extends TestCase
         $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), [])->assertSessionHasErrorsIn('phone', ['note']);
         $this->assertNull($m->fresh()->phone_verified_at);
 
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '來訊號碼相同'])->assertRedirect(route('admin.members.show', $m));
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '來訊號碼相同', 'checked_phone' => '0912345678'])->assertRedirect(route('admin.members.show', $m));
         $f = $m->fresh();
         $this->assertNotNull($f->phone_verified_at);
         $this->assertNotNull($f->phone_manual_at);
@@ -480,36 +496,92 @@ class AdminMemberTest extends TestCase
         // 會員可以用會員功能了
         $this->actingAs($f)->get('/members')->assertOk();
         // 已經有效：再按不會多一筆紀錄
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '再按一次'])->assertRedirect();
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '再按一次', 'checked_phone' => '0912345678'])->assertRedirect();
         $this->assertSame(1, AdminAction::where('action', 'phone_verify')->count());
         // 一般會員不能用這條
-        $this->actingAs($this->member('路人'))->post(route('admin.members.phone-verify', $m), ['note' => 'x'])->assertForbidden();
+        $this->actingAs($this->member('路人'))->post(route('admin.members.phone-verify', $m), ['note' => 'x', 'checked_phone' => '0912345678'])->assertForbidden();
     }
 
-    // 會員填的號碼已經是別人認證過的：只通過，不把號碼設給他；沒填過號碼的：號碼留空
-    public function test_manual_pass_does_not_take_someone_elses_number(): void
+    // 號碼重複或沒填號碼：不通過，申請留著
+    public function test_manual_pass_refused_when_number_taken_or_missing(): void
     {
         $admin = $this->admin();
         $owner = $this->member('號碼的主人');
         $owner->forceFill(['phone' => '0987654321'])->save();
-        $m = $this->member('填了別人號碼的人');
-        $m->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => '0987654321'])->save();
+        foreach ([null, '0911222333'] as $old) { // 沒認證過的、認證過期換號碼的
+            $m = $this->member('填了別人號碼的人');
+            $m->forceFill(['phone_verified_at' => null, 'phone' => $old, 'phone_pending' => '0987654321'])->save();
+            $url = route('admin.members.show', $m);
+            $this->actingAs($admin)->get($url)->assertOk()->assertSee('這個號碼已經是別的帳號認證過的')
+                ->assertSee('#' . $owner->id . ' 號碼的主人')->assertDontSee('手動通過手機認證</button>', false);
+            $this->followingRedirects()->post(route('admin.members.phone-verify', $m), ['note' => '電話確認', 'checked_phone' => '0987654321'])
+                ->assertOk()->assertSee('沒有通過：這個號碼已經是別的帳號認證過的');
+            $f = $m->fresh();
+            $this->assertNull($f->phone_verified_at);
+            $this->assertSame($old, $f->phone);
+            $this->assertSame('0987654321', $f->phone_pending, '申請留著');
+        }
+
         $n = $this->member('沒填過號碼的人');
         $n->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => null])->save();
+        $this->get(route('admin.members.show', $n))->assertOk()->assertSee('他還沒有填手機號碼')->assertDontSee('手動通過手機認證</button>', false);
+        foreach ([[], ['checked_phone' => '0900000000']] as $extra) {
+            $this->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'] + $extra)->assertSessionHasErrorsIn('phone', ['checked_phone']);
+        }
+        $this->assertNull($n->fresh()->phone_verified_at);
+        $this->assertSame(0, AdminAction::where('action', 'phone_verify')->count());
+    }
 
-        // 通過之前，會員頁先提醒這個號碼是誰的（小布 12/2 建議）；沒有撞號的人不會出現提醒
-        $this->actingAs($admin)->get(route('admin.members.show', $m))->assertOk()
-            ->assertSee('這個號碼已經是別的帳號認證過的')->assertSee('#' . $owner->id . ' 號碼的主人');
-        $this->actingAs($admin)->get(route('admin.members.show', $n))->assertOk()->assertDontSee('這個號碼已經是別的帳號認證過的');
+    // 查完到寫入之間，別的帳號剛好認證了同一支（唯一索引擋下）：整筆退回、申請留著、不留操作紀錄
+    public function test_manual_pass_rolls_back_when_number_is_taken_at_the_last_moment(): void
+    {
+        $admin = $this->admin();
+        $other = $this->member('搶先的人');
+        $m = $this->member('慢一步的人');
+        $m->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => '0987000111'])->save();
+        User::updating(function (User $u) use ($m, $other) {
+            if ($u->id === $m->id && $u->isDirty('phone_manual_at')) {
+                \Illuminate\Support\Facades\DB::table('users')->where('id', $other->id)->update(['phone' => '0987000111']);
+            }
+        });
+        $this->actingAs($admin)->followingRedirects()->post(route('admin.members.phone-verify', $m), ['note' => '電話確認', 'checked_phone' => '0987000111'])
+            ->assertOk()->assertSee('沒有通過：這個號碼已經是別的帳號認證過的');
+        $f = $m->fresh();
+        $this->assertNull($f->phone_verified_at);
+        $this->assertNull($f->phone);
+        $this->assertSame('0987000111', $f->phone_pending);
+        $this->assertSame(0, AdminAction::where('action', 'phone_verify')->count());
+    }
 
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認'])->assertRedirect()
-            ->assertSessionHas('status', fn ($s) => str_contains($s, '沒有記成他的號碼'));
-        $this->assertNotNull($m->fresh()->phone_verified_at);
-        $this->assertNull($m->fresh()->phone);
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'])->assertRedirect()
-            ->assertSessionHas('status', fn ($s) => ! str_contains($s, '沒有記成他的號碼'));
-        $this->assertNotNull($n->fresh()->phone_verified_at);
-        $this->assertNull($n->fresh()->phone);
+    // 通過的一定是畫面上核對的那支號碼
+    public function test_manual_pass_refused_when_number_changed_after_page_opened(): void
+    {
+        $admin = $this->admin();
+        foreach ([null, '+86-13900000001'] as $old) {
+            $m = $this->member('中途換號碼的人');
+            $m->forceFill(['phone_verified_at' => null, 'phone' => $old, 'phone_pending' => '+86-13800000001'])->save();
+            $html = $this->actingAs($admin)->get(route('admin.members.show', $m))->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/name="checked_phone" value="\+86-13800000001"/', $html);
+            $m->forceFill(['phone_pending' => '+86-13800000002'])->save();
+
+            $this->followingRedirects()->post(route('admin.members.phone-verify', $m), ['note' => '微信核對', 'checked_phone' => '+86-13800000001'])
+                ->assertOk()->assertSee('會員換了手機號碼')->assertSee('value="+86-13800000002"', false);
+            $f = $m->fresh();
+            $this->assertNull($f->phone_verified_at);
+            $this->assertSame($old, $f->phone);
+            $this->assertSame('+86-13800000002', $f->phone_pending);
+
+            $this->post(route('admin.members.phone-verify', $m), ['note' => '重新核對', 'checked_phone' => '+86-13800000002'])->assertSessionHasNoErrors();
+            $this->assertSame('+86-13800000002', $m->fresh()->phone);
+            $m->fresh()->forceFill(['phone' => null])->save();
+        }
+        // 認證過期、沒換號碼：核對的是原本那支；會員改填新的，就不能再用舊的通過
+        $m = $this->member('過期的人');
+        $m->forceFill(['phone_verified_at' => null, 'phone' => '0911222333', 'phone_pending' => null])->save();
+        $this->get(route('admin.members.show', $m))->assertSee('上次認證的，沒有填新的');
+        $m->forceFill(['phone_pending' => '0911222444', 'phone_code_hash' => 'x'])->save();
+        $this->post(route('admin.members.phone-verify', $m), ['note' => '電話', 'checked_phone' => '0911222333'])->assertSessionHasErrorsIn('phone', ['checked_phone']);
+        $this->assertNull($m->fresh()->phone_verified_at);
     }
 
     // 到期（12 個月）時手動通過的記號一起清掉

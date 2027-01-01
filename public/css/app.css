@@ -713,6 +713,8 @@ html.fs-large { font-size: 118.75%; }
 .auth-submit { width: 100%; border-radius: 24px; }
 .auth-links { margin: 32px 0 0; font-size: .85rem; }
 .auth-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.wechat-steps { margin: 16px 0; padding-left: 1.6em; text-align: left; }
+.wechat-steps li { margin: 0 0 10px; }
 .auth-serve { margin: 8px 0 0; font-size: .78rem; color: #666; text-align: center; }
 @media (min-width: 64rem) {
     .auth-page { grid-template-columns: minmax(0, 1fr) 480px; }
@@ -1369,6 +1371,19 @@ form .field input[type=file].camera-input.photo-pick { position: absolute; width
 .field input:not([type=checkbox]):not([type=radio]):not([type=file]):hover, .field select:hover, .field textarea:hover, .age-range input:hover { border-color: #5f5852; }
 .field input[aria-invalid="true"], .field select[aria-invalid="true"], .field textarea[aria-invalid="true"] { border-color: var(--error); }
 .acct-box { min-height: 44px; border-color: #8c857b; }
+
+/* 美國、加拿大手機的簡訊同意（partials/sms-consent）：國碼選 +1 才顯示；不支援 :has() 的瀏覽器一律顯示 */
+.sms-consent { margin: 0 0 20px; padding: 14px 16px; border: 1px solid #8c857b; border-radius: 4px; background: #fff; }
+.sms-consent p { margin: 0 0 8px; }
+.sms-consent p:last-child { margin-bottom: 0; }
+#sms-consent-terms { margin: 0 0 8px; }
+.sms-consent-title { font-weight: 700; }
+.sms-consent-check { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
+.sms-consent-check input { flex: none; width: 24px; height: 24px; margin: 2px 0 0; }
+.sms-consent-check label { margin: 0; font-weight: 400; cursor: pointer; }
+@supports selector(:has(*)) {
+    form:not(:has(select[name="phone_country"] option[value="1"]:checked)) .sms-consent { display: none; }
+}
 
 /* 登入／註冊（設計稿 209:21707／209:21701）：欄位 336×44、1px、4px；按鈕 336×44、字 14／22 */
 .auth-box { max-width: 336px; }
