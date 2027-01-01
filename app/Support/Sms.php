@@ -41,23 +41,48 @@ class Sms
     // 寫錯的那一項不算（照舊走台灣簡訊），並記錯誤
     public static function awsOrigins(): array
     {
-        $out = [];
-        foreach (array_filter(array_map('trim', explode(',', (string) config('loveuno.sms.aws_origination')))) as $item) {
-            if (preg_match('/^(\d{1,3})=([A-Za-z0-9_:\/+-]{1,256})$/', $item, $m) && isset(Phone::COUNTRIES[$m[1]]) && $m[1] !== '886') {
-                $out[$m[1]] = $m[2];
-            } else {
-                Log::error('Sms: SMS_AWS_ORIGINATION 有一項看不懂，那一項沒有用', ['item' => $item]);
-            }
+        [$out, $bad] = self::parseOrigins();
+        foreach ($bad as $item) {
+            Log::error('Sms: SMS_AWS_ORIGINATION 有一項看不懂，那一項沒有用', ['item' => $item]);
         }
 
         return $out;
     }
 
+    // 後台首頁要給管理員看的設定問題；沒有問題回空陣列
+    public static function settingErrors(): array
+    {
+        [$out, $bad] = self::parseOrigins();
+        $err = array_map(fn ($item) => "手機認證簡訊的國碼設定有一項寫錯：「{$item}」。那個國家現在照舊走台灣簡訊，可能收不到，請找工程同工修改。", $bad);
+        if ($out !== [] && ((string) config('loveuno.sms.aws_key') === '' || (string) config('loveuno.sms.aws_secret') === '')) {
+            $err[] = '國外手機認證簡訊的金鑰沒有設定，國碼 ' . implode('、', array_map(fn ($c) => '+' . $c, array_keys($out))) . ' 的會員收不到認證碼，請找工程同工設定。';
+        }
+
+        return $err;
+    }
+
+    // 回傳 [看得懂的 國碼=>寄件身分, 看不懂的項目]
+    private static function parseOrigins(): array
+    {
+        $out = $bad = [];
+        foreach (array_filter(array_map('trim', explode(',', (string) config('loveuno.sms.aws_origination')))) as $item) {
+            if (preg_match('/^(\d{1,3})=([A-Za-z0-9_:\/+-]{1,256})$/', $item, $m) && isset(Phone::COUNTRIES[$m[1]]) && $m[1] !== '886') {
+                $out[$m[1]] = $m[2];
+            } else {
+                $bad[] = $item;
+            }
+        }
+
+        return [$out, $bad];
+    }
+
     // 寄件身分是號碼的才收得到回覆，才寫「回 STOP 退訂」；是名稱的（例如德國）對方回不了。整則 70 字以內＝一封的錢
     public static function awsText(string $code, int $minutes, string $origin): string
     {
-        return sprintf('【愛諾園 LoveUno】您的驗證碼是 %s，%d 分鐘內有效。若非本人操作請忽略。', $code, $minutes)
-            . (str_starts_with($origin, '+') ? ' Reply STOP to opt out' : '');
+        // 這兩句要跟送 AWS 的申請稿一字不差，改這裡要先改申請
+        return str_starts_with($origin, '+')
+            ? sprintf('【LoveUno】您的驗證碼是 %s，%d 分鐘內有效。若非本人操作請忽略。Reply STOP to opt out', $code, $minutes)
+            : sprintf('【LoveUno】您的手機認證碼是 %s，%d 分鐘內有效。若非本人操作請忽略。', $code, $minutes);
     }
 
     private static function sendAws(string $mobile, string $text, int $ttl, string $origin): array
@@ -65,7 +90,7 @@ class Sms
         if ((string) config('loveuno.sms.aws_key') === '' || (string) config('loveuno.sms.aws_secret') === '') {
             Log::error('Sms: SMS_AWS_KEY／SMS_AWS_SECRET 沒有設定，沒有寄出');
 
-            return ['ok' => false, 'message' => '簡訊服務還沒設定好，請寫信跟我們聯繫。', 'code' => 'NOCONF', 'msgid' => ''];
+            return ['ok' => false, 'message' => '簡訊服務還沒設定好。' . self::manualHelp(), 'code' => 'NOCONF', 'msgid' => ''];
         }
         try {
             $res = app(PinpointSMSVoiceV2Client::class)->sendTextMessage([
@@ -86,10 +111,16 @@ class Sms
         Log::warning('Sms: AWS 沒有寄出', ['code' => $code, 'mobile' => self::mask($mobile)]);
 
         return ['ok' => false, 'message' => match (true) {
-            str_contains($code, 'OPTED_OUT') => '這個門號之前回覆過 STOP，不收我們的簡訊，請寫信跟我們聯繫。',
-            str_contains($code, 'DESTINATION_') => '這個門號目前無法發送認證簡訊，請寫信跟我們聯繫。',
-            default => '簡訊沒有寄出去，請稍後再試，或寫信跟我們聯繫。',
+            str_contains($code, 'OPTED_OUT') => '這個門號之前回覆過 STOP，不收我們的簡訊。' . self::manualHelp(),
+            str_contains($code, 'DESTINATION_') => '這個門號目前無法發送認證簡訊。' . self::manualHelp(),
+            default => '簡訊沒有寄出去，請稍後再試。' . self::manualHelp(),
         }, 'code' => $code, 'msgid' => ''];
+    }
+
+    // 簡訊寄不出去時，告訴會員怎麼改用人工認證（跟認證頁下面那段說明一樣的做法）
+    private static function manualHelp(): string
+    {
+        return '也可以改用人工認證：用這支手機傳簡訊到協會手機 ' . config('loveuno.help_sms_number') . '，內容寫您的會員編號；或寫信到 ' . config('loveuno.contact_email') . '。';
     }
 
     // 會員說「沒收到」時，用簡訊編號去跟簡訊商查。只存國碼，不存號碼、認證碼；記不進去也不可以害認證碼寄不出去

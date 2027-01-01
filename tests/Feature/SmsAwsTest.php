@@ -77,7 +77,7 @@ class SmsAwsTest extends TestCase
         $row = DB::table('sms_sends')->sole();
         $this->assertSame([$u->id, '49', 'aws', 1, 'OK', 'aws-1'], [$row->user_id, $row->country, $row->provider, (int) $row->ok, $row->code, $row->message_id]);
 
-        preg_match('/驗證碼是 (\d{6})/u', $m['MessageBody'], $c);
+        preg_match('/認證碼是 (\d{6})/u', $m['MessageBody'], $c);
         $this->actingAs($u)->post('/phone/verify', ['code' => $c[1]])->assertSessionHasNoErrors();
         $this->assertSame('+49-15112345678', $u->fresh()->phone);
         $all = json_encode($row) . implode('', $this->logged);
@@ -115,7 +115,11 @@ class SmsAwsTest extends TestCase
         foreach (['STOP', '目前無法發送', '沒有寄出去', '沒有寄出去'] as $i => $want) {
             $u = $this->newMember();
             $this->actingAs($u)->post('/phone/send', ['phone_country' => '49', 'phone' => '1511234567' . $i])->assertSessionHasErrors('phone');
-            $this->assertStringContainsString($want, session('errors')->first('phone'));
+            $msg = session('errors')->first('phone');
+            $this->assertStringContainsString($want, $msg);
+            foreach (['人工認證', config('loveuno.help_sms_number'), '會員編號', config('loveuno.contact_email')] as $how) {
+                $this->assertStringContainsString($how, $msg, '寄不出去時要說怎麼改用人工認證');
+            }
             $this->assertNull($u->fresh()->phone_pending, '沒寄出就不動狀態');
         }
         $this->assertSame(['ConflictException DESTINATION_PHONE_NUMBER_OPTED_OUT', 'ConflictException DESTINATION_PHONE_NUMBER_NOT_VERIFIED', 'AccessDeniedException', 'ThrottlingException'],
@@ -137,10 +141,31 @@ class SmsAwsTest extends TestCase
         $this->assertStringContainsString('看不懂', implode('', $this->logged));
     }
 
+    public function test_wrong_setting_is_shown_on_the_admin_home(): void
+    {
+        $this->aws();
+        $admin = $this->newMember();
+        $admin->forceFill(['is_admin' => true])->save();
+        $home = fn () => $this->actingAs($admin)->get(route('admin.home'))->assertOk();
+        $home()->assertDontSee('手機認證簡訊');
+
+        config(['loveuno.sms.aws_origination' => '49=LoveUno,44=愛諾園']);
+        $home()->assertSee('「44=愛諾園」')->assertSee('照舊走台灣簡訊')->assertDontSee('金鑰沒有設定');
+
+        config(['loveuno.sms.aws_origination' => '49=LoveUno', 'loveuno.sms.aws_key' => '']);
+        $home()->assertSee('金鑰沒有設定')->assertSee('+49');
+
+        config(['loveuno.sms.aws_origination' => '']);
+        $home()->assertDontSee('手機認證簡訊');
+    }
+
     public function test_text_fits_one_message_and_stop_only_for_numbers(): void
     {
         $de = Sms::awsText('123456', 10, 'LoveUno');
         $us = Sms::awsText('123456', 10, '+18005550100');
+        // 要跟送 AWS 的申請稿一字不差
+        $this->assertSame('【LoveUno】您的手機認證碼是 123456，10 分鐘內有效。若非本人操作請忽略。', $de);
+        $this->assertSame('【LoveUno】您的驗證碼是 123456，10 分鐘內有效。若非本人操作請忽略。Reply STOP to opt out', $us);
         $this->assertLessThanOrEqual(70, mb_strlen($de));
         $this->assertLessThanOrEqual(70, mb_strlen($us));
         $this->assertStringEndsWith('Reply STOP to opt out', $us);
