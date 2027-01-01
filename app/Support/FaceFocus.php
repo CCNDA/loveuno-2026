@@ -9,15 +9,31 @@ use Symfony\Component\Process\Process;
 // 熊叔叔 2026-11-05「愛的見證照片是否可以判斷臉，而不是被切掉」→「好安裝」
 class FaceFocus
 {
+    // 找臉程式裝了沒（沒裝就不用先做縮圖）
+    public static function available(): bool
+    {
+        return is_executable((string) config('loveuno.face.python')) && is_readable((string) config('loveuno.face.script'));
+    }
+
     public static function find(string $file): ?array
     {
-        $py = (string) config('loveuno.face.python');
-        $script = (string) config('loveuno.face.script');
-        if (! is_executable($py) || ! is_readable($script) || ! is_readable($file)) {
+        return is_readable($file) ? self::run($file) : null;
+    }
+
+    // 圖的內容（不是檔名）：從標準輸入傳進去，不在磁碟上留檔
+    public static function findInImage(string $bytes): ?array
+    {
+        return self::run('-', $bytes);
+    }
+
+    private static function run(string $arg, ?string $input = null): ?array
+    {
+        if (! self::available()) {
             return null;
         }
-        $p = new Process([$py, $script, $file]);
-        $p->setTimeout(15);
+        $p = new Process([(string) config('loveuno.face.python'), (string) config('loveuno.face.script'), $arg]);
+        $p->setInput($input);
+        $p->setTimeout((float) config('loveuno.face.timeout', 15));
         try {
             $p->run();
         } catch (\Throwable $e) {
@@ -29,10 +45,12 @@ class FaceFocus
             return null;
         }
         $j = json_decode(trim($p->getOutput()), true);
-        if (! is_array($j) || ! is_numeric($j['x'] ?? null) || ! is_numeric($j['y'] ?? null)) { // 小鹿 11/6：先確認是數字再收
+        // 結果要完整才收：真的有臉、x 和 y 都是 0～100 的數字。不合理的不夾成 0 或 100，當作沒找到、用預設位置（小鹿 2027-01-01）
+        $ok = fn ($v): bool => (is_int($v) || is_float($v)) && $v >= 0 && $v <= 100;
+        if (! is_array($j) || ! is_int($j['faces'] ?? null) || $j['faces'] < 1 || ! $ok($j['x'] ?? null) || ! $ok($j['y'] ?? null)) {
             return null;
         }
 
-        return [max(0, min(100, (int) $j['x'])), max(0, min(100, (int) $j['y']))];
+        return [(int) $j['x'], (int) $j['y']];
     }
 }
