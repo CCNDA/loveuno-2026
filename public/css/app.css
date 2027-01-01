@@ -711,6 +711,8 @@ html.fs-large { font-size: 118.75%; }
 .auth-submit { width: 100%; border-radius: 24px; }
 .auth-links { margin: 32px 0 0; font-size: .85rem; }
 .auth-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.wechat-steps { margin: 16px 0; padding-left: 1.6em; text-align: left; }
+.wechat-steps li { margin: 0 0 10px; }
 .auth-serve { margin: 8px 0 0; font-size: .78rem; color: #666; text-align: center; }
 @media (min-width: 64rem) {
     .auth-page { grid-template-columns: minmax(0, 1fr) 480px; }

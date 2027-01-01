@@ -281,7 +281,12 @@ class PhoneVerifyTest extends TestCase
     {
         Http::fake();
         $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertDontSee('用微信認證'); // 還沒試過簡訊：看不到、也不收
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345678'])->assertSessionHasErrors('phone');
+        $this->assertNull($u->fresh()->phone_pending);
+        $this->triedSms($u, '+86-13812345678');
         $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('用微信認證')->assertSee(route('phone.wechat'), false);
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345670'])->assertSessionHasErrors('phone'); // 沒寄過的另一支
 
         $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '886', 'phone' => '0912345678'])->assertSessionHasErrors('phone_country');
         $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '1381234567'])->assertSessionHasErrors('phone');
@@ -320,6 +325,7 @@ class PhoneVerifyTest extends TestCase
         foreach ([null, '+86-13900000001'] as $i => $old) {
             $u = User::factory()->create(['phone' => $old, 'phone_verified_at' => null]);
             $new = '1381234567' . $i;
+            $this->triedSms($u, '+86-' . $new);
             $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => $new])->assertRedirect(route('phone.notice'));
             $this->actingAs($admin)->get("/admin/members/{$u->id}")->assertOk()->assertSee('微信認證')->assertSee('+86-' . $new);
             $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => '微信核對'])->assertRedirect();
@@ -328,5 +334,22 @@ class PhoneVerifyTest extends TestCase
             $this->assertNotNull($f->phone_verified_at);
             $this->assertNull($f->phone_pending);
         }
+    }
+
+    // 輸入認證碼那一頁：大陸號碼才有「用微信認證」，按了就用寄過的那支
+    public function test_wechat_button_on_code_page_only_for_mainland(): void
+    {
+        foreach (['+86-13812345678' => true, '0912345678' => false] as $phone => $shown) {
+            $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
+            $u->forceFill(['phone_pending' => $phone, 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->addMinutes(5)])->save();
+            $r = $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('輸入認證碼');
+            $shown ? $r->assertSee('用微信認證')->assertSee('value="13812345678"', false) : $r->assertDontSee('用微信認證');
+        }
+    }
+
+    private function triedSms(User $u, string $phone): void
+    {
+        \Illuminate\Support\Facades\RateLimiter::hit('phone-send-day:' . $u->id, 86400);
+        \Illuminate\Support\Facades\RateLimiter::hit('phone-send-number:' . $phone, 86400);
     }
 }
