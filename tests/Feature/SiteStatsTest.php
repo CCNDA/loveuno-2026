@@ -624,6 +624,22 @@ class SiteStatsTest extends TestCase
         $bad['人數是字串'] = ['members' => ['total' => '1'] + $good['members']] + $good;
         $bad['人數是負的'] = ['members' => ['f' => -1] + $good['members']] + $good;
         $bad['時間是今天'] = ['computed_at' => 'today'] + $good;
+        $bad['合計對不上'] = ['members' => ['total' => 99] + $good['members']] + $good;
+        // 小鹿 1/1 第三輪第 1 點：列數、順序、分類名稱要跟固定的一樣，年份要剛好是那五年
+        foreach (['age' => 'band', 'region' => 'name', 'marital' => 'name', 'yearly' => 'year'] as $k => $field) {
+            $rows = $good[$k];
+            $bad["$k 少最後一列"] = [$k => array_slice($rows, 0, -1)] + $good;
+            $bad["$k 少第一列"] = [$k => array_slice($rows, 1)] + $good;
+            $bad["$k 只剩一列"] = [$k => [$rows[0]]] + $good;
+            $bad["$k 多一列重複的"] = [$k => [...$rows, $rows[0]]] + $good;
+            $bad["$k 重複一列、列數不變"] = [$k => [$rows[0], ...array_slice($rows, 0, 1), ...array_slice($rows, 2)]] + $good;
+            $bad["$k 順序反了"] = [$k => array_reverse($rows)] + $good;
+            $wrong = $rows;
+            $wrong[1][$field] = $k === 'yearly' ? 1999 : '已婚';
+            $bad["$k 分類名稱錯"] = [$k => $wrong] + $good;
+        }
+        $bad['年份是去年算的那五年'] = ['yearly' => array_map(fn ($r) => ['year' => $r['year'] - 1] + $r, $good['yearly'])] + $good;
+        $bad['年份是字串'] = ['yearly' => array_map(fn ($r) => ['year' => (string) $r['year']] + $r, $good['yearly'])] + $good;
 
         $this->travelTo(now()->setDate(2027, 2, 15)->setTime(5, 20));
         foreach ($bad as $why => $data) {
@@ -700,12 +716,14 @@ class SiteStatsTest extends TestCase
         $this->member('女', 32);
         $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
 
-        foreach (['put 回 false', '只寫進一半', '換檔失敗'] as $case) {
+        foreach (['put 回 false', '只寫進一半', '權限設定失敗', '換檔失敗'] as $case) {
             $fake = \Mockery::mock($real)->makePartial();
             if ($case === 'put 回 false') {
                 $fake->shouldReceive('put')->andReturn(false);
             } elseif ($case === '只寫進一半') {
                 $fake->shouldReceive('put')->andReturnUsing(fn ($f, $c) => $real->put($f, substr($c, 0, 50)));
+            } elseif ($case === '權限設定失敗') {      // 第三輪第 3 點：chmod 對著不存在的檔，一定失敗
+                $fake->shouldReceive('path')->andReturnUsing(fn ($f) => $real->path(str_ends_with($f, '.tmp') ? 'no-such-dir/x' : $f));
             } else {
                 $fake->shouldReceive('move')->andReturn(false);
             }
@@ -730,6 +748,133 @@ class SiteStatsTest extends TestCase
         $this->assertSame(2, SiteStats::latestPublic()['members']['total']);
         $this->assertStringStartsWith('2027-01-31T23:50', SiteStats::latestPublic()['computed_at']);
         $this->assertSame('0664', substr(sprintf('%o', fileperms($real->path(SiteStats::PUBLIC_FILE))), -4));
+    }
+
+    // 小鹿 1/1 第三輪第 2 點：兩支同時寫，暫存檔不可以是同一個；一支失敗也只清自己的
+    public function test_interleaved_writes_use_their_own_temp_files(): void
+    {
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+        $real = Storage::disk('local');
+
+        foreach ([false, true] as $innerFails) {
+            $seen = [];
+            $nested = false;
+            $fake = \Mockery::mock($real)->makePartial();
+            $fake->shouldReceive('put')->andReturnUsing(function ($f, $c) use ($real, &$seen, &$nested, $innerFails) {
+                $seen[] = $f;
+                $ok = $real->put($f, $c);
+                if (! $nested) {          // 第一支剛寫完暫存檔、還沒換：第二支這時從頭跑完
+                    $nested = true;
+                    $this->member('女', 32);
+                    try {
+                        SiteStats::snapshot(true);
+                        $this->assertFalse($innerFails);
+                    } catch (\RuntimeException) {
+                        $this->assertTrue($innerFails);
+                    }
+
+                    return $ok;
+                }
+
+                return $innerFails && count($seen) === 2 ? false : $ok;
+            });
+            Storage::set('local', $fake);
+            SiteStats::snapshot(true);   // 第一支照樣寫得完，不會丟錯
+            Storage::set('local', $real);
+            $this->assertSame(count($seen), count(array_unique($seen)), '每次的暫存檔名都不一樣');
+            $this->assertNotNull(SiteStats::latest());
+            $this->assertNotNull(SiteStats::latestPublic());
+            $this->assertSame([], array_filter($real->files(), fn ($f) => str_ends_with($f, '.tmp')));
+        }
+
+        // 別人的暫存檔：自己失敗時不可以刪
+        $real->put(SiteStats::FILE . '.other.tmp', '別人的');
+        $fake = \Mockery::mock($real)->makePartial();
+        $fake->shouldReceive('move')->andReturn(false);
+        Storage::set('local', $fake);
+        $this->artisan('stats:snapshot')->assertFailed();
+        Storage::set('local', $real);
+        $this->assertSame([SiteStats::FILE . '.other.tmp'], array_values(array_filter($real->files(), fn ($f) => str_ends_with($f, '.tmp'))));
+    }
+
+    // 每天那支和月底那支用同一把鎖：有人在跑就等，等不到回失敗、什麼都不動；鎖放開就能跑
+    public function test_both_commands_share_one_lock(): void
+    {
+        config(['loveuno.stats_lock_wait' => 0]);
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $disk = Storage::disk('local');
+        $before = [$disk->get(SiteStats::FILE), $disk->get(SiteStats::PUBLIC_FILE)];
+        $this->member('女', 32);
+
+        SiteStats::locked(function () use ($disk, $before) {
+            foreach (['stats:snapshot', 'stats:snapshot --public'] as $cmd) {
+                $this->artisan($cmd)->expectsOutputToContain('另一支現況統計還在跑')->assertFailed();
+                $this->assertSame($before, [$disk->get(SiteStats::FILE), $disk->get(SiteStats::PUBLIC_FILE)], $cmd);
+            }
+        });
+        try {       // 做到一半丟錯，鎖也要放開
+            SiteStats::locked(fn () => throw new \LogicException('中途壞掉'));
+        } catch (\LogicException) {
+        }
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $this->assertSame(2, SiteStats::latestPublic()['members']['total']);
+    }
+
+    // 23:5x 在等鎖、輪到時已經隔天：不可以把隔天的數字當月底的公開
+    public function test_public_run_that_slips_past_midnight_changes_nothing(): void
+    {
+        $this->member('女', 32);
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 59, 50));
+        $real = Storage::disk('local');
+        $fake = \Mockery::mock($real)->makePartial();
+        $fake->shouldReceive('path')->andReturnUsing(function ($f) use ($real) {
+            if ($f === SiteStats::LOCK_FILE) {      // 等到鎖的時候已經 2/1 了
+                $this->travelTo(now()->setDate(2027, 2, 1)->setTime(0, 0, 5));
+            }
+
+            return $real->path($f);
+        });
+        Storage::set('local', $fake);
+        $this->artisan('stats:snapshot --public')->assertFailed();
+        $this->assertSame('2027-02-01', now()->toDateString());
+        $this->assertNull(SiteStats::latestPublic());
+        $this->assertNull(SiteStats::latest());
+    }
+
+    // 第三輪附註：後台那份少了後台才用的欄位，也當成還沒算過，不可以變成錯誤頁
+    public function test_admin_file_missing_admin_fields_is_treated_as_broken(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $this->gift($this->member('女', 32), $this->member('男', 33), now()->subDays(40));
+        SiteStats::snapshot();
+        $good = SiteStats::latest();
+        $this->assertNotNull($good);
+        $this->assertNotSame([], $good['got_gift']);
+        $this->assertNotSame([], $good['signups']);
+
+        $bad = [];
+        foreach (array_diff(array_keys($good), SiteStats::PUBLIC_KEYS) as $k) {
+            $bad["少 $k"] = array_diff_key($good, [$k => 1]);
+            $bad["$k 是 null"] = [$k => null] + $good;
+            $bad["$k 是字"] = [$k => '壞'] + $good;
+        }
+        foreach (['photo', 'phone', 'church'] as $k) {
+            $bad["少 members.$k"] = ['members' => array_diff_key($good['members'], [$k => 1])] + $good;
+            $bad["少 members.$k.f"] = ['members' => [$k => ['m' => 1]] + $good['members']] + $good;
+        }
+        $bad['少 logins.d90'] = ['logins' => array_diff_key($good['logins'], ['d90' => 1])] + $good;
+        $bad['少 gift_back.f.pct'] = ['gift_back' => ['f' => ['n' => 1, 'people' => 1]] + $good['gift_back']] + $good;
+        $bad['got_gift 少 pct'] = ['got_gift' => ['m' => ['29 歲以下' => ['n' => 1]]]] + $good;
+        $bad['signups 少 pct'] = ['signups' => [['year' => 2027, 'n' => 1]]] + $good;
+        foreach ($bad as $why => $data) {
+            Storage::disk('local')->put(SiteStats::FILE, json_encode($data));
+            $this->assertNull(SiteStats::latest(), $why);
+            $this->actingAs($admin)->get(route('admin.stats'))->assertOk();
+        }
     }
 
     public function test_phone_reminder_skips_a_gender_with_no_members(): void

@@ -128,38 +128,50 @@ Schedule::command('members:inactive-stages')->dailyAt('04:30')->withoutOverlappi
 // 05:20：在舊站全量同步（台北 03:37）之後
 Artisan::command('stats:snapshot {--public : 連前台 /stats 那份一起換（每月最後一天的排程用）}', function () {
     $public = (bool) $this->option('public');
-    if ($public && ! now()->isLastOfMonth()) {
-        $this->error('前台那份只在每月最後一天換，今天不是，所以沒有動。');
+    $run = function () use ($public): int {
+        // 拿到鎖才看日期：23:5x 在等，等到過了半夜就不可以把隔天的數字當月底的公開
+        if ($public && ! now()->isLastOfMonth()) {
+            $this->error('前台那份只在每月最後一天換，今天不是，所以沒有動。');
 
-        return 1;
-    }
-    // 先看上個月底那次有沒有發布（23:50 剛好主機重開就會漏），漏了用月底當天留的數字補發
-    $failed = false;
+            return 1;
+        }
+        // 先看上個月底那次有沒有發布（23:50 剛好主機重開就會漏），漏了用月底當天留的數字補發
+        $failed = false;
+        try {
+            $missed = $public ? null : \App\Services\SiteStats::publishMissed();
+        } catch (\RuntimeException $e) { // 補發寫不進去：後台那份還是要試著更新
+            [$missed, $failed] = [null, true];
+            $this->error('補發前台統計失敗：' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('stats:snapshot 補發前台統計失敗', ['error' => $e->getMessage()]);
+        }
+        if ($missed === true) {
+            $this->warn('前台那份上個月底沒有換到，已經用月底當天的數字補發。');
+            \Illuminate\Support\Facades\Log::warning('stats:snapshot 補發了上個月底的前台統計');
+        } elseif ($missed === false) {
+            $this->error('前台那份不是上個月底的，也沒有月底的數字可以補。前台維持原樣，請人工處理。');
+            \Illuminate\Support\Facades\Log::error('stats:snapshot 前台統計漏了上個月底，而且沒有月底的數字可以補');
+        }
+        try {
+            $s = \App\Services\SiteStats::snapshot($public);
+        } catch (\RuntimeException $e) {
+            $this->error('現況統計沒有存好：' . $e->getMessage());
+            \Illuminate\Support\Facades\Log::error('stats:snapshot 沒有存好', ['error' => $e->getMessage()]);
+
+            return 1;
+        }
+        $this->info('現況統計已更新：活躍交友會員 ' . $s['members']['total'] . ' 人');
+
+        return $failed || $missed === false ? 1 : 0;
+    };
+    // 每天那支和月底那支共用一把鎖：手動跑剛好碰上排程，後來的等前一支做完
     try {
-        $missed = $public ? null : \App\Services\SiteStats::publishMissed();
-    } catch (\RuntimeException $e) { // 補發寫不進去：後台那份還是要試著更新
-        [$missed, $failed] = [null, true];
-        $this->error('補發前台統計失敗：' . $e->getMessage());
-        \Illuminate\Support\Facades\Log::error('stats:snapshot 補發前台統計失敗', ['error' => $e->getMessage()]);
-    }
-    if ($missed === true) {
-        $this->warn('前台那份上個月底沒有換到，已經用月底當天的數字補發。');
-        \Illuminate\Support\Facades\Log::warning('stats:snapshot 補發了上個月底的前台統計');
-    } elseif ($missed === false) {
-        $this->error('前台那份不是上個月底的，也沒有月底的數字可以補。前台維持原樣，請人工處理。');
-        \Illuminate\Support\Facades\Log::error('stats:snapshot 前台統計漏了上個月底，而且沒有月底的數字可以補');
-    }
-    try {
-        $s = \App\Services\SiteStats::snapshot($public);
+        return \App\Services\SiteStats::locked($run);
     } catch (\RuntimeException $e) {
-        $this->error('現況統計沒有存好：' . $e->getMessage());
-        \Illuminate\Support\Facades\Log::error('stats:snapshot 沒有存好', ['error' => $e->getMessage()]);
+        $this->error('現況統計沒有跑：' . $e->getMessage());
+        \Illuminate\Support\Facades\Log::error('stats:snapshot 沒有跑', ['error' => $e->getMessage()]);
 
         return 1;
     }
-    $this->info('現況統計已更新：活躍交友會員 ' . $s['members']['total'] . ' 人');
-
-    return $failed || $missed === false ? 1 : 0;
 })->purpose('算一次愛諾園現況統計（前台 /stats、後台 /admin/stats 用）');
 Schedule::command('stats:snapshot')->dailyAt('05:20')->withoutOverlapping(30);
 // 前台 /stats 每月最後一天換一次（熊叔叔 2027-01-01）：23:50 算，整天的資料都算進去
