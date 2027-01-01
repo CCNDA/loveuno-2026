@@ -482,6 +482,43 @@ class PhoneVerifyTest extends TestCase
         $this->assertDatabaseCount('sms_consents', 2);
     }
 
+    // 勾了同意、但別的欄位填錯退回來：不可以幫他勾回來
+    public function test_consent_is_never_rechecked_after_an_error_on_either_form(): void
+    {
+        $member = User::factory()->create(['phone' => '0911222333', 'phone_verified_at' => now(), 'password' => Hash::make('secret-pass-1')]);
+        Profile::create(['user_id' => $member->id, 'gender' => '女', 'birth_year' => 1990]);
+        Log::spy();
+        foreach ([[$this->newMember(), '/phone/verify', []], [$member, route('center.account', absolute: false), ['current_password' => 'secret-pass-1']]] as [$u, $url, $extra]) {
+            $this->flushSession(); // 換人登入
+            $html = $this->actingAs($u)->from($url)->followingRedirects()
+                ->post('/phone/send', ['phone_country' => '1', 'phone' => '123', 'sms_consent' => '1'] + $extra)->assertOk()->getContent();
+            $this->assertStringContainsString('id="phone-error"', $html, $url); // 真的是退回來的那一頁
+            $this->assertMatchesRegularExpression('/<option value="1"[^>]*selected/', $html, $url); // 國碼有留著
+            $this->assertSame(1, preg_match('/<input id="sms_consent"[^>]*>/', $html, $m), $url);
+            $this->assertStringNotContainsString('checked', $m[0], $url);
+        }
+        Log::shouldNotHaveReceived('info');
+        $this->assertDatabaseCount('sms_consents', 0);
+    }
+
+    // 同意是一支號碼一次：換另一支 +1 號碼沒有勾，不寄、也不多一筆紀錄
+    public function test_consent_for_one_number_does_not_cover_another_on_either_form(): void
+    {
+        $member = User::factory()->create(['phone' => '0911222333', 'phone_verified_at' => now(), 'password' => Hash::make('secret-pass-1')]);
+        Profile::create(['user_id' => $member->id, 'gender' => '女', 'birth_year' => 1990]);
+        Log::spy();
+        foreach ([[$this->newMember(), '/phone/verify', [], '202555013'], [$member, route('center.account', absolute: false), ['current_password' => 'secret-pass-1'], '202555014']] as $i => [$u, $url, $extra, $prefix]) {
+            $this->flushSession(); // 換人登入
+            $this->actingAs($u)->from($url)->post('/phone/send', ['phone_country' => '1', 'phone' => $prefix . '1', 'sms_consent' => '1'] + $extra)->assertSessionHasNoErrors();
+            $this->assertDatabaseCount('sms_consents', $i + 1);
+            $this->travel(2)->minutes();
+            $this->from($url)->post('/phone/send', ['phone_country' => '1', 'phone' => $prefix . '2'] + $extra)->assertSessionHasErrors('sms_consent');
+            Log::shouldHaveReceived('info')->times($i + 1); // 只有勾了的那次有寄
+            $this->assertDatabaseCount('sms_consents', $i + 1);
+            $this->assertSame('+1-' . $prefix . '1', $u->fresh()->phone_pending, $url); // 還是原來那支在等認證
+        }
+    }
+
     public function test_other_countries_send_without_consent_and_leave_no_record(): void
     {
         foreach ([['886', '0912345678'], ['852', '91234567'], ['61', '412345678']] as [$country, $phone]) {
