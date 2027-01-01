@@ -104,7 +104,7 @@ class PhoneVerifyController extends Controller
     }
 
     // 中國認證（熊叔叔 2027-01-01 TG；同日「微信需要人工認證，所以無法認證的時候再來顯示」）：
-    // 先寄簡訊，寄了兩次、或認證碼過期還沒認證成功的大陸手機才走這條（smsFailed）。
+    // 先寄簡訊，同一支寄了兩次還沒認證成功的大陸手機才走這條（smsFailed）。
     // 記下號碼、不寄簡訊，請會員用綁定那支手機的微信加協會微信、傳會員編號來，同工核對後在後台手動通過。
     // 只給還沒認證（或過期）的 +86 號碼用；這裡不會讓任何人通過認證。
     public function wechat(Request $request): RedirectResponse
@@ -193,16 +193,11 @@ class PhoneVerifyController extends Controller
         return redirect()->route($user->phone_verified_at ? 'verify.index' : 'phone.notice');
     }
 
-    // 這支號碼簡訊認證不了：寄到這支的認證碼過期了還沒認證成功，或這個會員一天內對「這一支」寄過兩次以上（簡訊商退回也算）。
-    // 照同一個會員、同一支號碼算
+    // 這支號碼簡訊認證不了：這個會員一天內對「這一支」大陸手機寄過兩次以上，還沒認證成功（簡訊商退回也算；只寄一次、等到過期不算）
     private function smsFailed(User $user, ?string $phone): bool
     {
-        if ($phone === null || ! str_starts_with($phone, '+86-')) { // 微信認證只給大陸手機
-            return false;
-        }
-
-        return ($phone === $user->phone_pending && $user->phone_code_hash && $user->phone_code_expires_at?->isPast())
-            || RateLimiter::attempts(self::triesKey($user, $phone)) >= 2;
+        return $phone !== null && str_starts_with($phone, '+86-') // 微信認證只給大陸手機
+            && RateLimiter::attempts(self::triesKey($user, $phone)) >= 2;
     }
 
     public static function triesKey(User $user, string $phone): string
@@ -210,10 +205,11 @@ class PhoneVerifyController extends Controller
         return 'phone-tries:' . $user->id . ':' . $phone;
     }
 
-    // 最近試過、還沒認證成功的號碼（認證碼過期的留在 phone_pending；簡訊商退回的沒寫進資料庫，另外記一天）
+    // 最近試過、還沒認證成功的號碼：先看最後一次按「寄認證碼」的那支（簡訊商退回的沒寫進資料庫，所以另外記一天），
+    // 沒有才看 phone_pending（隔天以後回來、認證碼過期的）
     private function triedPhone(User $user): ?string
     {
-        return $user->phone_pending ?: Cache::get('phone-tried:' . $user->id);
+        return Cache::get('phone-tried:' . $user->id) ?: $user->phone_pending;
     }
 
     // 有寄出、還沒過期的待驗證號碼

@@ -532,6 +532,27 @@ class AdminMemberTest extends TestCase
         $this->assertSame(0, AdminAction::where('action', 'phone_verify')->count());
     }
 
+    // 查完到寫入之間，別的帳號剛好認證了同一支（唯一索引擋下）：整筆退回、申請留著、不留操作紀錄
+    public function test_manual_pass_rolls_back_when_number_is_taken_at_the_last_moment(): void
+    {
+        $admin = $this->admin();
+        $other = $this->member('搶先的人');
+        $m = $this->member('慢一步的人');
+        $m->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => '0987000111'])->save();
+        User::updating(function (User $u) use ($m, $other) {
+            if ($u->id === $m->id && $u->isDirty('phone_manual_at')) {
+                \Illuminate\Support\Facades\DB::table('users')->where('id', $other->id)->update(['phone' => '0987000111']);
+            }
+        });
+        $this->actingAs($admin)->followingRedirects()->post(route('admin.members.phone-verify', $m), ['note' => '電話確認', 'checked_phone' => '0987000111'])
+            ->assertOk()->assertSee('沒有通過：這個號碼已經是別的帳號認證過的');
+        $f = $m->fresh();
+        $this->assertNull($f->phone_verified_at);
+        $this->assertNull($f->phone);
+        $this->assertSame('0987000111', $f->phone_pending);
+        $this->assertSame(0, AdminAction::where('action', 'phone_verify')->count());
+    }
+
     // 通過的一定是畫面上核對的那支號碼
     public function test_manual_pass_refused_when_number_changed_after_page_opened(): void
     {

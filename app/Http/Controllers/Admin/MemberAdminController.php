@@ -162,7 +162,10 @@ class MemberAdminController extends Controller
 
                 return 'ok';
             });
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $e) {
+            if (! str_contains($e->getMessage(), 'users_phone_unique')) {
+                throw $e; // 不是手機號碼重複：照一般錯誤處理，不說成號碼被占用
+            }
             $done = 'taken'; // 查完到寫入之間，別的帳號剛好認證了同一支：整筆退回，申請留著
         }
 

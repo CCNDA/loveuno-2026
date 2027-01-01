@@ -351,10 +351,16 @@ class PhoneVerifyTest extends TestCase
             $mainland ? $r->assertSee('用微信認證')->assertSee('value="13812345678"', false) : $r->assertDontSee('用微信認證');
         }
 
-        // 只寄過一次，但 10 分鐘過了還沒認證成功
+        // 只寄過一次、等到過期：不算；同一支再寄一次才算
         $u = User::factory()->create(['phone' => null, 'phone_verified_at' => null]);
         $u->forceFill(['phone_pending' => '+86-13812345671', 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->subMinute()])->save();
-        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('寄認證碼')->assertSee('用微信認證');
+        $this->triedSms($u, '+86-13812345671', 1);
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('寄認證碼')->assertSee('value="13812345671"', false)->assertDontSee('用微信認證');
+        $this->actingAs($u)->from('/phone/verify')->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345671'])->assertSessionHasErrors('phone');
+        $this->assertNull($u->fresh()->wechatPhone());
+        $this->triedSms($u, '+86-13812345671', 1);
+        $this->actingAs($u->fresh())->get('/phone/verify'); // 用掉上一次的錯誤訊息
+        $this->get('/phone/verify')->assertOk()->assertSee('用微信認證');
         $this->actingAs($u)->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13812345671'])->assertRedirect(route('phone.notice'))->assertSessionHasNoErrors();
         $this->assertSame('+86-13812345671', $u->fresh()->wechatPhone());
     }
@@ -413,7 +419,26 @@ class PhoneVerifyTest extends TestCase
     {
         $u = $this->newMember();
         $u->forceFill(['phone' => '0911222333', 'phone_pending' => '+86-13800000006', 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->subMinute()])->save();
-        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('value="13800000006"', false)->assertDontSee('0911222333')->assertSee('用微信認證');
+        $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('value="13800000006"', false)->assertDontSee('0911222333')->assertDontSee('用微信認證');
+    }
+
+    // 舊號碼 A 的認證碼過期了，新號碼 B 連兩次被簡訊商退回：畫面帶 B，也看得到 B 的微信認證
+    public function test_new_number_rejected_twice_replaces_old_expired_number_on_page(): void
+    {
+        config(['loveuno.sms.driver' => 'twsms', 'loveuno.sms.twsms_username' => 'u', 'loveuno.sms.twsms_password' => 'p']);
+        Http::fake(['api.twsms.com/*' => Http::response(['code' => '00020', 'text' => 'no credit'])]);
+        $u = $this->newMember();
+        $u->forceFill(['phone_pending' => '+86-13800000007', 'phone_code_hash' => 'x', 'phone_code_expires_at' => now()->subMinute()])->save();
+        foreach ([1, 2] as $time) {
+            $this->travel(61)->seconds();
+            $this->actingAs($u->fresh())->from('/phone/verify')->post('/phone/send', ['phone_country' => '86', 'phone' => '13800000008'])->assertSessionHasErrors('phone');
+            $this->get('/phone/verify'); // 用掉錯誤訊息和剛才填的字
+            $r = $this->get('/phone/verify')->assertOk()->assertSee('value="13800000008"', false)->assertDontSee('13800000007');
+            $time === 2 ? $r->assertSee('用微信認證') : $r->assertDontSee('用微信認證');
+        }
+        $this->assertSame('+86-13800000007', $u->fresh()->phone_pending, '退回的不動資料庫');
+        $this->post('/phone/wechat', ['phone_country' => '86', 'phone' => '13800000008'])->assertSessionHasNoErrors();
+        $this->assertSame('+86-13800000008', $u->fresh()->wechatPhone());
     }
 
     private function triedSms(User $u, string $phone, int $times = 2): void
