@@ -42,6 +42,8 @@ class AnalyticsTest extends TestCase
         $html = $this->get('/faq?utm_source=fb&q=secret&page=2')->assertOk()->assertSee('gtag/js?id=' . self::ID, false)->getContent();
         $this->assertSame(['id' => self::ID, 'page_location' => 'https://loveuno.com/faq?utm_source=fb', 'page_title' => null], $this->ga($html));
         $this->assertSame('https://loveuno.com/', $this->ga($this->get('/')->getContent())['page_location']);
+        // 廣告用途一律拒絕，而且要寫在 config 之前才有用
+        $this->assertMatchesRegularExpression("/'consent', 'default', \{[^}]*ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' \}.*gtag\('config'/s", $html);
     }
 
     // 來源參數只送清單裡完全一樣的值：暱稱、編號、信箱、密碼連結放進來都不送

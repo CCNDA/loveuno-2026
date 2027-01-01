@@ -12,6 +12,8 @@
                 var from = new URL(document.referrer);
                 if (from.protocol === 'https:' || from.protocol === 'http:') { ref = from.origin + '/'; }
             } catch (e) { ref = ''; }
+            // 只准做流量統計：廣告、廣告用的個人資料一律拒絕（後台設定以後被改開也不會送）
+            gtag('consent', 'default', { analytics_storage: 'granted', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied' });
             gtag('js', new Date());
             gtag('config', ga.id, {
                 page_location: ga.page_location,
