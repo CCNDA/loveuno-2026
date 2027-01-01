@@ -6,9 +6,12 @@
         window.dataLayer = window.dataLayer || [];
         function gtag() { dataLayer.push(arguments); }
         (function (ga) {
-            var ref = document.referrer;
-            // 站內換頁時，上一頁的網址也有編號：只送首頁網址。外面來的才照送
-            if (ref.indexOf(location.origin + '/') === 0) { ref = location.origin + '/'; }
+            // 上一頁不管是站內還是外站，都只送網域（路徑可能有編號、名字）；看不懂的不送
+            var ref = '';
+            try {
+                var from = new URL(document.referrer);
+                if (from.protocol === 'https:' || from.protocol === 'http:') { ref = from.origin + '/'; }
+            } catch (e) { ref = ''; }
             gtag('js', new Date());
             gtag('config', ga.id, {
                 page_location: ga.page_location,
