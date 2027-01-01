@@ -98,6 +98,13 @@ class LoveHistoryTest extends TestCase
         $this->assertStringNotContainsString('對愛情的期許', $html);
     }
 
+    // 文字題只填「0」也是答案，不可以被當成沒填
+    public function test_zero_is_an_answer(): void
+    {
+        $this->assertStringContainsString('<p class="love-text">0</p>', $this->shown(['cvnote' => '0']));
+        $this->assertStringContainsString('<dd class="love-text">0</dd>', $this->shown(['cvmemreason' => '0']));
+    }
+
     public function test_labels_match_their_questions_and_text_is_escaped(): void
     {
         $html = $this->shown(['cvfeelld' => '不確定', 'cvfeelweb' => '很想嘗試看看', 'cvfeelsister' => '完全不能接受', 'cvfeelhomo' => '看神的帶領',

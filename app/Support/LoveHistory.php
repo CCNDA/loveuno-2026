@@ -58,7 +58,8 @@ class LoveHistory
             'reason' => $get('cvmemreason'),
         ];
 
-        return array_filter($view) === [] ? [] : $view;
+        // 只有空字串、空陣列才算沒有東西（不能用 array_filter 的預設判斷：會員只填「0」會被當成空的）
+        return array_filter($view, fn ($v) => $v !== '' && $v !== []) === [] ? [] : $view;
     }
 
     // 選擇題都答了才算「完成戀愛履歷建檔」（愛積點 +10）
