@@ -117,7 +117,7 @@
                 <p><a class="button note-send" href="{{ route('gifts.create', $other) }}">送禮物給 {{ $other->name }}</a></p>
             </div>
             @elseif ($readOnly ?? false)
-            <p class="notice" role="status">{{ auth()->user()->hasBlocked($other) ? '您已封鎖這位會員' : ($other->deleted_at ? '這位會員已經註銷帳號' : ($other->isVisibleToOthers() ? '這位會員還沒在新版完成認證' : '這位會員暫停了帳號')) }}，這裡只能看以前的紙條，不能再寄。要檢舉的話，這些紙條可以當作證據。</p>
+            <p class="notice" role="status">{{ auth()->user()->hasBlocked($other) ? '您已封鎖這位會員' : ($other->deleted_at ? '這位會員已經註銷帳號' : ($other->isVisibleToOthers() ? '這位會員目前還不能收紙條' : '這位會員暫停了帳號')) }}，這裡只能看以前的紙條，不能再寄。要檢舉的話，這些紙條可以當作證據。</p>
             @elseif ($root)
             {{-- 回覆這個主題：不用標題 --}}
             <form method="POST" action="{{ route('notes.store', $other) }}" class="form note-form" data-note-fly novalidate>

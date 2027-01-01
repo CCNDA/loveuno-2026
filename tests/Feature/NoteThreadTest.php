@@ -220,22 +220,26 @@ class NoteThreadTest extends TestCase
     }
 
     // 2027-01-01 開站當天：對方手機認證過期，以前的紙條清單列得出來、點進去 404
-    public function test_old_notes_stay_readable_when_the_other_side_is_not_verified(): void
+    public function test_old_notes_stay_readable_when_the_other_side_cannot_receive_yet(): void
     {
         $cases = [
             '手機過期' => ['phone_verified_at' => now()->subYears(3)],
             '手機沒認證' => ['phone_verified_at' => null],
             'email 沒驗證' => ['email_verified_at' => null],
             '還沒開通' => ['profile_completed_at' => null],
+            '認證都完整、沒有個人檔案' => null,
         ];
         foreach ($cases as $why => $state) {
             [$me, $other] = $this->pair();
             $root = Note::forceCreate(['sender_id' => $other->id, 'recipient_id' => $me->id, 'title' => '舊紙條', 'body' => '以前寫的內容']);
             $root->forceFill(['thread_id' => $root->id])->save();
-            $other->forceFill($state)->save();
+            $state === null ? $other->profile()->delete() : $other->forceFill($state)->save();
 
             foreach ([route('notes.thread', $root), route('notes.show', $other)] as $url) {
-                $html = $this->actingAs($me)->get($url)->assertOk()->assertSee('這位會員還沒在新版完成認證')->getContent();
+                $html = $this->actingAs($me)->get($url)->assertOk()->assertSee('這位會員目前還不能收紙條，這裡只能看以前的紙條，不能再寄')->getContent();
+                foreach (['這位會員還沒', '認證過期', '沒有個人檔案'] as $leak) {
+                    $this->assertStringNotContainsString($leak, $html, $why . '：提示不說是哪個原因');
+                }
                 $this->assertStringNotContainsString('name="body"', $html, $why . '：不能再寄');
             }
             $this->actingAs($me)->get(route('notes.thread', $root))->assertSee('以前寫的內容');
