@@ -16,11 +16,17 @@ class SiteStats
 
     /**
      * 前台那份：每月最後一天 23:50 的排程（stats:snapshot --public）從當天的整份挑出公開欄位另存，到下個月底都不變
-     * （熊叔叔 2027-01-01「每月最後一天更新一次」；原本是每月第一次排程換）。只有這一次會換，每天 05:20 那次只更新後台（小鹿 12/20 第二輪：每天更新的話，
+     * （熊叔叔 2027-01-01「每月最後一天更新一次」；原本是每月第一次排程換）。只有這一次會換，每天 05:20 那次只更新後台（那次沒跑到才由 05:20 用月底的數字補發，見 publishMissed）（小鹿 12/20 第二輪：每天更新的話，
      * 知道「這兩天只有一個人變動」的人能從數字跳動推回那個人；改成一個月一份，並且只放人口組成這類不隨單一互動跳動的數字）。
      * 回應比例、最近登入這種「個人行為」的數字不公開，只在後台。
      */
     public const PUBLIC_FILE = 'site-stats-public.json';
+
+    /**
+     * 月底當天（05:20 或 23:50）算的公開數字另存一份，下個月底才會被換掉。23:50 那次沒跑到時，隔天起第一次排程用它補發；
+     * 前台那份月中壞掉也用它救回來（小鹿 1/1 審 0.51.10）。沒有這份就不補，絕不拿月中的數字頂上。
+     */
+    public const MONTH_END_FILE = 'site-stats-month-end.json';
 
     public const PUBLIC_KEYS = ['computed_at', 'members', 'age', 'region', 'marital', 'yearly', 'love_stories'];
 
@@ -208,42 +214,68 @@ class SiteStats
         ];
     }
 
-    /** $public＝true（每月最後一天那次）才換前台那份；前台還沒有檔案時也會先產生一份 */
+    /** $public＝true（每月最後一天 23:50 那次）才換前台那份；其他時候只更新後台，月底當天多留一份備用 */
     public static function snapshot(bool $public = false): array
     {
         $data = self::compute();
         $disk = Storage::disk('local');
         $disk->put(self::FILE, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 
-        if ($public || self::latestPublic() === null) {
-            $disk->put(self::PUBLIC_FILE, json_encode(array_intersect_key($data, array_flip(self::PUBLIC_KEYS)), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        $json = json_encode(array_intersect_key($data, array_flip(self::PUBLIC_KEYS)), JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if (self::day($data)->isLastOfMonth()) {
+            $disk->put(self::MONTH_END_FILE, $json);
+        }
+        if ($public) {
+            $disk->put(self::PUBLIC_FILE, $json);
         }
 
         return $data;
     }
 
+    /**
+     * 每天 05:20 先做：前台那份應該是上個月最後一天的。不是（那次沒跑到）或讀不到（檔案壞了），就用月底當天留的那份補上。
+     * 回 null＝本來就好好的、true＝補好了、false＝沒有上個月底的數字可以補（前台維持原樣，要通知人）
+     */
+    public static function publishMissed(): ?bool
+    {
+        $want = now()->startOfMonth()->subDay()->toDateString();
+        $public = self::latestPublic();
+        if ($public !== null && self::day($public)->toDateString() >= $want) {
+            return null;
+        }
+        $kept = self::read(self::MONTH_END_FILE);
+        if ($kept === null || self::day($kept)->toDateString() !== $want) {
+            return false;
+        }
+
+        return Storage::disk('local')->put(self::PUBLIC_FILE, json_encode($kept, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+    }
+
+    /** 這份數字是哪一天算的（網站時區） */
+    private static function day(array $data): \Illuminate\Support\Carbon
+    {
+        return \Illuminate\Support\Carbon::parse($data['computed_at'])->timezone(config('app.timezone'));
+    }
+
+    /** 讀一份存好的數字；沒有檔案、內容壞掉、少了算的時間都回 null */
+    private static function read(string $file): ?array
+    {
+        $disk = Storage::disk('local');
+        $data = $disk->exists($file) ? json_decode((string) $disk->get($file), true) : null;
+
+        return is_array($data) && isset($data['members']) && is_string($data['computed_at'] ?? null) && strtotime($data['computed_at']) !== false ? $data : null;
+    }
+
     /** 前台用：最近一次月底的公開那份（只有 PUBLIC_KEYS）；還沒算過回 null */
     public static function latestPublic(): ?array
     {
-        $disk = Storage::disk('local');
-        if (! $disk->exists(self::PUBLIC_FILE)) {
-            return null;
-        }
-        $data = json_decode((string) $disk->get(self::PUBLIC_FILE), true);
-
-        return is_array($data) && isset($data['members']) ? $data : null;
+        return self::read(self::PUBLIC_FILE);
     }
 
     /** 最近一次排程算好的數字；還沒算過回 null */
     public static function latest(): ?array
     {
-        $disk = Storage::disk('local');
-        if (! $disk->exists(self::FILE)) {
-            return null;
-        }
-        $data = json_decode((string) $disk->get(self::FILE), true);
-
-        return is_array($data) && isset($data['members']) ? $data : null;
+        return self::read(self::FILE);
     }
 
     /** 前台用：四捨五入到 5 的倍數（已經確定不少於 10 才會用到，結果也不會少於 10） */

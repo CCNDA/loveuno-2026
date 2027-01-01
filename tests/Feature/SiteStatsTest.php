@@ -103,7 +103,7 @@ class SiteStatsTest extends TestCase
             $this->member('女', 32);
         }
         $this->member('男', 70);
-        $this->artisan('stats:snapshot')->assertSuccessful();
+        SiteStats::snapshot(true);   // 前台那份只有月底那次才寫
 
         $html = $this->get(route('stats'))->assertOk()->getContent();   // 沒登入也看得到
         $this->assertStringContainsString('愛諾園現況', $html);
@@ -126,7 +126,7 @@ class SiteStatsTest extends TestCase
         foreach (range(1, 10) as $i) {
             $this->member($i % 2 ? '男' : '女', 40, ['phone_verified_at' => null]);   // 手機認證都沒有效
         }
-        $this->artisan('stats:snapshot')->assertSuccessful();
+        SiteStats::snapshot();
 
         $this->actingAs($this->member('女'))->get(route('admin.stats'))->assertForbidden();
 
@@ -261,7 +261,7 @@ class SiteStatsTest extends TestCase
             }
         }
         $this->member('男', 70, [], ['live_place' => '台北市']);
-        $this->artisan('stats:snapshot')->assertSuccessful();
+        SiteStats::snapshot(true);   // 前台那份只有月底那次才寫
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
         $this->assertSame(4, substr_count($html, 'role="img"'), '年齡金字塔、地區橫條、婚姻圓餅、每年折線（弟兄少於 10：男女圓餅不畫；登入、回應只在後台）');
@@ -289,7 +289,7 @@ class SiteStatsTest extends TestCase
         // 熊叔叔 12/20 選「甲 CSS 進場動畫」：只在兩個統計頁載入
         $admin = $this->member('男');
         $admin->forceFill(['is_admin' => true])->save();
-        SiteStats::snapshot();
+        SiteStats::snapshot(true);
         $this->get(route('stats'))->assertOk()->assertSee('js/chart-motion.js', false);
         $this->actingAs($admin)->get(route('admin.stats'))->assertOk()->assertSee('js/chart-motion.js', false);
         $this->get(route('home'))->assertDontSee('js/chart-motion.js', false);
@@ -376,12 +376,12 @@ class SiteStatsTest extends TestCase
                 $this->note($f, $m, $threads[$i], 29);
             }
         }
-        SiteStats::snapshot();
+        SiteStats::snapshot(true);
         $this->assertEquals(90.0, SiteStats::latest()['note_reply']['m']['pct'], '後台照算');
         $a = $this->get(route('stats'))->assertOk()->getContent();
 
         $this->note($f, $men[9], $threads[9], 1);   // 唯一沒回的那個回了
-        SiteStats::snapshot();
+        SiteStats::snapshot(true);
         $this->assertEquals(100.0, SiteStats::latest()['note_reply']['m']['pct']);
         $b = $this->get(route('stats'))->assertOk()->getContent();
 
@@ -418,7 +418,7 @@ class SiteStatsTest extends TestCase
             $this->member('男', 65);
         }
         $this->member('男', 25);                    // 29 歲以下只有 1 人
-        SiteStats::snapshot();
+        SiteStats::snapshot(true);
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
         $table = substr($html, strpos($html, '<th scope="row">29 歲以下</th>'));
@@ -445,7 +445,7 @@ class SiteStatsTest extends TestCase
             $this->member('女', 32, [], ['marital' => '']);
         }
         $this->member('女', 32, [], ['marital' => '離婚']);
-        SiteStats::snapshot();
+        SiteStats::snapshot(true);
 
         $html = $this->get(route('stats'))->assertOk()->getContent();
         $sec = substr($html, strpos($html, 'id="st-marital"'));
@@ -469,7 +469,7 @@ class SiteStatsTest extends TestCase
         // 小布 12/22：舊資料尾端帶空白，PAD SPACE 定序下 = '喪偶' 會命中；回傳字面值才對得上 MARITALS。
         // 喪偶只放這一筆（同組有不帶空白的，回傳值可能剛好是乾淨的那筆、測不出來）；未婚留 0 人，測 0 人照列
         $this->member('男', 40, [], ['marital' => '喪偶 ']);
-        SiteStats::snapshot();
+        SiteStats::snapshot(true);
 
         $s = SiteStats::latestPublic();
         $this->assertSame(['未婚', '離婚', '喪偶', '其他或沒填'], array_column($s['marital'], 'name'));
@@ -533,6 +533,69 @@ class SiteStatsTest extends TestCase
         $c = $this->get(route('stats'))->assertOk()->getContent();
         $this->assertStringContainsString('<td>25</td>', $c, '月底那次才換成新的');
         $this->assertStringContainsString('每月最後一天更新，這次是 2027/1/31', $c);
+    }
+
+    // 小鹿 1/1 審 0.51.10 第 1 項：前台檔不見或壞掉，月中也不可以拿當天的數字頂上
+    public function test_missing_or_broken_public_file_never_gets_mid_month_numbers(): void
+    {
+        foreach (range(1, 22) as $i) {
+            $this->member('女', 32);
+        }
+        $this->travelTo(now()->setDate(2027, 1, 15)->setTime(5, 20));
+        $this->artisan('stats:snapshot')->assertFailed();      // 沒有月底的數字可以補：要看得出來
+        $this->assertSame(22, SiteStats::latest()['members']['total'], '後台照算');
+        $this->assertNull(SiteStats::latestPublic());
+        $this->get(route('stats'))->assertOk()->assertSee('統計資料準備中');
+
+        $this->artisan('stats:snapshot --public')->assertFailed();   // 月中手動下 --public 也不換
+        $this->assertNull(SiteStats::latestPublic());
+
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $file = SiteStats::latestPublic();
+        $this->member('女', 32);
+        foreach (['{壞掉', '[]', '{"members":{}}', null] as $bad) {
+            $this->travelTo(now()->setDate(2027, 2, 15)->setTime(5, 20));
+            $bad === null ? Storage::disk('local')->delete(SiteStats::PUBLIC_FILE) : Storage::disk('local')->put(SiteStats::PUBLIC_FILE, $bad);
+            $this->get(route('stats'))->assertOk()->assertSee('統計資料準備中');
+            $this->artisan('stats:snapshot')->assertSuccessful();
+            $this->assertSame($file, SiteStats::latestPublic(), '救回來的是 1/31 那份，不是今天的');
+        }
+    }
+
+    // 小鹿 1/1 審 0.51.10 第 2 項：月底 23:50 那次沒跑到 → 隔天起第一次排程用月底當天的數字補發
+    public function test_missed_month_end_is_published_later_with_month_end_numbers(): void
+    {
+        foreach (range(1, 22) as $i) {
+            $this->member('女', 32);
+        }
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 50));
+        $this->artisan('stats:snapshot --public')->assertSuccessful();
+        $dec = SiteStats::latestPublic();
+
+        $this->travelTo(now()->setDate(2027, 1, 31)->setTime(5, 20));
+        $this->member('女', 32);
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $this->assertSame($dec, SiteStats::latestPublic(), '1/31 早上那次還不換');
+
+        foreach (range(1, 10) as $i) {     // 23:50 沒跑到；2/3 主機才回來，這時已經多了 10 人
+            $this->member('女', 32);
+        }
+        $this->travelTo(now()->setDate(2027, 2, 3)->setTime(5, 20));
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $p = SiteStats::latestPublic();
+        $this->assertSame(23, $p['members']['total'], '補的是 1/31 的數字');
+        $this->assertStringStartsWith('2027-01-31T05:20', $p['computed_at']);
+        $this->assertArrayNotHasKey('logins', $p);
+        $this->get(route('stats'))->assertSee('這次是 2027/1/31');
+        $this->artisan('stats:snapshot')->assertSuccessful();
+        $this->assertSame($p, SiteStats::latestPublic(), '再跑一次不會再換');
+
+        // 2/28 整天都沒開機：沒有月底的數字，不補、要報錯，前台留 1/31 那份
+        $this->travelTo(now()->setDate(2027, 3, 1)->setTime(5, 20));
+        $this->artisan('stats:snapshot')->assertFailed();
+        $this->assertSame($p, SiteStats::latestPublic());
+        $this->assertSame(33, SiteStats::latest()['members']['total'], '後台照算');
     }
 
     public function test_phone_reminder_skips_a_gender_with_no_members(): void

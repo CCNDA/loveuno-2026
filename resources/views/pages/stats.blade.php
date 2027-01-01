@@ -13,7 +13,7 @@
 @php($B = \App\Support\Chart::class)
 <h1>愛諾園現況</h1>
 @if (! $s)
-    <p>統計資料準備中，請明天再來看看。</p>
+    <p>統計資料準備中，每月最後一天更新，請月底過後再來看看。</p>
 @else
     <p class="meta">每月最後一天更新，這次是 {{ \Illuminate\Support\Carbon::parse($s['computed_at'])->timezone(config('app.timezone'))->format('Y/n/j') }}。「活躍交友會員」是一年內登入過的交友會員；人數四捨五入到 5 的倍數；少於 10 人的格子不寫數字，為了不讓別格被算出來而遮的寫「不公開」。</p>
 
