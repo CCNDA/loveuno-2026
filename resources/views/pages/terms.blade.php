@@ -31,8 +31,8 @@
 <p>本網站服務內之各類文字、圖檔、圖片及其他著作或資料，其著作權或其他相關智慧財產權均仍屬於提供該文字、圖檔、圖片及其他著作或資料之各別廠商或其他合法權利人所有，並由各別廠商或其他合法權利人依當時所定之授權條件及範圍授權會員使用，但這僅限於您個人使用，未經事前授權您不可以將這些文字、圖檔、圖片或其他著作或資料使用於不符本站之規定之行為。</p>
 <p>如果本網站任何文字、圖檔、圖片或其他著作或資料發生權利歸屬或其他合法性爭議，本協會有權隨時不經通知，直接停止提供、或直接刪除、或通知會員停止使用。</p>
 <h2 id="sms">手機簡訊認證碼</h2>
-<p>愛諾園用簡訊寄一次性認證碼，確認手機號碼是您本人的。您每按一次「寄認證碼」寄一則，不會寄廣告。電信公司可能會收簡訊費和數據費。美國、加拿大的手機，要先勾選同意才會寄；不想再收到，請回覆 STOP；需要幫忙，請回覆 HELP 或寫信到 <a href="mailto:{{ config('loveuno.contact_email') }}">{{ config('loveuno.contact_email') }}</a>。收不到簡訊，也可以寫信請我們用人工幫您認證。電信公司不對簡訊延遲或沒有送達負責。</p>
-<p lang="en">LoveUno SMS verification (US and Canada): LoveUno, operated by the Chinese Christian Network Development Association, sends one-time verification codes by SMS when you request one. One message per verification request. Message and data rates may apply. Reply STOP to opt out, or HELP for help, or email {{ config('loveuno.contact_email') }}. If you cannot receive SMS, email us and we will verify your number manually. Carriers are not liable for delayed or undelivered messages. See our <a href="{{ route('privacy') }}#sms">Privacy Policy</a>.</p>
+<p>愛諾園用簡訊寄一次性認證碼，確認手機號碼是您本人的。您每按一次「寄認證碼」寄一則，不會寄廣告。電信公司可能會收簡訊費和數據費。美國、加拿大的手機，要先勾選同意才會寄；不想再收，或需要幫忙，請寫信到 <a href="mailto:{{ config('loveuno.contact_email') }}">{{ config('loveuno.contact_email') }}</a>。收不到簡訊，也可以寫信請我們用人工幫您認證。電信公司不對簡訊延遲或沒有送達負責。</p>
+<p lang="en">LoveUno SMS verification (US and Canada): LoveUno, operated by the Chinese Christian Network Development Association, sends one-time verification codes by SMS when you request one. One message per verification request. Message and data rates may apply. To stop receiving messages or to get help, email {{ config('loveuno.contact_email') }}. If you cannot receive SMS, email us and we will verify your number manually. Carriers are not liable for delayed or undelivered messages. See our <a href="{{ route('privacy') }}#sms">Privacy Policy</a>.</p>
 <h2>責任限制</h2>
 <p>對於本協會所提供之各項服務，均僅依各該服務當時之功能及現況提供使用，會員或報名者如有特定之要求或需求，而超出本協會所能掌控之範圍外，本協會不負任何形式或內容之擔保或保證責任。</p>
 <p>本協會絕對尊重客戶隱私權，惟於網路上不保證任何郵件、檔案或資料於傳送過程均係可靠且正確無誤，亦不保證所儲存或所傳送之郵件、檔案或資料之安全性、可靠性、完整性、正確性及不會斷線和出錯等，會員或報名者應對傳送過程中或儲存時之郵件、檔案或資料遺失或電腦系統損壞自負完全責任，與本協會無關。</p>

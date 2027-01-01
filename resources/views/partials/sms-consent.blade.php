@@ -1,5 +1,6 @@
 {{-- 美國、加拿大（+1）手機要先同意收簡訊才寄。預設不勾。
      放在同一個 form 裡、國碼下拉（name=phone_country）後面：選 +1 才顯示（app.css .sms-consent，不用 JS；舊瀏覽器一律顯示，標題有寫給誰勾）。
+     回覆 STOP／HELP 要換成 AWS 免付費號碼才有用，現在的台灣簡訊沒有，所以先寫寄信（小秘 2027-01-01）；換的那天改回來。
      英文是給美加會員和電信審核看的。改文字要一起換 App\Support\SmsConsent::TEXT_VERSION。 --}}
 <div class="sms-consent" role="group" aria-labelledby="sms-consent-title">
     <p id="sms-consent-title" class="sms-consent-title">美國、加拿大手機請先勾選 <span lang="en">(US and Canada numbers)</span></p>
@@ -11,8 +12,8 @@
     </div>
     @error('sms_consent')<p id="sms_consent-error" class="field-error">{{ $message }}</p>@enderror
     <div id="sms-consent-terms" class="hint">
-        <p>每按一次「寄認證碼」寄一則，不會寄廣告。電信公司可能會收簡訊費和數據費。不想再收到，請回覆 STOP；需要幫忙，請寫信到 {{ config('loveuno.contact_email') }}。</p>
-        <p lang="en">One message per verification request. No marketing messages. Message and data rates may apply. Reply STOP to opt out. For help, email {{ config('loveuno.contact_email') }}.</p>
+        <p>每按一次「寄認證碼」寄一則，不會寄廣告。電信公司可能會收簡訊費和數據費。不想再收，或需要幫忙，請寫信到 {{ config('loveuno.contact_email') }}。</p>
+        <p lang="en">One message per verification request. No marketing messages. Message and data rates may apply. To stop receiving messages or to get help, email {{ config('loveuno.contact_email') }}.</p>
     </div>
     <p class="hint">請看<a href="{{ route('terms') }}#sms" target="_blank" rel="noopener">服務條款 <span lang="en">(Terms)</span><span class="visually-hidden">（另開新分頁）</span></a>、<a href="{{ route('privacy') }}#sms" target="_blank" rel="noopener">隱私權政策 <span lang="en">(Privacy Policy)</span><span class="visually-hidden">（另開新分頁）</span></a>。</p>
 </div>
