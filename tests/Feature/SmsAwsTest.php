@@ -117,7 +117,7 @@ class SmsAwsTest extends TestCase
             $this->actingAs($u)->post('/phone/send', ['phone_country' => '49', 'phone' => '1511234567' . $i])->assertSessionHasErrors('phone');
             $msg = session('errors')->first('phone');
             $this->assertStringContainsString($want, $msg);
-            foreach (['人工認證', config('loveuno.help_sms_number'), '會員編號', config('loveuno.contact_email')] as $how) {
+            foreach (['人工認證', '+886-981-454-265', '會員編號', config('loveuno.contact_email')] as $how) {
                 $this->assertStringContainsString($how, $msg, '寄不出去時要說怎麼改用人工認證');
             }
             $this->assertNull($u->fresh()->phone_pending, '沒寄出就不動狀態');

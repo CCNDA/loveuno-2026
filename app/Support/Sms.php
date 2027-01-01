@@ -120,10 +120,10 @@ class Sms
         }, 'code' => $code, 'msgid' => ''];
     }
 
-    // 簡訊寄不出去時，告訴會員怎麼改用人工認證（跟認證頁下面那段說明一樣的做法）
+    // 簡訊寄不出去時，告訴會員怎麼改用人工認證（跟認證頁下面那段說明一樣的做法）。走 AWS 的都是國外手機，號碼要寫 +886 才傳得到
     private static function manualHelp(): string
     {
-        return '也可以改用人工認證：用這支手機傳簡訊到協會手機 ' . config('loveuno.help_sms_number') . '，內容寫您的會員編號；或寫信到 ' . config('loveuno.contact_email') . '。';
+        return '也可以改用人工認證：用這支手機傳簡訊到協會手機 ' . preg_replace('/^0/', '+886-', (string) config('loveuno.help_sms_number')) . '，內容寫您的會員編號；或寫信到 ' . config('loveuno.contact_email') . '。';
     }
 
     // 會員說「沒收到」時，用簡訊編號去跟簡訊商查。只存國碼，不存號碼、認證碼；記不進去也不可以害認證碼寄不出去
