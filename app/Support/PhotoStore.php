@@ -211,6 +211,25 @@ final class PhotoStore
         return is_file(Storage::disk('local')->path(self::thumbMarker($key)));
     }
 
+    // 縮圖的寬高 [寬, 高]；還不知道回 null。單篇日記頁要先知道照片是直的還是橫的，才排得出版面、頁面也不會先跳一下。
+    // 直接讀本機那張縮圖的檔頭，不另外記一份：沒有第二份資料，就不會跟縮圖對不起來、也不會在照片刪掉以後留著。
+    // 本機沒有縮圖（還沒做過、被 thumbs:prune 清掉）或剛好寫到一半：回 null，這一次走站內路由，做好縮圖下次就知道了。
+    /** @return array{0:int,1:int}|null */
+    public static function thumbSize(?string $path, int $size, bool $crop): ?array
+    {
+        if ($path === null || $path === '') {
+            return null;
+        }
+        try {
+            $file = Storage::disk('local')->path(self::thumbKey($path, $size, $crop));
+            $info = is_file($file) ? @getimagesize($file) : false; // 看完檔案還在、讀的時候剛好被刪：回 false
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $info && $info[0] > 0 && $info[1] > 0 ? [$info[0], $info[1]] : null;
+    }
+
     private static function thumbMarker(string $key): string
     {
         return substr($key, 0, -4) . '.r2';
