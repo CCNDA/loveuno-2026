@@ -60,13 +60,43 @@ final class PhotoUrl
     // 日記附圖：$medium＝頁面上顯示的縮小版（長邊 960、不裁），否則原圖
     public static function diary(Diary $diary, ?User $viewer, bool $medium): string
     {
-        $fallback = route('diaries.image', $diary) . '?v=' . $diary->image_updated_at?->timestamp . ($medium ? '&s=m' : '');
+        $fallback = self::diaryRoute($diary, $medium);
         // 日記要登入才看得到：原圖一律走站內路由，只有縮小版直連
         if (! $medium || ! $viewer || ! $diary->imageVisibleTo($viewer)) {
             return $fallback;
         }
 
         return self::thumb($diary->image_path, 960, false) ?? $fallback;
+    }
+
+    // 日記附圖的站內路由（會檢查權限、做縮圖、記下縮圖的寬高）
+    public static function diaryRoute(Diary $diary, bool $medium): string
+    {
+        return route('diaries.image', $diary) . '?v=' . $diary->image_updated_at?->timestamp . ($medium ? '&s=m' : '');
+    }
+
+    // 單篇日記頁的附圖：網址、寬高、怎麼排。side＝照片在左（直式、正方形），top＝照片在最上面（橫式）。
+    // 還不知道寬高（舊照片第一次有人看）：先排 top，網址給站內路由，路由做好縮圖就記下寬高，下一次打開就排對了
+    /** @return array{url:string,width:?int,height:?int,layout:string}|null */
+    public static function diaryPhoto(Diary $diary, ?User $viewer): ?array
+    {
+        if (! $viewer || ! $diary->imageVisibleTo($viewer)) {
+            return null;
+        }
+        $wh = PhotoStore::thumbSize($diary->image_path, 960, false);
+
+        return [
+            'url' => $wh ? self::diary($diary, $viewer, true) : self::diaryRoute($diary, true),
+            'width' => $wh[0] ?? null,
+            'height' => $wh[1] ?? null,
+            // top 再分：夠寬的（縮圖 900 以上）撐滿卡片；還不知道寬高的先限制高度；其他（小圖）照原大小置中
+            'layout' => match (true) {
+                $wh === null => 'top photo-unknown',
+                $wh[1] >= $wh[0] => 'side',
+                $wh[0] >= 900 => 'top photo-full',
+                default => 'top',
+            },
+        ];
     }
 
     // 愛的見證照片（原圖；公開的故事沒登入也看得到）
