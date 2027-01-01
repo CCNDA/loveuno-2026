@@ -42,8 +42,8 @@ class Sms
     public static function awsOrigins(): array
     {
         [$out, $bad] = self::parseOrigins();
-        foreach ($bad as $item) {
-            Log::error('Sms: SMS_AWS_ORIGINATION 有一項看不懂，那一項沒有用', ['item' => $item]);
+        foreach ($bad as $where) {
+            Log::error('Sms: SMS_AWS_ORIGINATION 有一項看不懂，那一項沒有用', ['where' => $where]);
         }
 
         return $out;
@@ -53,7 +53,7 @@ class Sms
     public static function settingErrors(): array
     {
         [$out, $bad] = self::parseOrigins();
-        $err = array_map(fn ($item) => "手機認證簡訊的國碼設定有一項寫錯：「{$item}」。那個國家現在照舊走台灣簡訊，可能收不到，請找工程同工修改。", $bad);
+        $err = array_map(fn ($where) => "手機認證簡訊的國碼設定有一項寫錯（{$where}）。那個國家現在照舊走台灣簡訊，可能收不到，請找工程同工修改。", $bad);
         if ($out !== [] && ((string) config('loveuno.sms.aws_key') === '' || (string) config('loveuno.sms.aws_secret') === '')) {
             $err[] = '國外手機認證簡訊的金鑰沒有設定，國碼 ' . implode('、', array_map(fn ($c) => '+' . $c, array_keys($out))) . ' 的會員收不到認證碼，請找工程同工設定。';
         }
@@ -61,15 +61,18 @@ class Sms
         return $err;
     }
 
-    // 回傳 [看得懂的 國碼=>寄件身分, 看不懂的項目]
+    // 回傳 [看得懂的 國碼=>寄件身分, 看不懂的是哪幾項]。看不懂的只說第幾項和國碼，不留原文：可能是誤貼的金鑰，不能進日誌或畫面
     private static function parseOrigins(): array
     {
         $out = $bad = [];
-        foreach (array_filter(array_map('trim', explode(',', (string) config('loveuno.sms.aws_origination')))) as $item) {
+        foreach (array_map('trim', explode(',', (string) config('loveuno.sms.aws_origination'))) as $i => $item) {
+            if ($item === '') {
+                continue;
+            }
             if (preg_match('/^(\d{1,3})=([A-Za-z0-9_:\/+-]{1,256})$/', $item, $m) && isset(Phone::COUNTRIES[$m[1]]) && $m[1] !== '886') {
                 $out[$m[1]] = $m[2];
             } else {
-                $bad[] = $item;
+                $bad[] = '第 ' . ($i + 1) . ' 項' . (preg_match('/^(\d{1,3})=/', $item, $m) ? '，國碼 +' . $m[1] : '');
             }
         }
 
