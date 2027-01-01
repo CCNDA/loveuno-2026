@@ -8,6 +8,7 @@
     @php($canonical = isset($exception) ? null : \App\Support\Seo::canonical(request()))
     @if ($canonical)<link rel="canonical" href="{{ $canonical }}">@endif
     @stack('head')
+    @include('partials.analytics')
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ $appVersion }}">
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
     <link rel="manifest" href="{{ asset('manifest.json') }}">
