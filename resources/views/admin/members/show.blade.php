@@ -15,6 +15,7 @@
 <div>
 <section aria-labelledby="basic-title">
     <h2 id="basic-title">帳號</h2>
+    <div class="member-id">
     @include('partials.avatar', ['user' => $member, 'size' => 'lg'])
     <dl class="report-meta">
         <dt>狀態</dt><dd>@include('admin.members.status', ['m' => $member])</dd>
@@ -28,6 +29,7 @@
         <dt>最後登入</dt><dd>{{ $member->last_login_at?->shown()->format('Y/n/j H:i') ?? '—' }}</dd>
         <dt>愛諾積點</dt><dd>{{ $member->points }} 點</dd>
     </dl>
+    </div>
     @if ($member->legacy_dormant_hidden)
         {{-- 舊站兩年沒登入關閉、還沒回新版登入（熊叔叔 2026-12-07 TG 甲） --}}
         <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入後就會重新出現。</p>
@@ -328,12 +330,12 @@
 @if ($member->profile)
 <section aria-labelledby="profile-title">
     <h2 id="profile-title">個人資料</h2>
-    <dl class="report-meta">
-        @if ($member->profile->real_name !== '')<dt>真實姓名</dt><dd>{{ $member->profile->real_name }}</dd>@endif
+    <dl class="fact-grid">
+        @if ($member->profile->real_name !== '')<div><dt>真實姓名</dt><dd>{{ $member->profile->real_name }}</dd></div>@endif
         @foreach ($member->profile->detailRows() as $label => $value)
-            <dt>{{ $label }}</dt><dd>{{ $value }}</dd>
+            <div @class(['is-long' => mb_strlen((string) $value) > 7])><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
         @endforeach
-        <dt>大頭照</dt><dd>{{ ['approved' => '通過', 'pending' => '待審核', 'rejected' => '沒通過'][$member->profile->photo_status] ?? '沒有' }}</dd>
+        <div><dt>大頭照</dt><dd>{{ ['approved' => '通過', 'pending' => '待審核', 'rejected' => '沒通過'][$member->profile->photo_status] ?? '沒有' }}</dd></div>
     </dl>
 </section>
 @endif
@@ -353,9 +355,9 @@
 
 <section aria-labelledby="count-title">
     <h2 id="count-title">活動</h2>
-    <dl class="report-meta">
+    <dl class="fact-grid">
         @foreach ($counts as $label => $n)
-            <dt>{{ $label }}</dt><dd>{{ $n }}</dd>
+            <div><dt>{{ $label }}</dt><dd>{{ $n }}</dd></div>
         @endforeach
     </dl>
 </section>
