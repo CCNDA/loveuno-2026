@@ -836,15 +836,24 @@ html.fs-large { font-size: 118.75%; }
     .verse-card { padding: 14px 16px; }
     .intro-blocks { gap: 20px; }
 }
-.profile-list-qa { grid-template-columns: 14rem minmax(0, 1fr); }
+/* 戀愛履歷（2027-01-01）：沿用上面的膠囊、經句框、小卡，這裡只補三樣：期許卡下半、我的想法一題一行、最難忘的原因 */
+.love-hope { margin-bottom: 16px; }
+.love-text { margin: 0; color: var(--text); font-size: 1.05rem; line-height: 1.75; overflow-wrap: anywhere; }
+.love-extra { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #ecd0c6; }
+.love-thoughts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; margin: 0; }
+.love-thoughts > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; padding-bottom: 8px; border-bottom: 1px solid #ecd0c6; }
+.love-thoughts > .is-wide { grid-column: 1 / -1; }
+.love-thoughts dt { color: var(--muted); font-size: .95rem; }
+.love-thoughts dd { margin: 0; color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+.love-reason { grid-column: 1 / -1; }
+.love-reason:not(:first-child) { padding-top: 12px; border-top: 1px solid #ecd0c6; }
+.love-reason dd { margin: 0; }
+@media (max-width: 640px) { .love-thoughts { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) {
     /* 11/11 小鹿：左欄照短標題（四個字）寬度，簡介拿到主要閱讀寬度；長標題（期待認識的人…）改上下排 */
     .profile-list { grid-template-columns: 4.5em minmax(0, 1fr); gap: 10px 12px; }
     .profile-list .is-long { grid-column: 1 / -1; }
     .profile-list dt.is-long { margin-bottom: -6px; }
-    /* 戀愛履歷問題長：手機改成問題在上、答案在下 */
-    .profile-list-qa { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-    .profile-list-qa dd { margin-bottom: 12px; }
     /* 11/30 熊叔叔「這樣排版不好看」：自我介紹在手機上一律標題在上、內容在下（原本短標題左右排、長標題上下排混在一起，簡介擠在窄欄裡） */
     #member-intro .profile-list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
     #member-intro .profile-list dt, #member-intro .profile-list dt.is-long { margin: 0; font-size: .9rem; }

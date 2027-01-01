@@ -33,22 +33,32 @@ class LoveHistory
         'cvnote' => ['對愛情的期許', 500],
     ];
 
-    // 會員檔案上要列的 [題目, 答案]（照舊站 show_profile 全部列出；沒寫的文字題不列）
-    public static function displayRows(?array $answers): array
-    {
-        if (! $answers) {
-            return [];
-        }
-        $rows = [];
-        foreach (self::ORDER as $k) {
-            $label = self::QUESTIONS[$k][0] ?? self::TEXTS[$k][0];
-            $a = (string) ($answers[$k] ?? '');
-            if ($a !== '') {
-                $rows[] = [$label, $a];
-            }
-        }
+    // 會員檔案上「我的想法」「最難忘的一段」兩張小卡用的短標題（填寫頁照舊用 QUESTIONS 的完整題目）
+    private const THOUGHTS = ['cvfeelld' => '遠距離戀愛', 'cvfeelweb' => '網路戀愛', 'cvfeelhomo' => '姊弟戀', 'cvfeelsister' => '與非基督徒交往', 'cvfeelbreak' => '分手'];
 
-        return $rows;
+    private const MEMORY = ['cvmempartner' => '對象', 'cvmemtime' => '交往時間', 'cvmembreak' => '分手原因'];
+
+    // 會員檔案上怎麼排（2027-01-01 熊叔叔選的版面）：膠囊 → 期許 → 我的想法 → 最難忘的一段。
+    // 沒填、「保留」、「無」都不顯示；整張卡沒有東西就不出現；全部都不顯示時回空陣列（畫面當作沒填）。
+    public static function display(?array $answers): array
+    {
+        $get = function (string $k) use ($answers): string {
+            $a = trim((string) ($answers[$k] ?? ''));
+
+            return in_array($a, ['保留', '無'], true) ? '' : $a;
+        };
+        $pick = fn (array $labels): array => array_filter(array_combine(array_values($labels), array_map($get, array_keys($labels))), fn ($a) => $a !== '');
+
+        $view = [
+            'facts' => $pick(['cvcurrent' => '目前的感情狀態', 'cvpast' => '戀愛經驗']),
+            'note' => $get('cvnote'),
+            'way' => $get('cvhopeway'),
+            'thoughts' => $pick(self::THOUGHTS),
+            'memory' => $pick(self::MEMORY),
+            'reason' => $get('cvmemreason'),
+        ];
+
+        return array_filter($view) === [] ? [] : $view;
     }
 
     // 選擇題都答了才算「完成戀愛履歷建檔」（愛積點 +10）
