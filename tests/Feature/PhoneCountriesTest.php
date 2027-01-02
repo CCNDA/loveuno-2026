@@ -1,0 +1,170 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Profile;
+use App\Models\User;
+use App\Support\Phone;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
+use Tests\TestCase;
+
+// 國碼選單補上其他國家；不寄簡訊的國家收下號碼、改人工認證（熊叔叔 2027-01-01 TG「那要補上去」）
+class PhoneCountriesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function member(array $set = []): User
+    {
+        $u = User::factory()->phoneUnverified()->create(['name' => '國外會員']);
+        Profile::create(['user_id' => $u->id, 'gender' => '女', 'birth_year' => 1990]);
+        $u->forceFill($set)->save();
+
+        return $u->fresh();
+    }
+
+    private function admin(): User
+    {
+        $a = User::factory()->create(['name' => '管理員']);
+        $a->forceFill(['is_admin' => true])->save();
+
+        return $a->fresh();
+    }
+
+    private function approve(User $admin, User $u)
+    {
+        return $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => 'WhatsApp 來訊號碼相同']);
+    }
+
+    public function test_menu_has_common_first_then_regions_without_duplicates(): void
+    {
+        $groups = Phone::countryOptions();
+        $this->assertSame('常用', array_key_first($groups));
+        $this->assertSame([886, 852, 853, 86, 65], array_slice(array_keys($groups['常用']), 0, 5));
+        $codes = array_merge(...array_map('array_keys', array_values($groups)));
+        $this->assertSame(count($codes), count(array_unique($codes)));
+        $this->assertGreaterThan(200, count($codes));
+        foreach ($groups as $g) {
+            foreach ($g as $code => $label) {
+                $this->assertMatchesRegularExpression('/^\D+ \+' . $code . '$/u', $label);
+                $mobile = $code === 886 ? '0912345678' : '61234567';
+                [$saved, $error] = Phone::normalize((string) $code, $mobile);
+                $this->assertNull($error);
+                $this->assertSame([(string) $code, $mobile], Phone::split($saved)); // 存起來拆得回來
+            }
+        }
+        $html = $this->actingAs($this->member())->get('/phone/verify')->assertOk()->getContent();
+        $this->assertStringContainsString('<optgroup label="歐洲">', $html);
+        $this->assertMatchesRegularExpression('#<option value="34"\s*>西班牙 \+34</option>#', $html);
+        $this->assertMatchesRegularExpression('#<option value="886"\s+selected>台灣 \+886</option>#', $html);
+    }
+
+    public function test_country_without_sms_keeps_number_and_shows_whatsapp(): void
+    {
+        $u = $this->member(['legacy_id' => 1020299]);
+        Log::spy();
+        foreach (['34' => '612345678', '49' => '15112345678', '853' => '61234567', '33' => '612345678', '64' => '211234567'] as $c => $n) {
+            $this->actingAs($u->fresh())->post('/phone/send', ['phone_country' => (string) $c, 'phone' => $n])->assertSessionHasNoErrors()->assertRedirect('/phone/verify');
+            $this->assertSame("+{$c}-{$n}", $u->fresh()->phone_pending);
+            $this->assertNull($u->fresh()->phone_code_hash);
+            $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('請用 WhatsApp 完成認證')->assertSee("+{$c}-{$n}")
+                ->assertSee('1020299')->assertSee('+886 981-454-265')->assertSee('https://wa.me/886981454265?text=', false)
+                ->assertDontSee('已經用簡訊寄到')->assertDontSee('輸入認證碼');
+        }
+        Log::shouldNotHaveReceived('info');
+        $this->actingAs($u->fresh())->get('/members')->assertRedirect('/phone/verify'); // 還沒認證，不能用會員頁
+
+        // 打錯了可以重填
+        $this->actingAs($u->fresh())->post('/phone/reset')->assertRedirect('/phone/verify');
+        $this->assertNull($u->fresh()->phone_pending);
+        $this->actingAs($u->fresh())->get('/phone/verify')->assertSee('寄認證碼')->assertDontSee('請用 WhatsApp 完成認證');
+    }
+
+    public function test_countries_with_sms_still_send(): void
+    {
+        Log::spy();
+        foreach (['886' => '0912345678', '852' => '91234567', '81' => '9012345678', '1' => '2025550123'] as $c => $n) {
+            $u = $this->member();
+            $this->actingAs($u)->post('/phone/send', ['phone_country' => (string) $c, 'phone' => $n])->assertSessionHasNoErrors();
+            $this->assertNotNull($u->fresh()->phone_code_hash);
+            $this->actingAs($u->fresh())->get('/phone/verify')->assertSee('已經用簡訊寄到');
+        }
+        Log::shouldHaveReceived('info')->times(4);
+    }
+
+    public function test_opening_a_country_only_needs_config(): void
+    {
+        $u = $this->member();
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '34', 'phone' => '612345678']);
+        config(['loveuno.sms_countries' => ['886', '34']]);
+        $this->actingAs($u->fresh())->get('/phone/verify')->assertDontSee('請用 WhatsApp 完成認證')->assertSee('寄認證碼'); // 開通以後回到填號碼
+        $this->actingAs($u->fresh())->post('/phone/send', ['phone_country' => '34', 'phone' => '612345678'])->assertSessionHasNoErrors();
+        $this->assertNotNull($u->fresh()->phone_code_hash);
+    }
+
+    public function test_admin_approves_and_one_phone_one_account(): void
+    {
+        $admin = $this->admin();
+        $u = $this->member();
+        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee('他還沒填過號碼');
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '34', 'phone' => '612345678']);
+        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee('+34-612345678')->assertDontSee('他還沒填過號碼');
+        $this->approve($admin, $u);
+        $f = $u->fresh();
+        $this->assertSame(['+34-612345678', null], [$f->phone, $f->phone_pending]);
+        $this->assertTrue($f->hasValidPhone());
+
+        // 第二個帳號用同一支（多打一個 0 也算同一支）：擋下，後台看得到時間和國碼，不記號碼
+        $b = $this->member();
+        $this->actingAs($b)->post('/phone/send', ['phone_country' => '34', 'phone' => '0612345678'])->assertSessionHasErrors('phone');
+        $this->assertSame('34', $b->fresh()->phone_taken_country);
+        $this->assertTrue($b->fresh()->phone_taken_at->isToday());
+        $this->assertStringNotContainsString('612345678', json_encode($b->fresh()->getAttributes()));
+        $this->actingAs($admin)->get(route('admin.members.show', $b))->assertSee('已經用在別的帳號，被擋下來')->assertSee('（+34）')->assertDontSee('612345678');
+        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertDontSee('被擋下來');
+    }
+
+    // 已經認證過的人換成不寄簡訊的國家的號碼：原本的照舊有效，同工核對後才換
+    public function test_verified_member_changes_to_country_without_sms(): void
+    {
+        $admin = $this->admin();
+        $u = $this->member(['phone' => '0911222333', 'phone_verified_at' => now()->subMonth()]);
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '34', 'phone' => '612345678'])->assertSessionHasErrors('current_password');
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '34', 'phone' => '612345678', 'current_password' => 'password'])->assertSessionHasNoErrors();
+        $this->assertSame('0911222333', $u->fresh()->phone);
+        $this->assertTrue($u->fresh()->hasValidPhone());
+        $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('原本的號碼照舊有效');
+        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee('他想換成：+34-612345678')->assertSee('手動通過手機認證');
+        $this->approve($admin, $u);
+        $this->assertSame('+34-612345678', $u->fresh()->phone);
+        $this->assertTrue($u->fresh()->phone_verified_at->isToday());
+
+        // 想換的號碼已經是別人的：什麼都不改
+        $c = $this->member(['phone' => '0911222444', 'phone_verified_at' => now()->subMonth(), 'phone_pending' => '+34-612345678']);
+        $this->approve($admin, $c)->assertSessionHas('status', fn ($s) => str_contains($s, '沒有更動'));
+        $this->assertSame(['0911222444', now()->subMonth()->toDateString()], [$c->fresh()->phone, $c->fresh()->phone_verified_at->toDateString()]);
+
+        // 沒有要換的、還有效的：照舊說不用再通過
+        $d = $this->member(['phone' => '0911222555', 'phone_verified_at' => now()->subMonth(), 'phone_pending' => '0911222666']);
+        $this->approve($admin, $d)->assertSessionHas('status', fn ($s) => str_contains($s, '還有效'));
+        $this->assertSame('0911222555', $d->fresh()->phone);
+    }
+
+    // 滿 12 個月要重新認證、號碼是不寄簡訊的國家（或選單沒有的國碼）
+    public function test_expired_member_with_foreign_number(): void
+    {
+        $admin = $this->admin();
+        $u = $this->member(['phone' => '+49-15112345678', 'phone_verified_at' => now()->subMonths(13)]);
+        $this->actingAs($u)->get('/')->assertRedirect('/phone/verify'); // 過期了，打首頁就被帶來重新認證
+        $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('value="49" selected', false)->assertSee('15112345678');
+        $this->actingAs($u->fresh())->post('/phone/send', ['phone_country' => '49', 'phone' => '15112345678'])->assertSessionHasNoErrors();
+        $this->approve($admin, $u);
+        $this->assertSame(['+49-15112345678', null], [$u->fresh()->phone, $u->fresh()->phone_pending]);
+        $this->assertTrue($u->fresh()->hasValidPhone());
+
+        $x = $this->member(['phone' => '+999-15112345', 'phone_verified_at' => now()->subMonths(13)]);
+        $this->actingAs($x)->get('/')->assertRedirect('/phone/verify');
+        $this->actingAs($x->fresh())->get('/phone/verify')->assertOk()->assertDontSee('value="999"', false);
+        $this->actingAs($x->fresh())->post('/phone/send', ['phone_country' => '', 'phone' => '15112345'])->assertSessionHasErrors('phone_country');
+    }
+}

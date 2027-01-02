@@ -98,6 +98,11 @@ return [
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
     'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),
 
+    // 手機認證會寄簡訊的國碼；不在這裡的國家填完號碼不寄簡訊，直接請會員用 WhatsApp 或寫信，由同工人工認證。
+    // 簡訊商開通新的國家，就把國碼加進 .env 的 LOVEUNO_SMS_COUNTRIES（整串都要寫），不用改程式；改完要跑 config:cache。
+    // 德國、法國、澳門、紐西蘭近 90 天幾乎沒有人收得到，先不寄（2027-01-02）。
+    'sms_countries' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOVEUNO_SMS_COUNTRIES', '886,852,86,65,60,81,82,63,62,66,84,91,1,61,44'))))),
+
     // 廣告位（partials/ad-slot，300x250）接 Google Ad Manager（熊叔叔 2026-12-01；版位語法小秘 12/1 從 Ad Manager 回讀）。
     // enabled 沒開：第一個版位放協會的奉獻支持、其他不顯示，也不會載入 Google 的 script。
     // units 的順序＝頁面上由上到下。2026-12-07 起手機版日記牆每 10 篇再插一格（第一個），同一個版位會在同一頁出現好幾次，

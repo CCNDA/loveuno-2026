@@ -42,6 +42,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'password_changed_at' => 'datetime', // 會員自己換密碼（會員中心、忘記密碼）；登入重算雜湊不算（2026_12_24_000001）
             'phone_verified_at' => 'datetime',
             'profile_completed_at' => 'datetime', // 個人資料填完＝開通（App\Support\Onboarding；2026-12-21）
+            'phone_taken_at' => 'datetime', // 最近一次填的號碼已經用在別的帳號而被擋下
             'phone_manual_at' => 'datetime', // 管理員手動通過手機認證的時間
             'legacy_status' => 'integer',
             'legacy_dormant' => 'boolean', // 舊站「兩年沒登入關閉」（status=-1 且 complete1=-1），不是封鎖（2026_12_07_000001）

@@ -92,15 +92,22 @@
 <section aria-labelledby="phone-title">
     <h2 id="phone-title">手機認證</h2>
     @php($phoneOk = $member->phone_verified_at !== null && $member->phone_verified_at->gte(\App\Support\Phone::cutoff()))
+    @php($phoneSwap = $phoneOk && \App\Support\Phone::awaitsManual($member->phone_pending))
     @if ($phoneOk)
-        <p>已認證（{{ $member->phone_verified_at->shown()->format('Y/n/j') }}@if ($member->phone_manual_at)，管理員手動通過@endif）。</p>
-    @else
+        <p>已認證（{{ $member->phone_verified_at->shown()->format('Y/n/j') }}@if ($member->phone_manual_at)，管理員手動通過@endif）。@if ($phoneSwap)他想換成：{{ $member->phone_pending }}（這個國家不寄簡訊，要人工核對）。@endif</p>
+    @endif
+    @if ($member->phone_taken_at)
+        <p class="hint">他最近一次填的號碼已經用在別的帳號，被擋下來：{{ $member->phone_taken_at->shown()->format('Y/n/j H:i') }}（+{{ $member->phone_taken_country }}）。</p>
+    @endif
+    @if (! $phoneOk || $phoneSwap)
         @php($pbag = $errors->getBag('phone'))
-        <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@endif</p>
+        @unless ($phoneOk)
+            <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($member->phone_pending)會員在認證頁填的號碼：{{ $member->phone_pending }}。@elseif ($member->phone)之前認證過的號碼：{{ $member->phone }}，這次還沒有重新填。@else他還沒填過號碼，請他先到認證頁填。@endif</p>
+        @endunless
         @if ($phoneOwner ?? null)
             <p class="notice" role="note">注意：這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>）。號碼不能重複，手動通過的話只會通過認證，不會把這個號碼記成他的。請先確認是不是同一個人開了兩個帳號。</p>
         @endif
-        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上、或他還沒填過號碼，請他先到認證頁填。</p>
+        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳 WhatsApp 或簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上的，請他到認證頁重新填。</p>
         <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要手動通過這位會員的手機認證嗎？')">
             @csrf
             <div class="field">
