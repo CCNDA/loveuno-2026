@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 
 // 2.5.0 起有些國碼會拿掉國內字頭再存（+1 的 12025550123 → 2025550123）。以前存的也換成一樣的寫法，
 // 不然同一支手機查不出重複。換過去會跟別的帳號撞號的：整個停下、一筆都不改，先由人處理那兩個帳號。
-// 2027-01-02 正式站只讀查過：要換的 0 筆；這一支是保險（查完到上線之間可能又有人填）。
+// 2027-01-02 正式站只讀查過：要換的 0 筆、撞號 0 組；這一支是保險（查完到上線之間可能又有人填）。
 return new class extends Migration
 {
     public function up(): void
@@ -22,14 +22,14 @@ return new class extends Migration
                         $set[$col] = $new;
                     }
                 }
-                if (isset($set['phone']) && DB::table('users')->where('phone', $set['phone'])->where('id', '<>', $r->id)->exists()) {
-                    $clash[] = $r->id;
+                if (isset($set['phone']) && $other = DB::table('users')->where('phone', $set['phone'])->where('id', '<>', $r->id)->value('id')) {
+                    $clash[] = $r->id . ' 和 ' . $other;
                 } elseif ($set) {
                     DB::table('users')->where('id', $r->id)->update($set);
                 }
             }
             if ($clash) {
-                throw new RuntimeException('有 ' . count($clash) . ' 位會員的手機換成新寫法以後，跟別的帳號是同一支（會員編號 ' . implode('、', $clash) . '），先處理這些帳號再跑。');
+                throw new RuntimeException('有 ' . count($clash) . ' 組會員的手機換成新寫法以後是同一支（會員編號 ' . implode('、', $clash) . '），先處理這些帳號再跑。');
             }
         });
     }

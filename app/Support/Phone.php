@@ -70,12 +70,17 @@ class Phone
         ],
     ];
 
-    // 國內撥號要加、國際寫法要拿掉的字頭（開頭的 0 另外處理）：國碼 => [字頭, 含字頭的總長度]。
-    // 例：俄羅斯 8 916 123 45 67 和 916 123 45 67 是同一支，不拿掉就能用兩種寫法開兩個帳號（libphonenumber 的資料，2027-01-02）
-    private const TRUNK = ['1' => ['1', 11], '7' => ['8', 11], '36' => ['06', 11], '375' => ['80', 11], '692' => ['1', 8], '993' => ['8', 9]];
+    // 國內撥號要加、國際寫法要拿掉的字頭：國碼 => [[字頭, 含字頭的總長度], …]，都是先去掉開頭的 0 以後再看。
+    // 例：俄羅斯 8 916 123 45 67 和 916 123 45 67 是同一支，不拿掉就能用兩種寫法開兩個帳號。
+    // 拿 libphonenumber 9.0.46 每一國的手機範例和國內寫法對過（tests/fixtures/phone-variants.tsv）。匈牙利是 06、白俄羅斯是 80 或 8；
+    // 立陶宛以前的字頭 8、墨西哥以前手機要加的 1，現在還有人這樣寫
+    private const TRUNK = [
+        '1' => [['1', 11]], '7' => [['8', 11]], '36' => [['6', 10]], '375' => [['80', 11], ['8', 10]], '692' => [['1', 8]], '993' => [['8', 9]],
+        '370' => [['8', 9]], '52' => [['1', 11]], '54' => [['9', 11]],
+    ];
 
-    // 手機號碼開頭的 0 是號碼的一部分、國際寫法也要留著的國家（拿掉的話，跟 WhatsApp 來訊的號碼會對不起來）
-    private const KEEP_ZERO = ['225', '229', '241', '242'];
+    // 國際寫法一定要有、但有人會漏掉的開頭：象牙海岸等四國的 0（拿掉的話，跟 WhatsApp 來訊的號碼會對不起來）、阿根廷手機的 9
+    private const LEAD = ['225' => '0', '229' => '0', '241' => '0', '242' => '0', '54' => '9'];
 
     // 手機號碼比 6 碼短的地方
     private const SHORT = ['247', '290', '500', '677', '682', '683', '690'];
@@ -140,11 +145,18 @@ class Phone
                 ? [$mobile, null]
                 : [null, '台灣的手機號碼是 09 開頭的 10 碼，例如 0912345678。'];
         }
-        [$trunk, $len] = self::TRUNK[$country] ?? ['', 0];
-        if ($trunk !== '' && strlen($mobile) === $len && str_starts_with($mobile, $trunk)) {
-            $mobile = substr($mobile, strlen($trunk));
+        // 先去掉開頭的 0 再看字頭（多打一個 0 也一樣），拿掉字頭以後再去一次 0。這樣整理過的號碼再整理一次不會變
+        $mobile = ltrim($mobile, '0');
+        foreach (self::TRUNK[$country] ?? [] as [$trunk, $len]) {
+            if (strlen($mobile) === $len && str_starts_with($mobile, $trunk)) {
+                $mobile = ltrim(substr($mobile, strlen($trunk)), '0');
+                break;
+            }
         }
-        $local = (in_array($country, self::KEEP_ZERO, true) ? '0' : '') . ltrim($mobile, '0');
+        if ($country === '54' && strlen($mobile) !== 10) {
+            return [null, '阿根廷的手機號碼請填區碼加號碼，共 10 碼，不用加 0 和 15，例如 1123456789。'];
+        }
+        $local = (self::LEAD[$country] ?? '') . $mobile;
         $min = in_array($country, self::SHORT, true) ? 4 : 6;
         if (strlen($local) < $min || strlen($local) > 15) {
             return [null, sprintf('國外的手機號碼請填 %d～15 碼（不含國碼）。', $min)];

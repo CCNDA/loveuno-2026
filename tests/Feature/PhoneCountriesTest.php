@@ -58,8 +58,41 @@ class PhoneCountriesTest extends TestCase
         ] as [$c, $in, $want]) {
             $this->assertSame([$want, null], Phone::normalize($c, $in), "{$c} {$in}");
         }
+        // 多打一個 0 也是同一支（第二版審查抓到的）；整理過的再整理一次不會變
+        foreach ([['1', '012025550123', '+1-2025550123'], ['7', '089161234567', '+7-9161234567'], ['36', '006201234567', '+36-201234567'], ['375', '8294911911', '+375-294911911'],
+            ['370', '861234567', '+370-61234567'], ['52', '15512345678', '+52-5512345678'], ['54', '01123456789', '+54-91123456789'], ['54', '91123456789', '+54-91123456789']] as [$c, $in, $want]) {
+            $this->assertSame([$want, null], Phone::normalize($c, $in), "{$c} {$in}");
+            $this->assertSame($want, Phone::canonical($want));
+        }
+        $this->assertStringContainsString('共 10 碼', Phone::normalize('54', '0111523456789')[1]);
         $this->assertSame('國外的手機號碼請填 6～15 碼（不含國碼）。', Phone::normalize('34', '12345')[1]);
         $this->assertSame('國外的手機號碼請填 4～15 碼（不含國碼）。', Phone::normalize('682', '123')[1]);
+    }
+
+    // 跟 libphonenumber 的名冊比：每個國碼選單都有；每一國的手機範例，用國際寫法、國內寫法、加字頭、多打一個 0，
+    // 存起來都只有一種，而且就是名冊的國際寫法。資料檔怎麼產生寫在檔頭
+    public function test_every_country_in_the_registry_has_one_way_to_be_saved(): void
+    {
+        $codes = [];
+        $n = 0;
+        foreach (file(base_path('tests/fixtures/phone-variants.tsv'), FILE_IGNORE_NEW_LINES) as $line) {
+            if (str_starts_with($line, '#')) {
+                continue;
+            }
+            [$code, $region, $e164, $typed] = explode("\t", $line);
+            $codes[$code] = true;
+            $this->assertNotNull(Phone::countryName($code), "選單沒有 +{$code}（{$region}）");
+            if ($typed === '' || $code === '886') { // 沒有手機範例；台灣照舊只收 09 開頭 10 碼
+                continue;
+            }
+            [$saved, $error] = Phone::normalize($code, $typed);
+            $this->assertSame("+{$code}-{$e164}", $saved, "{$region} {$typed}：{$error}");
+            $this->assertSame($saved, Phone::canonical($saved), "{$region} {$typed}");
+            $n++;
+        }
+        $this->assertGreaterThan(600, $n);
+        $menu = array_merge(...array_map(fn ($g) => array_map('strval', array_keys($g)), array_values(Phone::countryOptions())));
+        $this->assertEqualsCanonicalizing(array_map('strval', array_keys($codes)), $menu, '選單跟名冊的國碼一樣多');
     }
 
     // 管理員核對的那支，跟按下去時會員填的要是同一支
@@ -107,10 +140,10 @@ class PhoneCountriesTest extends TestCase
         foreach ($groups as $g) {
             foreach ($g as $code => $label) {
                 $this->assertMatchesRegularExpression('/^\D+ \+' . $code . '$/u', $label);
-                $mobile = $code === 886 ? '0912345678' : '61234567'; // 每個國碼都填得進去；各國寫法另外測
+                $mobile = [886 => '0912345678', 54 => '1123456789'][$code] ?? '61234567'; // 每個國碼都填得進去；各國寫法另外測
                 [$saved, $error] = Phone::normalize((string) $code, $mobile);
                 $this->assertNull($error);
-                $this->assertSame([(string) $code, in_array($code, [225, 229, 241, 242], true) ? '0' . $mobile : $mobile], Phone::split($saved)); // 存起來拆得回來
+                $this->assertSame([(string) $code, ([225 => '0', 229 => '0', 241 => '0', 242 => '0', 54 => '9'][$code] ?? '') . $mobile], Phone::split($saved)); // 存起來拆得回來
             }
         }
         $html = $this->actingAs($this->member())->get('/phone/verify')->assertOk()->getContent();
@@ -293,7 +326,7 @@ class PhoneCountriesTest extends TestCase
             $file->up();
             $this->fail('撞號應該停下');
         } catch (\RuntimeException $e) {
-            $this->assertStringContainsString("會員編號 {$a->id}）", $e->getMessage());
+            $this->assertMatchesRegularExpression("/會員編號 {$a->id} 和 \d+）/", $e->getMessage());
             $this->assertStringNotContainsString('3035550100', $e->getMessage());
         }
         $this->assertSame(['+1-13035550100', '+1-3035550100', '+1-14045550100'], [$a->fresh()->phone, $b->fresh()->phone, $c->fresh()->phone_pending]);
