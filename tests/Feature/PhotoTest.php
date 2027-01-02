@@ -228,6 +228,33 @@ class PhotoTest extends TestCase
         }
     }
 
+    public function test_member_still_signing_up_can_see_and_take_back_own_photo(): void
+    {
+        $u = $this->member('還沒開通');
+        $u->forceFill(['profile_completed_at' => null])->save();
+        $other = $this->member('別人');
+        $other->profile->forceFill(['photo_review_path' => 'o.jpg', 'photo_review_status' => 'pending'])->save();
+        Storage::disk('avatars')->put('o.jpg', 'x');
+        $this->actingAs($u->fresh())->post('/me/photo', ['photo' => UploadedFile::fake()->image('me.jpg', 400, 400)]);
+        $this->actingAs($u->fresh())->get("/photos/{$u->id}/review")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertNotSame(200, $this->actingAs($u->fresh())->get("/photos/{$other->id}/review")->getStatusCode());
+        $this->actingAs($u->fresh())->delete('/me/photo/review')->assertRedirect(route('profile.edit') . '#photo-title');
+        $this->assertSame('', $u->profile->fresh()->photo_review_status);
+    }
+
+    public function test_reject_still_works_when_the_file_cannot_be_deleted(): void
+    {
+        $admin = $this->member('管理員', true);
+        $u = $this->member();
+        $u->profile->forceFill(['photo_review_path' => 'p.jpg', 'photo_review_status' => 'pending'])->save();
+        Storage::shouldReceive('disk')->with('avatars')->andReturn(\Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class, fn ($m) => $m->shouldReceive('delete')->andThrow(new \RuntimeException('R2 down'))));
+        Storage::shouldReceive('disk')->andReturn(\Mockery::mock(\Illuminate\Contracts\Filesystem\Filesystem::class)->shouldIgnoreMissing());
+        \Illuminate\Support\Facades\Log::spy();
+        $this->actingAs($admin)->post(route('admin.photos.decide', $u->profile), ['decision' => 'reject', 'photo' => 'p.jpg', 'reason' => '照片太模糊或太暗'])->assertRedirect(route('admin.photos'));
+        $this->assertSame('rejected', $u->profile->fresh()->photo_review_status);
+        \Illuminate\Support\Facades\Log::shouldHaveReceived('error')->withArgs(fn ($m, $c = []) => ($c['path'] ?? '') === 'p.jpg');
+    }
+
     public function test_account_deletion_removes_the_photo_in_review(): void
     {
         $u = $this->member();

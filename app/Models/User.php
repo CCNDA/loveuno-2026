@@ -128,30 +128,42 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     // 登入成功（Illuminate\Auth\Events\Login：帳密登入和「記住我」cookie 自動登入都會觸發，AppServiceProvider 掛的）：
-    // 記最後登入時間；久未登入關閉的人回來了就重新出現（熊叔叔 2026-12-07 TG 甲「重新登入就自動恢復」的最小版）。
+    // 記最後登入時間；久未登入關閉的人回來了就重新出現（熊叔叔 2026-12-07 TG 甲「重新登入就自動恢復」的最小版），
+    // 但信箱要是驗證過的：還沒驗證的繼續藏著，驗證好才出現（下面 booted）。
     // 停權／註銷／公測名單外的：密碼對也會觸發這個事件，接著就被登出，不算登入
     public function markLoggedIn(): void
     {
         if ($this->suspended_at !== null || $this->deleted_at !== null || \App\Http\Middleware\LogoutNotInvited::blocks($this)) {
             return;
         }
-        $set = ['last_login_at' => now(), 'legacy_dormant_hidden' => false];
+        $set = ['last_login_at' => now()];
         $reverify = $this->mustReverifyEmail();
-        $this->forceFill($reverify ? $set + ['email_verified_at' => null] : $set)->save();
         if ($reverify) {
-            if (request()->hasSession()) {
-                request()->session()->put('email_reverify', true); // 驗證頁要說明為什麼
-            }
-            if ($this->email_bounced_at === null) { // 已知收不到信的不寄，驗證頁會請他換信箱
-                defer(fn () => rescue(fn () => $this->sendEmailVerificationNotification())); // 回應後才寄；寄不出去不擋登入，驗證頁可以重寄
-            }
+            $set += ['email_verified_at' => null, 'legacy_dormant_hidden' => true]; // 藏著的這個記號也讓驗證頁知道他是久未登入回來的
+        } elseif ($this->email_verified_at !== null) {
+            $set['legacy_dormant_hidden'] = false;
         }
+        $this->forceFill($set)->save();
+        if ($reverify && $this->email_bounced_at === null) { // 已知收不到信的不寄，驗證頁會請他換信箱
+            defer(fn () => rescue(fn () => $this->sendEmailVerificationNotification())); // 回應後才寄；寄不出去不擋登入，驗證頁可以重寄
+        }
+    }
+
+    // 信箱驗證好了（點驗證信、換信箱的確認信、忘記密碼的信都算）：久未登入藏起來的人重新出現
+    protected static function booted(): void
+    {
+        static::updating(function (User $u) {
+            if ($u->isDirty('email_verified_at') && $u->email_verified_at !== null && $u->getOriginal('email_verified_at') === null && ! $u->isDirty('legacy_dormant_hidden')) {
+                $u->legacy_dormant_hidden = false;
+            }
+        });
     }
 
     public const REVERIFY_YEARS = 2;
 
     // 兩年沒登入的人回來，要重新確認信箱還是他的（熊叔叔 2027-01-02 TG「兩年未登入的要重新認證電郵」）。
-    // 剛用「忘記密碼」從信裡設過新密碼的，已經證明收得到信，不用再驗；管理員、協會帳號不受影響。
+    // 剛剛（一天內）用「忘記密碼」從信裡設過新密碼的，已經證明收得到信，不用再驗；更早以前換的密碼不算數。
+    // 管理員、協會帳號不受影響。
     private function mustReverifyEmail(): bool
     {
         if ($this->email_verified_at === null || $this->is_admin || \App\Support\Onboarding::isWelcomeSender($this)) {
@@ -162,7 +174,7 @@ class User extends Authenticatable implements MustVerifyEmail
             return false; // 從來沒登入過的：新註冊的不算，舊站搬來的算很久沒登入
         }
 
-        return $this->password_changed_at === null || ($last !== null && $this->password_changed_at->lte($last));
+        return $this->password_changed_at === null || $this->password_changed_at->lt(now()->subDay());
     }
 
     public function verifications(): HasMany

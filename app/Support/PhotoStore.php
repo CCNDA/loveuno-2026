@@ -49,6 +49,12 @@ final class PhotoStore
         return is_string($path) && str_starts_with($path, self::LEGACY_PREFIX);
     }
 
+    // 從舊站搬來的照片：直接用 R2 原檔的，或縮小後存成新站檔的（localizedName，沒有前綴的大頭照）
+    public static function fromLegacy(?string $path): bool
+    {
+        return self::isLegacy($path) || (is_string($path) && preg_match('/^lg-[0-9a-f]{40}\.jpg$/', $path) === 1);
+    }
+
     // 匯入用：組出 legacy: 路徑；目錄不在清單、檔名怪怪的就回 null
     public static function legacyRef(string $dir, string $file): ?string
     {
@@ -423,7 +429,13 @@ final class PhotoStore
         if (self::isLegacy($path)) {
             self::recordLegacyRemoval($path, $source, $ownerId);
         } else {
-            Storage::disk('avatars')->delete($path);
+            try {
+                Storage::disk('avatars')->delete($path);
+            } catch (Throwable $e) {
+                // 資料都是先改好才刪檔：刪不掉不能讓頁面 500，記下是哪個檔，之後清
+                Log::error('照片檔刪不掉，要再清', ['path' => $path, 'source' => $source, 'owner' => $ownerId]);
+                report($e);
+            }
         }
         // 舊站、新版的照片都要清 R2 縮圖（縮圖是新版做的）；合併 feat/photo-r2 時 git 把這行併進 recordLegacyRemoval，新版照片就漏清
         self::forgetThumbs($path);

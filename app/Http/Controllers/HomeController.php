@@ -17,7 +17,10 @@ class HomeController extends Controller
     public function __invoke(Request $request): View|RedirectResponse|\Illuminate\Http\Response
     {
         $me = $request->user();
-        if (! $me || ! $me->hasVerifiedEmail()) {
+        if ($me && ! $me->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice'); // 登入了、信箱還沒驗證：直接到驗證頁，不要停在沒有說明的歡迎頁
+        }
+        if (! $me) {
             return view('home', [ // 歡迎頁（設計稿 PageWelcome）：最新 4 篇愛的見證
                 'stories' => \App\Models\LoveStory::published()->limit(4)->get(),
             ]);

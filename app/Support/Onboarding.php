@@ -35,7 +35,7 @@ class Onboarding
     public const ALLOWED_ROUTES = [
         'profile.edit', 'profile.update', 'profile.patch',
         'profile.intro', 'profile.intro.patch', 'profile.intro.update', 'bible.verse', 'churches.search', // 自我介紹頁（含經文帶出、教會建議）
-        'photo.edit', 'photo.update', 'photo.destroy', 'cover.preset', 'cover.preset.patch', // 個人資料頁上的大頭照區塊
+        'photo.edit', 'photo.update', 'photo.destroy', 'photo.review.cancel', 'cover.preset', 'cover.preset.patch', // 個人資料頁上的大頭照區塊
         'logout', 'center.account', 'center.password', 'settings.patch', 'settings.update', 'settings.delete', 'settings.destroy',
         'settings.network', 'push.subscribe', 'push.unsubscribe', // 帳號設定頁上的網路檢測、推播開關（小雙 12/21）
         'center.preferences', 'center.preferences.update', 'center.preferences.patch', // 開通第三步：交友條件（熊叔叔 12/23）
@@ -63,7 +63,7 @@ class Onboarding
         if ($request->routeIs(...self::ALLOWED_ROUTES)) {
             return true;
         }
-        if ($request->routeIs('photos.show')) {
+        if ($request->routeIs('photos.show', 'photos.review')) { // photos.review：自己送審中的那張
             $owner = $request->route('user');
 
             return (int) (is_object($owner) ? $owner->getKey() : $owner) === $user->id;

@@ -192,7 +192,7 @@ class ImportLegacyExport extends Command
                     // 2026-12-03：這張舊站照片如果已經縮小存成新站的檔（photos:localize-big，檔名由舊站路徑算），就不要蓋回去——
                     // 不然同步一跑就改回 20～40MB 的原圖路徑，還會把新檔刪掉。會員在舊站真的換照片（$ref 不同）才照舊覆蓋。
                     if ($ref !== null && $ref === $photo && $profile->photo_path !== $ref && $profile->photo_review_path !== $ref
-                        && $profile->photo_path !== \App\Support\PhotoStore::localizedName($ref)) {
+                        && ! in_array(\App\Support\PhotoStore::localizedName($ref), [$profile->photo_path, $profile->photo_review_path], true)) {
                         self::setPhoto($profile, $ref, $approved);
                     }
                 } elseif ($photo !== '' && preg_match('#^photos/\d{7}\.img$#', $photo) && is_file("{$dir}/{$photo}")) {
@@ -412,13 +412,20 @@ class ImportLegacyExport extends Command
     // 舊站審核過的直接換上去；沒有審核紀錄的放送審欄位，站上不顯示
     private static function setPhoto(Profile $profile, string $path, bool $approved): void
     {
-        $col = $approved ? 'photo_path' : 'photo_review_path';
-        $old = $profile->{$col};
+        $old = [$approved ? $profile->photo_path : $profile->photo_review_path];
+        // 換上通過的新照片時，更早從舊站搬來、還在等審的那張不要了（不然之後按通過會換回舊的）；會員自己在新站送審的不動
+        $drop = $approved && \App\Support\PhotoStore::fromLegacy($profile->photo_review_path);
+        if ($drop) {
+            $old[] = $profile->photo_review_path;
+        }
         $profile->forceFill($approved
             ? ['photo_path' => $path, 'photo_status' => 'approved', 'photo_updated_at' => now()]
+                + ($drop ? ['photo_review_path' => null, 'photo_review_status' => '', 'photo_review_reason' => '', 'photo_review_at' => null] : [])
             : ['photo_review_path' => $path, 'photo_review_status' => 'pending', 'photo_review_reason' => '', 'photo_review_at' => now()])->save();
-        if ($old && $old !== $path) {
-            \App\Support\PhotoStore::delete($old, 'import_replace', (int) $profile->user_id);
+        foreach ($old as $o) {
+            if ($o && $o !== $path) {
+                \App\Support\PhotoStore::delete($o, 'import_replace', (int) $profile->user_id);
+            }
         }
     }
 

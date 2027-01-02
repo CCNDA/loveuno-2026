@@ -47,8 +47,10 @@ class ReturningMemberEmailTest extends TestCase
         $this->assertTrue($u->fresh()->last_login_at->equalTo(now()));
         Notification::assertSentToTimes($u, VerifyEmail::class, 1);
 
+        $this->get('/')->assertRedirect(route('verification.notice')); // 登入後第一頁就是這頁
         $this->get('/members')->assertRedirect(route('verification.notice'));
-        $this->get(route('verification.notice'))->assertOk()->assertSee('歡迎回來！請先確認信箱')->assertSee('您超過兩年沒有登入')
+        $this->assertFalse($u->fresh()->isVisibleToOthers());
+        $this->get(route('verification.notice'))->assertOk()->assertSee('歡迎回來！請先確認信箱')->assertSee('您很久沒有登入了')
             ->assertSee($u->email)->assertSee('改用另一個信箱')->assertSee(route('email.change'), false);
 
         // 還沒驗證就登出再登入：照樣要驗，不再自動寄一封
@@ -56,10 +58,14 @@ class ReturningMemberEmailTest extends TestCase
         $this->login($u->fresh());
         $this->assertNull($u->fresh()->email_verified_at);
         Notification::assertSentToTimes($u, VerifyEmail::class, 1);
+        $this->assertFalse($u->fresh()->isVisibleToOthers());
+        $this->flushSession();
+        $this->actingAs($u->fresh())->get(route('verification.notice'))->assertSee('歡迎回來！請先確認信箱')->assertSee('改用另一個信箱'); // 換一次登入，說明和換信箱都還在
 
         // 點信裡的連結就恢復，之後登入不用再驗
-        $this->get(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $u->id, 'hash' => sha1($u->email)]))->assertRedirect('/login');
+        $this->get(URL::temporarySignedRoute('verification.verify', now()->addHour(), ['id' => $u->id, 'hash' => sha1($u->email)]))->assertRedirect();
         $this->assertNotNull($u->fresh()->email_verified_at);
+        $this->assertTrue($u->fresh()->isVisibleToOthers());
         $this->post('/logout');
         $this->login($u->fresh());
         $this->assertNotNull($u->fresh()->email_verified_at);
@@ -86,7 +92,9 @@ class ReturningMemberEmailTest extends TestCase
         Notification::assertNothingSent();
 
         // 對照：舊站搬來、從沒在新站登入過；離開以前換過密碼的，都要驗
-        foreach ([['last_login_at' => null], ['last_login_at' => $old, 'password_changed_at' => $old->copy()->subYear()]] as $set) {
+        foreach ([['last_login_at' => null], ['last_login_at' => $old, 'password_changed_at' => $old->copy()->subYear()],
+            ['last_login_at' => $old, 'password_changed_at' => $old->copy()->addMinutes(5)], // 離開那天在會員中心換過密碼，不算
+        ] as $set) {
             $u = $this->member($set);
             $this->login($u);
             $this->assertNull($u->fresh()->email_verified_at);
@@ -107,6 +115,28 @@ class ReturningMemberEmailTest extends TestCase
         $this->post('/login', ['email' => $s->email, 'password' => 'pass-1234'])->assertSessionHasErrors('email');
         $this->assertNotNull($s->fresh()->email_verified_at);
         Notification::assertNothingSent();
+    }
+
+    public function test_hidden_member_reappears_only_after_email_is_confirmed(): void
+    {
+        $u = $this->member(['last_login_at' => now()->subYears(3), 'legacy_dormant_hidden' => true]);
+        $this->login($u);
+        $this->assertTrue($u->fresh()->legacy_dormant_hidden);
+        $this->login($u->fresh()); // 再登入一次也一樣
+        $this->assertTrue($u->fresh()->legacy_dormant_hidden);
+
+        // 舊信箱不能用了：換信箱、點新信箱的確認信，也會重新出現
+        $u->forceFill(['email_pending' => 'new-box@example.com'])->save();
+        $this->get(URL::temporarySignedRoute('email.change.confirm', now()->addHour(), ['user' => $u->id, 'hash' => sha1('new-box@example.com')]))->assertRedirect();
+        $this->assertSame('new-box@example.com', $u->fresh()->email);
+        $this->assertFalse($u->fresh()->legacy_dormant_hidden);
+
+        // 一年多沒登入藏起來的（不用重驗信箱）：登入就出現，跟以前一樣
+        Auth::logout();
+        $y = $this->member(['last_login_at' => now()->subMonths(15), 'legacy_dormant_hidden' => true]);
+        $this->login($y);
+        $this->assertFalse($y->fresh()->legacy_dormant_hidden);
+        $this->assertNotNull($y->fresh()->email_verified_at);
     }
 
     public function test_remember_me_login_counts_too(): void

@@ -111,10 +111,11 @@ class WallTest extends TestCase
         $this->actingAs($me)->get('/members')->assertSee('單身姊妹')->assertDontSee('已婚姊妹');
     }
 
-    public function test_unverified_member_gets_intro_not_wall(): void
+    public function test_unverified_member_goes_to_verify_page_not_wall(): void
     {
         $pending = User::factory()->unverified()->create();
-        $this->actingAs($pending)->get('/')->assertOk()->assertDontSee('好友推薦');
+        $this->actingAs($pending)->get('/')->assertRedirect(route('verification.notice'));
+        $this->get(route('verification.notice'))->assertOk()->assertSee('請到信箱收驗證信')->assertDontSee('歡迎回來')->assertSee('改用另一個信箱');
     }
 
     // ── 動態牆：心情日記＋代禱事項、全部人／只看朋友、非朋友不能留言（熊叔叔 2026-11-05 TG）──

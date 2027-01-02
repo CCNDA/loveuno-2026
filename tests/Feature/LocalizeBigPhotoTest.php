@@ -70,6 +70,48 @@ class LocalizeBigPhotoTest extends TestCase
         ]]], JSON_UNESCAPED_UNICODE));
     }
 
+    // 舊站那張還在等審（photo_review_*）：縮小、還原、再匯入都要認得
+    public function test_waiting_photo_can_be_shrunk_and_import_does_not_put_the_big_one_back(): void
+    {
+        $big = 'legacy:member_photo/image/big.jpg';
+        $u = $this->member(1000777);
+        $u->profile->forceFill(['photo_review_path' => $big, 'photo_review_status' => 'pending', 'photo_review_at' => now()->subDay()])->save();
+        $small = $this->jpeg(900, 900, 'small.jpg');
+        $this->artisan('photos:localize-big', ['action' => 'apply', 'a' => 'avatar', 'b' => $u->id, 'c' => $small])->assertSuccessful();
+        $lg = PhotoStore::localizedName($big);
+        $this->assertSame([$lg, 'pending', null], array_values($u->profile->fresh()->only(['photo_review_path', 'photo_review_status', 'photo_path'])));
+
+        $this->export(1000777, $big);
+        $this->artisan('legacy:import-export', ['dir' => $this->dir, '--refresh' => true])->assertSuccessful();
+        $this->assertSame([$lg, null], array_values($u->profile->fresh()->only(['photo_review_path', 'photo_path'])));
+        Storage::disk('avatars')->assertExists($lg);
+
+        // 舊站換了一張、也審過了：直接換上去，原本等審的那張拿掉（不然之後按通過會換回舊的）
+        $this->export(1000777, 'legacy:member_photo/image/new.jpg');
+        $this->artisan('legacy:import-export', ['dir' => $this->dir, '--refresh' => true])->assertSuccessful();
+        $this->assertSame(['legacy:member_photo/image/new.jpg', 'approved', null, ''], array_values($u->profile->fresh()->only(['photo_path', 'photo_status', 'photo_review_path', 'photo_review_status'])));
+        Storage::disk('avatars')->assertMissing($lg);
+    }
+
+    public function test_waiting_photo_can_be_reverted_and_members_own_upload_is_kept(): void
+    {
+        $big = 'legacy:member_photo/image/big.jpg';
+        $u = $this->member(1000778);
+        $u->profile->forceFill(['photo_review_path' => $big, 'photo_review_status' => 'pending'])->save();
+        $this->artisan('photos:localize-big', ['action' => 'apply', 'a' => 'avatar', 'b' => $u->id, 'c' => $this->jpeg(900, 900, 's.jpg')])->assertSuccessful();
+        $this->artisan('photos:localize-big', ['action' => 'revert', 'a' => 'avatar', 'b' => $u->id])->assertSuccessful();
+        $this->assertSame($big, $u->profile->fresh()->photo_review_path);
+
+        // 會員自己在新站送審的那張，匯入不動它
+        $own = str_repeat('a', 40) . '.jpg';
+        Storage::disk('avatars')->put($own, 'x');
+        $u->profile->fresh()->forceFill(['photo_review_path' => $own, 'photo_review_status' => 'pending'])->save();
+        $this->export(1000778, $big);
+        $this->artisan('legacy:import-export', ['dir' => $this->dir, '--refresh' => true])->assertSuccessful();
+        $this->assertSame([$big, $own, 'pending'], array_values($u->profile->fresh()->only(['photo_path', 'photo_review_path', 'photo_review_status'])));
+        Storage::disk('avatars')->assertExists($own);
+    }
+
     public function test_shrink_makes_a_small_jpeg(): void
     {
         $in = $this->jpeg(3000, 2000, 'big.jpg');
