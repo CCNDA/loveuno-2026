@@ -81,6 +81,9 @@ class LegacyDormantHiddenTest extends TestCase
         $this->assertFalse($gone->fresh()->legacy_dormant_hidden, '登入就清掉');
         $this->assertTrue($gone->fresh()->legacy_dormant, '舊站的事實照樣記著');
         $this->post('/logout');
+        // 太久沒登入：要先重新驗證信箱，別人才看得到（熊叔叔 2027-01-02）
+        $this->actingAs($viewer)->get('/members')->assertDontSee('久未登入小華');
+        $gone->fresh()->markEmailAsVerified();
 
         $this->actingAs($viewer)->get('/members')->assertSee('久未登入小華');
         $this->actingAs($viewer)->get("/members/{$gone->id}")->assertOk();

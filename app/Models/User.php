@@ -135,7 +135,34 @@ class User extends Authenticatable implements MustVerifyEmail
         if ($this->suspended_at !== null || $this->deleted_at !== null || \App\Http\Middleware\LogoutNotInvited::blocks($this)) {
             return;
         }
-        $this->forceFill(['last_login_at' => now(), 'legacy_dormant_hidden' => false])->save();
+        $set = ['last_login_at' => now(), 'legacy_dormant_hidden' => false];
+        $reverify = $this->mustReverifyEmail();
+        $this->forceFill($reverify ? $set + ['email_verified_at' => null] : $set)->save();
+        if ($reverify) {
+            if (request()->hasSession()) {
+                request()->session()->put('email_reverify', true); // 驗證頁要說明為什麼
+            }
+            if ($this->email_bounced_at === null) { // 已知收不到信的不寄，驗證頁會請他換信箱
+                defer(fn () => rescue(fn () => $this->sendEmailVerificationNotification())); // 回應後才寄；寄不出去不擋登入，驗證頁可以重寄
+            }
+        }
+    }
+
+    public const REVERIFY_YEARS = 2;
+
+    // 兩年沒登入的人回來，要重新確認信箱還是他的（熊叔叔 2027-01-02 TG「兩年未登入的要重新認證電郵」）。
+    // 剛用「忘記密碼」從信裡設過新密碼的，已經證明收得到信，不用再驗；管理員、協會帳號不受影響。
+    private function mustReverifyEmail(): bool
+    {
+        if ($this->email_verified_at === null || $this->is_admin || \App\Support\Onboarding::isWelcomeSender($this)) {
+            return false;
+        }
+        $last = $this->last_login_at;
+        if ($last === null ? $this->legacy_id === null : $last->gte(now()->subYearsNoOverflow(self::REVERIFY_YEARS))) {
+            return false; // 從來沒登入過的：新註冊的不算，舊站搬來的算很久沒登入
+        }
+
+        return $this->password_changed_at === null || ($last !== null && $this->password_changed_at->lte($last));
     }
 
     public function verifications(): HasMany

@@ -75,6 +75,7 @@ class HomeController extends Controller
             ->whereKeyNot($me->id)
             ->whereNotIn('id', $blocked)
             ->where('email_verified_at', '>=', now()->subDays(30))
+            ->where('created_at', '>=', now()->subDays(90)) // 兩年沒登入、回來重新驗證信箱的老會員不算新朋友
             ->phoneVerified()
             ->opened() // 還沒開通的不推薦（熊叔叔 12/21 甲）
             ->active()
