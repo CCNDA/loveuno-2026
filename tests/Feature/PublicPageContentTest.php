@@ -35,7 +35,8 @@ class PublicPageContentTest extends TestCase
         foreach (['主計處', '愛X公寓', '50 萬', '每 100 位', '每 5 位', '每 21 位', '1,000 萬'] as $s) {
             $this->assertStringNotContainsString($s, $html, "關於頁不該再有「{$s}」");
         }
-        $this->assertStringContainsString('單身人口逐年增加', $html);
+        $this->assertStringContainsString('台灣有很多單身的朋友', $html);
+        $this->assertStringNotContainsString('逐年增加', $html);   // 沒有資料來源的說法不寫
     }
 
     public function test_images_and_icons_on_public_pages_exist_in_public(): void
