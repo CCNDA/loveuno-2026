@@ -46,7 +46,7 @@ class DiaryPhotoLayoutTest extends TestCase
         return $this->actingAs($d->user)->get(route('diaries.show', $d))->assertOk()->getContent();
     }
 
-    public function test_layout_follows_photo_shape_and_html_keeps_title_first(): void
+    public function test_layout_follows_photo_shape_and_html_order_matches_screen(): void
     {
         Storage::fake('local');
         Storage::fake('avatars');
@@ -64,7 +64,12 @@ class DiaryPhotoLayoutTest extends TestCase
             $html = $this->page($d);
             $this->assertStringContainsString('has-photo photo-' . $layout . '"', $html, $n);
             $this->assertMatchesRegularExpression('/class="diary-image"[^>]* width="' . $tw . '" height="' . $th . '"/', $html, $n);
-            $this->assertTrue(strpos($html, '<h1>標題在這') < strpos($html, 'class="diary-body"') && strpos($html, 'class="diary-body"') < strpos($html, 'class="diary-image"'), $n);
+            // 作者 → 照片 → 標題 → 內文：照片要在標題前面，文字才繞得過去
+            $at = array_map(fn ($x) => strpos($html, $x), ['class="wall-author"', 'class="diary-image"', '<h1>標題在這', 'class="diary-body"']);
+            $sorted = $at;
+            sort($sorted);
+            $this->assertNotContains(false, $at, $n);
+            $this->assertSame($sorted, $at, $n);
             $this->assertStringContainsString('data-zoom-href', $html);
         }
     }

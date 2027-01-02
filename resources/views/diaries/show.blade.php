@@ -15,8 +15,8 @@
 </section>
 @endif
 {{-- 單篇日記用跟日記牆一樣的卡片（.wall-card：頭像、名字、日期在上，白底圓角），不再是一路排下來的純文字 --}}
-{{-- 有照片的版面（熊叔叔 2027-01-01 看過對照圖選「照這樣改」）：直式、正方形在電腦上照片在左、文字在右；橫式和手機照片在最上面。
-     HTML 的順序一律是標題、內文、照片（讀屏先聽到標題），畫面上的位置用 app.css 的 .photo-side／.photo-top 排 --}}
+{{-- 有照片的版面：直式、正方形在電腦上照片在左，標題和內文在右，內文比照片長就繞到照片下面排滿（熊叔叔 2027-01-02 選甲「文字繞過照片」）；
+     橫式和手機照片在最上面（2027-01-01「照這樣改」）。照片寫在標題前面，文字才繞得過去，順序也跟畫面看到的一樣；排法在 app.css 的 .photo-side／.photo-top --}}
 <article class="diary wall-card diary-single{{ $photo ? ' has-photo photo-' . $photo['layout'] : '' }}" id="d{{ $diary->id }}">
     <header class="wall-card-head">
         @include('partials.avatar', ['user' => $diary->user])
@@ -43,8 +43,6 @@
             </details>
         @endif
     </header>
-    <h1>{{ \App\Support\LuEmoji::title($diary->title) }}</h1>
-    <div class="diary-body">{!! nl2br(\App\Support\LuEmoji::rich($diary->body)) !!}</div>
     @if ($photo)
         {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
         <a class="diary-image-link" href="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), false) }}" data-zoom-href>
@@ -52,6 +50,8 @@
                  alt="{{ $diary->user->name }} 這篇日記附的照片（點了放大看原圖）">
         </a>
     @endif
+    <h1>{{ \App\Support\LuEmoji::title($diary->title) }}</h1>
+    <div class="diary-body">{!! nl2br(\App\Support\LuEmoji::rich($diary->body)) !!}</div>
     @include('diaries.partials.interact', ['d' => $diary, 'from' => 'show'])
 </article>
 

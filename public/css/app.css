@@ -1687,7 +1687,7 @@ main.page-card.wrap-wide { max-width: 75rem; }
 .diary-single .diary-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .diary-saved { margin-bottom: 0; }
 @media (max-width: 480px) { .diary-single { padding: 16px; } .diary-single h1 { font-size: 1.3rem; } }
-/* 單篇日記有照片（熊叔叔 2027-01-01）：手機、橫式照片 → 照片在卡片最上面、貼齊卡片邊；電腦＋直式或正方形 → 照片在左、文字在右。
+/* 單篇日記有照片（熊叔叔 2027-01-01）：手機、橫式照片 → 照片在卡片最上面、貼齊卡片邊；電腦＋直式或正方形 → 照片在左、文字在右，文字比照片長就繞到下面。
    照片不裁、不放大（比卡片窄的小圖置中）。這裡不用 overflow: hidden 切圓角，不然右上齒輪的選單會被切掉 */
 .diary-single.has-photo { display: grid; grid-template-columns: minmax(0, 1fr); }
 .diary-single.has-photo > .diary-image-link { order: -1; margin: -20px -20px 16px; border-radius: var(--radius) var(--radius) 0 0; background: #f6eee6; }
@@ -1696,13 +1696,9 @@ main.page-card.wrap-wide { max-width: 75rem; }
 @media (min-width: 48rem) {
     .diary-single.photo-full .diary-image { width: 100%; }
     .diary-single.photo-unknown .diary-image { max-height: 80vh; }
-    .diary-single.photo-side { grid-template-columns: 44% minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 24px; }
-    .diary-single.photo-side > .wall-card-head { grid-column: 1 / -1; }
-    .diary-single.photo-side > h1, .diary-single.photo-side > .diary-body, .diary-single.photo-side > .diary-actions { grid-column: 2; }
-    .diary-single.photo-side > h1 { grid-row: 2; }
-    .diary-single.photo-side > .diary-body { grid-row: 3; }
-    .diary-single.photo-side > .diary-actions { grid-row: 4; align-self: start; }
-    .diary-single.photo-side > .diary-image-link { order: 0; grid-column: 1; grid-row: 2 / -1; align-self: start; margin: 12px 0 0; border-radius: var(--radius); }
+    /* 文字繞過照片（熊叔叔 2027-01-02）：內文比照片長，照片下面就不會空一塊 */
+    .diary-single.photo-side { display: flow-root; }
+    .diary-single.photo-side > .diary-image-link { float: left; max-width: 44%; margin: 12px 24px 12px 0; border-radius: var(--radius); }
     .diary-single.photo-side .diary-image { max-height: 40rem; } /* 很長的直式照片（手機長截圖）縮小整張顯示，不裁 */
 }
 /* 寫日記：草稿自動存好的那一行小字（不跳卡片；熊叔叔 2026-12-05） */
