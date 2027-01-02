@@ -46,11 +46,11 @@ class DiaryPhotoLayoutTest extends TestCase
         return $this->actingAs($d->user)->get(route('diaries.show', $d))->assertOk()->getContent();
     }
 
-    public function test_layout_follows_photo_shape_and_html_keeps_title_first(): void
+    public function test_layout_follows_photo_shape_and_photo_is_before_title(): void
     {
         Storage::fake('local');
         Storage::fake('avatars');
-        foreach (['tall' => [600, 900, 'side', 600, 900], 'square' => [500, 500, 'side', 500, 500], 'wide' => [1920, 1080, 'top photo-full', 960, 540], 'small' => [320, 220, 'top', 320, 220], 'long' => [300, 3000, 'side', 96, 960]] as $n => [$w, $h, $layout, $tw, $th]) {
+        foreach (['tall' => [600, 900, 'side', 600, 900], 'square' => [500, 500, 'side', 500, 500], 'wide' => [1920, 1080, 'top photo-full', 960, 540], 'small' => [320, 220, 'top', 320, 220], 'long' => [300, 3000, 'side', 96, 960], 'hair' => [10, 9600, 'side', 1, 960], 'odd' => [333, 1000, 'side', 320, 960]] as $n => [$w, $h, $layout, $tw, $th]) {
             Storage::disk('avatars')->put("diary/$n.jpg", $this->jpeg($w, $h));
             $d = $this->diary("diary/$n.jpg");
 
@@ -64,8 +64,19 @@ class DiaryPhotoLayoutTest extends TestCase
             $html = $this->page($d);
             $this->assertStringContainsString('has-photo photo-' . $layout . '"', $html, $n);
             $this->assertMatchesRegularExpression('/class="diary-image"[^>]* width="' . $tw . '" height="' . $th . '"/', $html, $n);
-            $this->assertTrue(strpos($html, '<h1>標題在這') < strpos($html, 'class="diary-body"') && strpos($html, 'class="diary-body"') < strpos($html, 'class="diary-image"'), $n);
+            // 作者 → 照片 → 標題 → 內文：照片要在標題前面，文字才繞得過去（手機、橫式的畫面照片在作者上面，讀屏是先唸作者；照片有替代文字）
+            $at = array_map(fn ($x) => strpos($html, $x), ['class="wall-author"', 'class="diary-image"', '<h1>標題在這', 'class="diary-body"']);
+            $sorted = $at;
+            sort($sorted);
+            $this->assertNotContains(false, $at, $n);
+            $this->assertSame($sorted, $at, $n);
+            // 照片在左邊的才寫寬度：載完以前先留好位置；最高 640px，不放大
+            $w = round(min($tw, 640 * $tw / $th), 3); // 不取整數：1×960 的照片要是 0.667px 寬，取成 1px 就會變成 960px 高
+            $layout === 'side' ? $this->assertStringContainsString('style="--photo-w: ' . $w . 'px"', $html, $n) : $this->assertStringNotContainsString('--photo-w', $html, $n);
             $this->assertStringContainsString('data-zoom-href', $html);
+            if ($dir = getenv('DIARY_HTML_DIR')) { // 給 tests/browser/diary_photo.py 用真的瀏覽器量
+                file_put_contents("$dir/$n.html", $html);
+            }
         }
     }
 
