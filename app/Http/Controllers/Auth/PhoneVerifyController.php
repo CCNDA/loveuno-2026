@@ -28,7 +28,7 @@ class PhoneVerifyController extends Controller
     public function show(Request $request): View|RedirectResponse
     {
         $user = $request->user();
-        if ($user->phone_verified_at && ! $this->pendingOf($user)) {
+        if ($user->phone_verified_at && ! $this->pendingOf($user) && ! $this->manualOf($user)) {
             return redirect()->route('verify.index');
         }
 
@@ -36,6 +36,7 @@ class PhoneVerifyController extends Controller
 
         return view('auth.verify-phone', [
             'pending' => $this->pendingOf($user),
+            'manual' => $this->manualOf($user), // 不寄簡訊的國家：號碼收下了，等同工人工認證
             'expired' => $user->phone !== null && $user->phone_verified_at === null, // 認證過、超過 12 個月了
             'country' => $user->phone ? $country : Phone::countryFromPlace($user->profile?->live_place),
             'local' => $user->phone ? $local : '',
@@ -43,6 +44,9 @@ class PhoneVerifyController extends Controller
             'minutes' => self::CODE_MINUTES,
             'contact' => config('loveuno.contact_email'),
             'helpSms' => config('loveuno.help_sms_number'),
+            'helpIntl' => Phone::helpIntl(),
+            'useWhatsapp' => ! in_array(Phone::split($user->phone_pending)[0], config('loveuno.no_whatsapp_countries'), true),
+            'whatsappUrl' => 'https://wa.me/' . preg_replace('/\D/', '', Phone::helpIntl()) . '?text=' . rawurlencode('愛諾園手機認證，會員編號 ' . ($user->legacy_id ?: $user->id)),
             // 公測期間同工在舊站後台查人，所以從舊站搬來的會員給舊站編號
             'memberNo' => $user->legacy_id ?: $user->id,
         ]);
@@ -51,6 +55,7 @@ class PhoneVerifyController extends Controller
     public function send(Request $request): RedirectResponse
     {
         $user = $request->user();
+        Phone::expireIfDue($user); // 到期了還沒被清掉：先清，這次填的新號碼才不會之後跟舊的一起被清掉、或被當成舊號碼通過
         $changing = $user->phone_verified_at !== null;
         if ($changing) {
             $request->validate(['current_password' => ['required', 'current_password']], [ // 換號碼要先輸入密碼（舊站也是）
@@ -60,13 +65,21 @@ class PhoneVerifyController extends Controller
         $country = (string) $request->input('phone_country', '886');
         [$phone, $error] = Phone::normalize($country, (string) $request->input('phone'));
         if ($phone === null) {
-            throw ValidationException::withMessages([isset(Phone::COUNTRIES[$country]) ? 'phone' : 'phone_country' => $error]);
+            throw ValidationException::withMessages([Phone::countryName($country) !== null ? 'phone' : 'phone_country' => $error]);
         }
         if ($changing && $phone === $user->phone) {
             throw ValidationException::withMessages(['phone' => '這就是您現在認證的號碼。']);
         }
         if (User::where('phone', $phone)->whereKeyNot($user->id)->exists()) {
+            $user->forceFill(['phone_taken_at' => now(), 'phone_taken_country' => $country])->save(); // 後台查得到他碰過這句；只記時間和國碼，不記號碼、不記是誰的
             throw ValidationException::withMessages(['phone' => '這支手機已經用在別的帳號了。如果是您本人的，請寫信跟我們聯繫。']);
+        }
+
+        // 不寄簡訊的國家：只收下號碼讓同工核對，頁面改請他用 WhatsApp 或寫信（不能寫「已寄出」）
+        if (! Phone::sendsSms($country)) {
+            $user->forceFill(['phone_pending' => $phone, 'phone_code_hash' => null, 'phone_code_expires_at' => null, 'phone_code_attempts' => 0])->save();
+
+            return redirect()->route('phone.notice')->with('status', '號碼收到了，還差一步：請照下面的說明跟我們聯絡。');
         }
 
         // 先記次數再寄（寄簡訊要等最久 20 秒，同時送很多個請求也只會寄出上限那麼多封）：
@@ -148,6 +161,12 @@ class PhoneVerifyController extends Controller
         $user->forceFill(['phone_pending' => null, 'phone_code_hash' => null, 'phone_code_expires_at' => null, 'phone_code_attempts' => 0])->save();
 
         return redirect()->route($user->phone_verified_at ? 'verify.index' : 'phone.notice');
+    }
+
+    // 等同工人工認證的號碼（沒有寄出簡訊的）
+    private function manualOf(User $user): ?string
+    {
+        return $this->pendingOf($user) === null && Phone::awaitsManual($user->phone_pending) ? $user->phone_pending : null;
     }
 
     // 有寄出、還沒過期的待驗證號碼

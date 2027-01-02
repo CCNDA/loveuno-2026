@@ -86,6 +86,10 @@ return [
 
     'contact_email' => env('LOVEUNO_CONTACT_EMAIL', 'support@loveuno.com'),
 
+    // 手機認證暫停用的開關（平常 true）。false：填號碼、輸入認證碼、後台手動通過都先停，畫面請會員寫信。
+    // 退回 2.5.0 以前的版本時一定要先關：舊版查不到新寫法的重複號碼。改了要跑 config:cache。
+    'phone_verify_open' => (bool) env('LOVEUNO_PHONE_VERIFY_OPEN', true),
+
     // 久未登入三段（members:inactive-stages，每天 04:30）：半年寄信、一年寄信並藏起來、兩年藏起來。
     // 預設關：公測期間舊站排程還在跑，兩邊都開會重複寄信；新站取代舊站那天才打開（熊叔叔 2026-12-07 TG 甲；Asana 1221086075491638）
     // 每天上限照舊站（熊叔叔 2026-12-17 TG 甲）：半年 7、一年 10、兩年 33
@@ -97,6 +101,14 @@ return [
     // 收不到手機認證碼的人，把會員編號傳簡訊到這支協會手機，由同工人工驗證（熊叔叔 2026-12-01）。
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
     'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),
+
+    // 連不上 WhatsApp 的國家：人工認證那一頁不放 WhatsApp，改請會員傳簡訊或寫信
+    'no_whatsapp_countries' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOVEUNO_NO_WHATSAPP_COUNTRIES', '86'))))),
+
+    // 手機認證會寄簡訊的國碼；不在這裡的國家填完號碼不寄簡訊，直接請會員用 WhatsApp 或寫信，由同工人工認證。
+    // 簡訊商開通新的國家，就把國碼加進 .env 的 LOVEUNO_SMS_COUNTRIES（整串都要寫），不用改程式；改完要跑 config:cache。
+    // 德國、法國、澳門、紐西蘭近 90 天幾乎沒有人收得到，先不寄（2027-01-02）。
+    'sms_countries' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOVEUNO_SMS_COUNTRIES', '886,852,86,65,60,81,82,63,62,66,84,91,1,61,44'))))),
 
     // 廣告位（partials/ad-slot，300x250）接 Google Ad Manager（熊叔叔 2026-12-01；版位語法小秘 12/1 從 Ad Manager 回讀）。
     // enabled 沒開：第一個版位放協會的奉獻支持、其他不顯示，也不會載入 Google 的 script。

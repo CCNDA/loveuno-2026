@@ -9,14 +9,30 @@
 @if (! $changing && ! $expired && auth()->user() && ! \App\Support\Onboarding::done(auth()->user()))
     @include('partials.onboarding-steps', ['step' => 2])
 @endif
-@if ($expired)
+@if ($expired && ! $manual)
     <p>您的手機認證已經超過 {{ \App\Support\Phone::VALID_MONTHS }} 個月，請重新認證一次（號碼沒換的話，直接按「寄認證碼」）。</p>
-@elseif (! $changing)
+@elseif (! $changing && ! $manual)
     <p>電子郵件驗證好了！下一步：請驗證您的手機，驗證好再填個人資料、自我介紹，設定交友條件，帳號就開通了。</p>
 @endif
-<p class="hint">收不到認證碼嗎？請用要認證的那支手機，傳簡訊到協會手機 <strong>{{ $helpSms }}</strong>，簡訊內容寫您的會員編號（<strong>{{ $memberNo }}</strong>），我們收到後會用人工幫您完成認證。也可以寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，信裡寫您註冊用的電子郵件。</p>
+@unless ($manual)
+<p class="hint">收不到認證碼嗎？請先在下面填號碼，再用那支手機傳 WhatsApp 或簡訊到協會手機 <strong>{{ $helpSms }}</strong>（國外請打 {{ $helpIntl }}），寫您的會員編號（<strong>{{ $memberNo }}</strong>），我們收到後會用人工幫您完成認證。也可以寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，信裡寫您註冊用的電子郵件。</p>
+@endunless
 
-@if ($pending)
+@if ($manual)
+    <h2>{{ $useWhatsapp ? '請用 WhatsApp 完成認證' : '請傳簡訊完成認證' }}</h2>
+    <p>您填的號碼：<strong>{{ $manual }}</strong>。這個國家目前不寄簡訊，由同工人工認證。@if ($changing)認證好之前，原本的號碼照舊有效。@endif</p>
+    @if ($useWhatsapp)
+    <p>請用這支手機的 WhatsApp，把會員編號（<strong>{{ $memberNo }}</strong>）傳到協會手機 <strong>{{ $helpIntl }}</strong>。</p>
+    <p><a class="button" href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">開啟 WhatsApp 傳會員編號</a></p>
+    @else
+    <p>請用這支手機傳簡訊到協會手機 <strong>{{ $helpIntl }}</strong>，內容寫您的會員編號（<strong>{{ $memberNo }}</strong>）。</p>
+    @endif
+    <p class="hint">{{ $useWhatsapp ? '沒有 WhatsApp' : '簡訊傳不出去' }}的話，請寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，寫會員編號、註冊用的電子郵件和上面這個號碼。我們會回信告訴您怎麼核對。</p>
+    <form method="POST" action="{{ route('phone.reset') }}" class="phone-reset">
+        @csrf
+        <button type="submit" class="link-button">{{ $changing ? '不換了（原本的號碼還是認證過的）' : '號碼打錯了，重新填' }}</button>
+    </form>
+@elseif ($pending)
     <h2>輸入認證碼</h2>
     <p>認證碼已經用簡訊寄到 <strong>{{ $pending }}</strong>，{{ $minutes }} 分鐘內有效。</p>
     <form method="POST" action="{{ route('phone.verify') }}" class="form" novalidate>
@@ -38,10 +54,10 @@
     <form method="POST" action="{{ route('phone.send') }}" class="form" novalidate>
         @csrf
         @include('partials.errors', ['title' => '認證碼還沒寄出'])
-        @include('partials.select-field', ['name' => 'phone_country', 'label' => '國碼', 'options' => \App\Support\Phone::COUNTRIES, 'value' => old('phone_country', $country)])
+        @include('partials.select-field', ['name' => 'phone_country', 'label' => '國碼', 'hint' => '常用的在最前面，其他照地區排。', 'options' => \App\Support\Phone::countryOptions(), 'aliases' => \App\Support\Phone::sharedOptions(), 'value' => old('phone_country', $country)])
         <div class="field">
             <label for="phone">手機號碼</label>
-            <p id="phone-hint" class="hint">台灣：09 開頭的 10 碼，例如 0912345678；國外：先選國碼，再填門號（不含國碼）。一支手機只能認證一個帳號，不會顯示給其他會員。認證 {{ \App\Support\Phone::VALID_MONTHS }} 個月後要重新認證一次。</p>
+            <p id="phone-hint" class="hint">台灣：09 開頭的 10 碼，例如 0912345678；國外：先選國碼，再填門號（不含國碼）；有些國家目前不寄簡訊，填好後會告訴您怎麼用 WhatsApp 認證。一支手機只能認證一個帳號，不會顯示給其他會員。認證 {{ \App\Support\Phone::VALID_MONTHS }} 個月後要重新認證一次。</p>
             <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" value="{{ old('phone', $local) }}" required
                    aria-describedby="phone-hint @error('phone') phone-error @enderror" @error('phone') aria-invalid="true" @enderror>
             @error('phone')<p id="phone-error" class="field-error">{{ $message }}</p>@enderror

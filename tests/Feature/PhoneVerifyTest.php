@@ -251,8 +251,8 @@ class PhoneVerifyTest extends TestCase
 
         $html = $this->actingAs($u)->get('/phone/verify')->assertOk()->getContent();
 
-        $this->assertStringContainsString('傳簡訊到協會手機 <strong>0981-454-265</strong>', $html);
-        $this->assertStringContainsString("簡訊內容寫您的會員編號（<strong>{$u->id}</strong>）", $html);
+        $this->assertStringContainsString('傳 WhatsApp 或簡訊到協會手機 <strong>0981-454-265</strong>（國外請打 +886 981-454-265）', $html);
+        $this->assertStringContainsString("寫您的會員編號（<strong>{$u->id}</strong>）", $html);
         $this->assertStringContainsString('用人工幫您完成認證', $html);
     }
 
@@ -273,6 +273,6 @@ class PhoneVerifyTest extends TestCase
         $u = $this->newMember();
 
         $this->actingAs($u)->get('/phone/verify')->assertOk()->assertSee('0900-000-111')->assertDontSee('0981-454-265');
-        $this->get('/faq')->assertOk()->assertSee('傳簡訊到協會手機 0900-000-111');
+        $this->get('/faq')->assertOk()->assertSee('傳 WhatsApp 或簡訊到協會手機 0900-000-111');
     }
 }

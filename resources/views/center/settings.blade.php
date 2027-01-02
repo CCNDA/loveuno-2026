@@ -82,6 +82,7 @@
             <span class="acct-box">@if ($user->phone)已認證：{{ \App\Support\Sms::mask($user->phone) }}@else已認證@endif</span>
             <button type="button" class="acct-edit" data-panel="phone-edit" aria-controls="phone-edit" aria-expanded="false" hidden>修改<span class="visually-hidden">手機號碼</span></button>
         </div>
+        @if (\App\Support\Phone::awaitsManual($user->phone_pending))<p class="hint">想換的 {{ \App\Support\Sms::mask($user->phone_pending) }} 還在等人工認證。<a href="{{ route('phone.notice') }}">看怎麼完成，或取消</a></p>@endif
         @if ($phoneUntil)<p class="hint">認證到 {{ $phoneUntil->shown()->format('Y/n/j') }}，之後要重新認證一次</p>@endif
     </div>
 
@@ -143,10 +144,10 @@
 <form method="POST" action="{{ route('phone.send') }}" class="form" novalidate>
     @csrf
     <h3 id="phone-title">換手機號碼</h3>
-    @include('partials.select-field', ['name' => 'phone_country', 'label' => '國碼', 'options' => \App\Support\Phone::COUNTRIES, 'value' => old('phone_country', $country)])
+    @include('partials.select-field', ['name' => 'phone_country', 'label' => '國碼', 'hint' => '常用的在最前面，其他照地區排。', 'options' => \App\Support\Phone::countryOptions(), 'aliases' => \App\Support\Phone::sharedOptions(), 'value' => old('phone_country', $country)])
     <div class="field">
         <label for="phone">新的手機號碼</label>
-        <p id="phone-hint" class="hint">換號碼要先輸入密碼；新號碼收到認證碼、輸入正確後才會換掉。國外的號碼先選國碼，再填門號。</p>
+        <p id="phone-hint" class="hint">換號碼要先輸入密碼；新號碼收到認證碼、輸入正確後才會換掉。有些國家目前不寄簡訊，填好後會告訴您怎麼用 WhatsApp 認證。國外的號碼先選國碼，再填門號。</p>
         <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="16" value="{{ old('phone', '') }}"
                aria-describedby="phone-hint @error('phone') phone-error @enderror" @error('phone') aria-invalid="true" @enderror>
         @error('phone')<p id="phone-error" class="field-error">{{ $message }}</p>@enderror

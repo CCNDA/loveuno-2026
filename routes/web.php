@@ -110,7 +110,7 @@ Route::middleware('auth')->group(function () {
 // 手機認證：電郵驗證好了、手機還沒驗證的人來這裡
 // POST /push/peek（推播內容不靠登入）不開 session，註冊在 bootstrap/app.php 的 then:
 
-Route::middleware(['auth', 'auth.session', 'verified'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'verified', \App\Http\Middleware\PhoneVerifyOpen::class])->group(function () {
     Route::get('/phone/verify', [PhoneVerifyController::class, 'show'])->name('phone.notice');
     Route::post('/phone/send', [PhoneVerifyController::class, 'send'])->middleware('throttle:10,60,phone-send')->name('phone.send');
     Route::post('/phone/verify', [PhoneVerifyController::class, 'verify'])->middleware('throttle:20,60,phone-verify')->name('phone.verify');
@@ -264,7 +264,7 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
         Route::post('/members/{user}/marital', [\App\Http\Controllers\Admin\MemberAdminController::class, 'marital'])->whereNumber('user')->name('admin.members.marital');
         Route::post('/members/{user}/points', [\App\Http\Controllers\Admin\MemberAdminController::class, 'points'])->whereNumber('user')->name('admin.members.points');
         Route::post('/members/{user}/rename', [\App\Http\Controllers\Admin\MemberAdminController::class, 'rename'])->whereNumber('user')->name('admin.members.rename');
-        Route::post('/members/{user}/phone-verify', [\App\Http\Controllers\Admin\MemberAdminController::class, 'phoneVerify'])->whereNumber('user')->name('admin.members.phone-verify');
+        Route::post('/members/{user}/phone-verify', [\App\Http\Controllers\Admin\MemberAdminController::class, 'phoneVerify'])->whereNumber('user')->middleware(\App\Http\Middleware\PhoneVerifyOpen::class)->name('admin.members.phone-verify');
         Route::post('/members/{user}/role', [\App\Http\Controllers\Admin\MemberAdminController::class, 'role'])->whereNumber('user')->name('admin.members.role');
         Route::post('/members/{user}/notes', [\App\Http\Controllers\Admin\MemberAdminController::class, 'note'])->whereNumber('user')->name('admin.members.notes'); // 內部備註：只有新增
         Route::post('/members/{user}/delete', [\App\Http\Controllers\Admin\MemberAdminController::class, 'destroy'])->whereNumber('user')->name('admin.members.delete');
