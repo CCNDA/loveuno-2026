@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Profile;
 use App\Models\User;
+use App\Support\AccountDeleter;
 use App\Support\Phone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
@@ -239,5 +240,15 @@ class PhoneCountriesTest extends TestCase
         $this->actingAs($x)->get('/')->assertRedirect('/phone/verify');
         $this->actingAs($x->fresh())->get('/phone/verify')->assertOk()->assertDontSee('value="999"', false);
         $this->actingAs($x->fresh())->post('/phone/send', ['phone_country' => '', 'phone' => '15112345'])->assertSessionHasErrors('phone_country');
+    }
+
+    // 註銷時，被擋下的紀錄跟號碼一起清掉
+    public function test_deleting_account_clears_phone_taken_record(): void
+    {
+        $u = $this->member(['phone_pending' => '+34-612345678']);
+        $u->forceFill(['phone_taken_at' => now(), 'phone_taken_country' => '34'])->save();
+        AccountDeleter::delete($u, '測試', $this->admin());
+        $u = User::withoutGlobalScopes()->find($u->id);
+        $this->assertSame([null, null, null], [$u->phone_pending, $u->phone_taken_at, $u->phone_taken_country]);
     }
 }
