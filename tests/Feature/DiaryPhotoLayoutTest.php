@@ -70,6 +70,9 @@ class DiaryPhotoLayoutTest extends TestCase
             sort($sorted);
             $this->assertNotContains(false, $at, $n);
             $this->assertSame($sorted, $at, $n);
+            // 照片在左邊的才寫寬度：載完以前先留好位置；最高 640px，不放大
+            $w = min($tw, (int) round(640 * $tw / $th));
+            $layout === 'side' ? $this->assertStringContainsString('style="--photo-w: ' . $w . 'px"', $html, $n) : $this->assertStringNotContainsString('--photo-w', $html, $n);
             $this->assertStringContainsString('data-zoom-href', $html);
         }
     }

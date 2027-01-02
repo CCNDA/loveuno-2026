@@ -44,8 +44,8 @@
         @endif
     </header>
     @if ($photo)
-        {{-- 頁面上放縮小版（s=m），點了另開原圖 --}}
-        <a class="diary-image-link" href="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), false) }}" data-zoom-href>
+        {{-- 頁面上放縮小版（s=m），點了另開原圖。照片在左邊時先寫好照片會有多寬（最高 640px 換算），照片還沒載完文字就排在對的位置，不會載完才往右跳 --}}
+        <a class="diary-image-link"@if ($photo['layout'] === 'side') style="--photo-w: {{ min($photo['width'], (int) round(640 * $photo['width'] / $photo['height'])) }}px"@endif href="{{ \App\Support\PhotoUrl::diary($diary, auth()->user(), false) }}" data-zoom-href>
             <img class="diary-image" src="{{ $photo['url'] }}" @if ($photo['width']) width="{{ $photo['width'] }}" height="{{ $photo['height'] }}" @endif
                  alt="{{ $diary->user->name }} 這篇日記附的照片（點了放大看原圖）">
         </a>
