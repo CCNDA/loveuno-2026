@@ -70,6 +70,16 @@ class Phone
         ],
     ];
 
+    // 國內撥號要加、國際寫法要拿掉的字頭（開頭的 0 另外處理）：國碼 => [字頭, 含字頭的總長度]。
+    // 例：俄羅斯 8 916 123 45 67 和 916 123 45 67 是同一支，不拿掉就能用兩種寫法開兩個帳號（libphonenumber 的資料，2027-01-02）
+    private const TRUNK = ['1' => ['1', 11], '7' => ['8', 11], '36' => ['06', 11], '375' => ['80', 11], '692' => ['1', 8], '993' => ['8', 9]];
+
+    // 手機號碼開頭的 0 是號碼的一部分、國際寫法也要留著的國家（拿掉的話，跟 WhatsApp 來訊的號碼會對不起來）
+    private const KEEP_ZERO = ['225', '229', '241', '242'];
+
+    // 手機號碼比 6 碼短的地方
+    private const SHORT = ['247', '290', '500', '677', '682', '683', '690'];
+
     // 選單用：常用的一組，其他照洲別分組
     public static function countryOptions(): array
     {
@@ -130,9 +140,14 @@ class Phone
                 ? [$mobile, null]
                 : [null, '台灣的手機號碼是 09 開頭的 10 碼，例如 0912345678。'];
         }
-        $local = ltrim($mobile, '0');
-        if (strlen($local) < 6 || strlen($local) > 15) {
-            return [null, '國外的手機號碼請填 6～15 碼（不含國碼）。'];
+        [$trunk, $len] = self::TRUNK[$country] ?? ['', 0];
+        if ($trunk !== '' && strlen($mobile) === $len && str_starts_with($mobile, $trunk)) {
+            $mobile = substr($mobile, strlen($trunk));
+        }
+        $local = (in_array($country, self::KEEP_ZERO, true) ? '0' : '') . ltrim($mobile, '0');
+        $min = in_array($country, self::SHORT, true) ? 4 : 6;
+        if (strlen($local) < $min || strlen($local) > 15) {
+            return [null, sprintf('國外的手機號碼請填 %d～15 碼（不含國碼）。', $min)];
         }
 
         return ['+' . $country . '-' . $local, null];
@@ -174,13 +189,31 @@ class Phone
         return now()->subMonthsNoOverflow(self::VALID_MONTHS);
     }
 
+    // 到期時一起清掉：認證、以及認證還有效時填了但沒換成的號碼（不然幾個月後會拿那個舊的來認證）
+    public const EXPIRED = ['phone_verified_at' => null, 'phone_manual_at' => null, 'phone_pending' => null, 'phone_code_hash' => null, 'phone_code_expires_at' => null];
+
+    // 後台手動通過時會記成哪支號碼：他這次填的；沒有填就是原本認證過的。
+    // 認證還有效的，只有想換成不寄簡訊的國家的號碼才能在後台換（回傳 null＝不用通過）
+    public static function toApprove(User $user): ?string
+    {
+        $valid = $user->phone_verified_at !== null && $user->phone_verified_at->gte(self::cutoff());
+        if ($valid) {
+            return self::awaitsManual($user->phone_pending) ? $user->phone_pending : null;
+        }
+        if ($user->phone_verified_at !== null) { // 到期了、還沒有被清掉
+            return (string) $user->phone;
+        }
+
+        return (string) ($user->phone_pending ?: $user->phone);
+    }
+
     // 過期了就把認證拿掉（號碼留著，重新認證時預填、也還是擋別人用）。回傳有沒有拿掉
     public static function expireIfDue(User $user): bool
     {
         if ($user->phone_verified_at === null || $user->phone_verified_at->gte(self::cutoff())) {
             return false;
         }
-        $user->forceFill(['phone_verified_at' => null, 'phone_manual_at' => null])->save();
+        $user->forceFill(self::EXPIRED)->save();
 
         return true;
     }

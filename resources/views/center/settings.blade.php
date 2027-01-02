@@ -82,6 +82,7 @@
             <span class="acct-box">@if ($user->phone)已認證：{{ \App\Support\Sms::mask($user->phone) }}@else已認證@endif</span>
             <button type="button" class="acct-edit" data-panel="phone-edit" aria-controls="phone-edit" aria-expanded="false" hidden>修改<span class="visually-hidden">手機號碼</span></button>
         </div>
+        @if (\App\Support\Phone::awaitsManual($user->phone_pending))<p class="hint">想換的 {{ \App\Support\Sms::mask($user->phone_pending) }} 還在等人工認證。<a href="{{ route('phone.notice') }}">看怎麼完成，或取消</a></p>@endif
         @if ($phoneUntil)<p class="hint">認證到 {{ $phoneUntil->shown()->format('Y/n/j') }}，之後要重新認證一次</p>@endif
     </div>
 

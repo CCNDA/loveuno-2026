@@ -88,8 +88,8 @@ class MemberAdminController extends Controller
                 ->where('d.user_id', $user->id)->orderByDesc('d.id')->first(['d.created_at', 'd.deleted_by', 'a.name as by_name']),
             'suspendReasons' => self::SUSPEND_REASONS,
             // 會員在認證頁填的號碼已經是別的帳號認證過的：手動通過時不會設成他的號碼，先讓管理員看到（小布 2026-12-02 審查）
-            'phoneOwner' => filled($user->phone_pending)
-                ? User::where('phone', $user->phone_pending)->whereKeyNot($user->id)->first(['id', 'name']) : null,
+            'phoneToApprove' => $number = \App\Support\Phone::toApprove($user),
+            'phoneOwner' => filled($number) ? User::where('phone', $number)->whereKeyNot($user->id)->first(['id', 'name']) : null,
             'maritalOptions' => array_merge(ProfileOptions::MARITAL, ProfileOptions::MARITAL_ADMIN),
         ]);
     }
@@ -135,27 +135,30 @@ class MemberAdminController extends Controller
     public function phoneVerify(Request $request, User $user): RedirectResponse
     {
         abort_if($user->deleted_at !== null, 422, '已註銷的帳號不用認證。');
-        $data = $request->validateWithBag('phone', ['note' => ['required', 'string', 'max:200']], [], ['note' => '核對方式']);
+        $data = $request->validateWithBag('phone', ['note' => ['required', 'string', 'max:200'], 'phone' => ['nullable', 'string', 'max:30']], [], ['note' => '核對方式']);
 
         $done = DB::transaction(function () use ($request, $user, $data) {
             $fresh = User::whereKey($user->id)->lockForUpdate()->first();
-            // 還有效的不用再通過；例外：他要換成不寄簡訊的國家的號碼，只能在這裡換
-            if ($fresh->phone_verified_at !== null && ! \App\Support\Phone::expireIfDue($fresh) && ! \App\Support\Phone::awaitsManual($fresh->phone_pending)) {
-                return 'valid'; // 已經認證過、還沒到期
+            $number = \App\Support\Phone::toApprove($fresh);
+            if ($number === null) {
+                return 'valid'; // 已經認證過、還沒到期（想換成不寄簡訊的國家的號碼除外）
             }
-            // 會員在認證頁填過號碼：通過時把它設成他的號碼（管理員核對的就是這個號碼；小布 2026-12-02 審查）。
+            // 管理員核對的是畫面上那支：核對的這段時間會員又改了號碼，就要重新看過
+            if ($number !== (string) ($data['phone'] ?? '')) {
+                return 'changed';
+            }
+            $swap = $fresh->phone_verified_at !== null && ! \App\Support\Phone::expireIfDue($fresh); // 原本的還有效，要換號碼
+            // 會員在認證頁填的號碼：通過時把它設成他的號碼（管理員核對的就是這個號碼；小布 2026-12-02 審查）。
             // 這個號碼已經是別的帳號認證過的就不設（號碼不能重複），只通過認證。
             $set = [];
-            $taken = false;
-            if (filled($fresh->phone_pending)) {
-                $taken = User::where('phone', $fresh->phone_pending)->whereKeyNot($fresh->id)->exists();
-                if (! $taken) {
-                    $set = ['phone' => $fresh->phone_pending, 'phone_pending' => null, 'phone_code_hash' => null, 'phone_code_expires_at' => null];
-                } elseif ($fresh->phone_verified_at !== null) {
-                    return 'taken_keep'; // 原本的號碼還有效，新的不能用：什麼都不改
-                }
+            $taken = $number !== '' && User::where('phone', $number)->whereKeyNot($fresh->id)->exists();
+            if ($taken && $swap) {
+                return 'taken_keep'; // 原本的號碼還有效，新的不能用：什麼都不改
             }
-            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $fresh->phone_pending ?? $fresh->phone, 'phone_set' => $set !== []]);
+            if ($number !== '' && ! $taken) {
+                $set = ['phone' => $number, 'phone_pending' => null, 'phone_code_hash' => null, 'phone_code_expires_at' => null];
+            }
+            AdminAction::record($request->user(), $user, 'phone_verify', ['note' => trim($data['note']), 'phone' => $number !== '' ? $number : null, 'phone_set' => $set !== []]);
             $user->forceFill($set + ['phone_verified_at' => now(), 'phone_manual_at' => now()])->save();
 
             return $taken ? 'taken' : 'ok';
@@ -163,6 +166,7 @@ class MemberAdminController extends Controller
 
         return $this->back($user, match ($done) {
             'valid' => '這位會員的手機認證還有效，不用再通過。',
+            'changed' => '沒有通過：他填的號碼剛剛改過了，請看下面現在的號碼，重新核對再按。',
             'taken_keep' => '沒有更動：他要換的號碼已經是別的帳號認證過的，原本的號碼照舊有效。',
             // 號碼不能重複：認證通過了，但他的帳號沒有記這支號碼（管理員要知道，不然以為號碼也設好了）
             'taken' => sprintf('%s（#%d）的手機認證已經手動通過。他填的號碼已經是別的帳號認證過的，所以沒有記成他的號碼。', $user->name, $user->id),

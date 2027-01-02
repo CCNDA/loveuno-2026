@@ -470,7 +470,7 @@ class AdminMemberTest extends TestCase
         $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), [])->assertSessionHasErrorsIn('phone', ['note']);
         $this->assertNull($m->fresh()->phone_verified_at);
 
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '來訊號碼相同'])->assertRedirect(route('admin.members.show', $m));
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '來訊號碼相同', 'phone' => '0912345678'])->assertRedirect(route('admin.members.show', $m));
         $f = $m->fresh();
         $this->assertNotNull($f->phone_verified_at);
         $this->assertNotNull($f->phone_manual_at);
@@ -502,7 +502,7 @@ class AdminMemberTest extends TestCase
             ->assertSee('這個號碼已經是別的帳號認證過的')->assertSee('#' . $owner->id . ' 號碼的主人');
         $this->actingAs($admin)->get(route('admin.members.show', $n))->assertOk()->assertDontSee('這個號碼已經是別的帳號認證過的');
 
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認'])->assertRedirect()
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認', 'phone' => '0987654321'])->assertRedirect()
             ->assertSessionHas('status', fn ($s) => str_contains($s, '沒有記成他的號碼'));
         $this->assertNotNull($m->fresh()->phone_verified_at);
         $this->assertNull($m->fresh()->phone);

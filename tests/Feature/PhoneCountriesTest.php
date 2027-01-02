@@ -31,9 +31,67 @@ class PhoneCountriesTest extends TestCase
         return $a->fresh();
     }
 
-    private function approve(User $admin, User $u)
+    // 照畫面上的表單送（隱藏欄是管理員看到的那支號碼）
+    private function approve(User $admin, User $u, ?string $seen = null)
     {
-        return $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => 'WhatsApp 來訊號碼相同']);
+        if ($seen === null) {
+            $html = $this->actingAs($admin)->get(route('admin.members.show', $u))->assertOk()->getContent();
+            $seen = preg_match('/<input type="hidden" name="phone" value="([^"]*)">/', $html, $m) ? $m[1] : '';
+        }
+
+        return $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => 'WhatsApp 來訊號碼相同', 'phone' => $seen]);
+    }
+
+    public function test_numbers_are_saved_the_way_whatsapp_shows_them(): void
+    {
+        foreach ([
+            ['225', '0712345678', '+225-0712345678'], ['225', '712345678', '+225-0712345678'], // 象牙海岸：0 要留
+            ['229', '0195123456', '+229-0195123456'], ['242', '061234567', '+242-061234567'], ['241', '06031234', '+241-06031234'],
+            ['7', '89161234567', '+7-9161234567'], ['7', '9161234567', '+7-9161234567'], // 俄羅斯：8 是國內字頭
+            ['36', '06201234567', '+36-201234567'], ['36', '201234567', '+36-201234567'],
+            ['375', '80294911911', '+375-294911911'], ['993', '866123456', '+993-66123456'], ['692', '12351234', '+692-2351234'],
+            ['1', '12025550123', '+1-2025550123'], ['1', '2025550123', '+1-2025550123'],
+            ['682', '71234', '+682-71234'], ['290', '5123', '+290-5123'], ['500', '51234', '+500-51234'], // 號碼本來就短
+            ['34', '612345678', '+34-612345678'], ['39', '3123456789', '+39-3123456789'], ['44', '07400123456', '+44-7400123456'],
+        ] as [$c, $in, $want]) {
+            $this->assertSame([$want, null], Phone::normalize($c, $in), "{$c} {$in}");
+        }
+        $this->assertSame('國外的手機號碼請填 6～15 碼（不含國碼）。', Phone::normalize('34', '12345')[1]);
+        $this->assertSame('國外的手機號碼請填 4～15 碼（不含國碼）。', Phone::normalize('682', '123')[1]);
+    }
+
+    // 管理員核對的那支，跟按下去時會員填的要是同一支
+    public function test_approval_is_refused_when_member_changed_the_number_meanwhile(): void
+    {
+        $admin = $this->admin();
+        $u = $this->member(['phone_pending' => '+34-612345678']);
+        $u->forceFill(['phone_pending' => '+34-699999999'])->save(); // 管理員打開頁面以後，會員換了一支
+        $this->approve($admin, $u, '+34-612345678')->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過'));
+        $this->assertSame([null, null], [$u->fresh()->phone, $u->fresh()->phone_verified_at]);
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $u), ['note' => 'x'])->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過')); // 沒帶號碼也不行
+        $this->assertNull($u->fresh()->phone_verified_at);
+        $this->approve($admin, $u)->assertSessionHas('status', fn ($s) => str_contains($s, '已經手動通過'));
+        $this->assertSame('+34-699999999', $u->fresh()->phone);
+    }
+
+    // 以前想換、但沒有換成的號碼，到期時清掉：不會幾個月後突然拿它來認證
+    public function test_abandoned_number_is_dropped_when_verification_expires(): void
+    {
+        $admin = $this->admin();
+        foreach (['home', 'command', 'admin'] as $how) {
+            $n = '09' . random_int(10000000, 99999999);
+            $u = $this->member(['phone' => $n, 'phone_verified_at' => now()->subMonths(13), 'phone_pending' => '+34-612345678']);
+            if ($how === 'home') {
+                $this->actingAs($u)->get('/')->assertRedirect('/phone/verify');
+                $this->actingAs($u->fresh())->get('/phone/verify')->assertSee($n)->assertDontSee('612345678');
+            } elseif ($how === 'command') {
+                $this->artisan('phone:expire')->assertSuccessful();
+            }
+            $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee("之前認證過的號碼：{$n}");
+            $this->approve($admin, $u);
+            $this->assertSame([$n, null], [$u->fresh()->phone, $u->fresh()->phone_pending], $how);
+            $this->assertTrue($u->fresh()->hasValidPhone());
+        }
     }
 
     public function test_menu_has_common_first_then_regions_without_duplicates(): void
@@ -47,10 +105,10 @@ class PhoneCountriesTest extends TestCase
         foreach ($groups as $g) {
             foreach ($g as $code => $label) {
                 $this->assertMatchesRegularExpression('/^\D+ \+' . $code . '$/u', $label);
-                $mobile = $code === 886 ? '0912345678' : '61234567';
+                $mobile = $code === 886 ? '0912345678' : '61234567'; // 每個國碼都填得進去；各國寫法另外測
                 [$saved, $error] = Phone::normalize((string) $code, $mobile);
                 $this->assertNull($error);
-                $this->assertSame([(string) $code, $mobile], Phone::split($saved)); // 存起來拆得回來
+                $this->assertSame([(string) $code, in_array($code, [225, 229, 241, 242], true) ? '0' . $mobile : $mobile], Phone::split($saved)); // 存起來拆得回來
             }
         }
         $html = $this->actingAs($this->member())->get('/phone/verify')->assertOk()->getContent();
@@ -147,6 +205,7 @@ class PhoneCountriesTest extends TestCase
         $this->assertSame('0911222333', $u->fresh()->phone);
         $this->assertTrue($u->fresh()->hasValidPhone());
         $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('原本的號碼照舊有效');
+        $this->actingAs($u->fresh())->get('/center/account')->assertOk()->assertSee('還在等人工認證')->assertSee('看怎麼完成，或取消');
         $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee('他想換成：+34-612345678')->assertSee('手動通過手機認證');
         $this->approve($admin, $u);
         $this->assertSame('+34-612345678', $u->fresh()->phone);
