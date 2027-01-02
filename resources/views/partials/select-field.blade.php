@@ -1,4 +1,5 @@
-{{-- 一個下拉選單欄位。$name、$label、$options（[值 => 顯示] 或 [值,...]；要分組用 [組名 => [值 => 顯示]]）、$value、$hint（可省略）、$fieldPrefix（id 前綴，可省略） --}}
+{{-- 一個下拉選單欄位。$name、$label、$options（[值 => 顯示] 或 [值,...]；要分組用 [組名 => [值 => 顯示]]）、$value、$hint（可省略）、$fieldPrefix（id 前綴，可省略）、
+    $aliases（可省略，[組名 => [[值, 顯示], …]]：跟組裡別項同一個值、換個名字再列一次；預設選的一律是 $options 那一項） --}}
 @php
     $opts = array_is_list($options) ? array_combine($options, $options) : $options;
     $current = (string) old($name, $value ?? '');
@@ -15,6 +16,9 @@
                 <optgroup label="{{ $v }}">
                     @foreach ($text as $gv => $gtext)
                         <option value="{{ $gv }}" @selected($current === (string) $gv)>{{ $gtext }}</option>
+                    @endforeach
+                    @foreach ($aliases[$v] ?? [] as [$av, $atext])
+                        <option value="{{ $av }}">{{ $atext }}</option>
                     @endforeach
                 </optgroup>
             @else

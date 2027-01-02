@@ -54,7 +54,7 @@
     <form method="POST" action="{{ route('phone.send') }}" class="form" novalidate>
         @csrf
         @include('partials.errors', ['title' => '認證碼還沒寄出'])
-        @include('partials.select-field', ['name' => 'phone_country', 'label' => '國碼', 'hint' => '常用的在最前面，其他照地區排；牙買加、波多黎各等也選 +1。', 'options' => \App\Support\Phone::countryOptions(), 'value' => old('phone_country', $country)])
+        @include('partials.select-field', ['name' => 'phone_country', 'label' => '國碼', 'hint' => '常用的在最前面，其他照地區排。', 'options' => \App\Support\Phone::countryOptions(), 'aliases' => \App\Support\Phone::sharedOptions(), 'value' => old('phone_country', $country)])
         <div class="field">
             <label for="phone">手機號碼</label>
             <p id="phone-hint" class="hint">台灣：09 開頭的 10 碼，例如 0912345678；國外：先選國碼，再填門號（不含國碼）；有些國家目前不寄簡訊，填好後會告訴您怎麼用 WhatsApp 認證。一支手機只能認證一個帳號，不會顯示給其他會員。認證 {{ \App\Support\Phone::VALID_MONTHS }} 個月後要重新認證一次。</p>

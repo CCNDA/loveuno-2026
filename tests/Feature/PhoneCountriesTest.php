@@ -102,6 +102,55 @@ class PhoneCountriesTest extends TestCase
         $this->assertEqualsCanonicalizing(array_map('strval', array_keys($codes)), $menu, '選單跟名冊的國碼一樣多');
     }
 
+    // 每個國家和地區都要在畫面的選單上找得到自己的名字，選了就是對的國碼；跟別國共用國碼的（百慕達、關島、根西島…）也一樣
+    public function test_every_region_is_listed_by_name(): void
+    {
+        $menu = function (string $html): array {
+            $this->assertSame(1, preg_match('#<select id="phone_country".*?</select>#s', $html, $m));
+            preg_match_all('#<option value="(\d+)"([^>]*)>([^<]+) \+(\d+)</option>#u', $m[0], $o, PREG_SET_ORDER);
+
+            return $o;
+        };
+        $u = $this->member();
+        $options = $menu($this->actingAs($u)->get('/phone/verify')->assertOk()->getContent());
+        $names = [];
+        foreach ($options as [, $value, , $label, $shown]) {
+            $this->assertSame($value, $shown, $label);
+            foreach (explode('／', html_entity_decode($label)) as $name) {
+                $this->assertArrayNotHasKey($name, $names, "{$name} 列了兩次");
+                $names[$name] = $value;
+            }
+        }
+
+        $registry = [];
+        foreach (file(base_path('tests/fixtures/phone-variants.tsv'), FILE_IGNORE_NEW_LINES) as $line) {
+            if (! str_starts_with($line, '#')) {
+                [$code, $region] = explode("\t", $line);
+                $registry[$region] = $code;
+            }
+        }
+        $want = [];
+        foreach (file(base_path('tests/fixtures/phone-region-names.tsv'), FILE_IGNORE_NEW_LINES) as $line) {
+            if (str_starts_with($line, '#')) {
+                continue;
+            }
+            [$code, $region, $name] = explode("\t", $line);
+            $this->assertSame($registry[$region] ?? null, $code, $region);
+            $this->assertSame($code, $names[$name] ?? null, "選單找不到 {$name}（{$region} +{$code}）");
+            $want[$name] = $region;
+        }
+        $this->assertSame(count($registry), count($want), '名冊的每個地區都有名字');
+        $this->assertSame([], array_diff_key($names, $want), '選單沒有名冊以外的名字');
+
+        // 值一樣的有好幾項，預設選的只能有一項，就是主要那一國；會員中心的表單也一樣
+        $u->forceFill(['phone_pending' => null])->save();
+        $html = $this->actingAs($u->fresh())->withSession(['_old_input' => ['phone_country' => '1']])->get('/phone/verify')->getContent();
+        $picked = array_values(array_filter($menu($html), fn ($o) => str_contains($o[2], 'selected')));
+        $this->assertSame(['美國／加拿大'], array_column($picked, 3));
+        $v = $this->member(['phone' => '0911222333', 'phone_verified_at' => now()->subMonth()]);
+        $this->assertSame(count($options), count($menu($this->actingAs($v)->get('/center/account')->assertOk()->getContent())));
+    }
+
     // 管理員核對的那支，跟按下去時會員填的要是同一支
     public function test_approval_is_refused_when_member_changed_the_number_meanwhile(): void
     {
