@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Support\AvatarImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
@@ -54,7 +53,9 @@ class PhotoController extends Controller
         $profile = $this->profileOf($request->user());
         $old = $profile->{$kind . '_path'};
         $path = Str::random(40) . '.jpg';
-        Storage::disk('avatars')->put($path, $jpeg);
+        if (! \App\Support\PhotoStore::save($path, $jpeg)) {
+            return back()->withErrors(['photo' => '照片沒有存好，原本的照片沒有變。請過一會兒再試一次。'], 'photo');
+        }
 
         $profile->forceFill([
             $kind . '_path' => $path,

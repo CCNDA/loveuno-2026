@@ -159,7 +159,7 @@ class PhotoDirectUrlTest extends TestCase
         config(['filesystems.disks.avatars.driver' => 'local']);
         $this->assertFalse(PhotoUrl::signable());
         $this->assertSame(route('album.show', $ph) . '?s=t', PhotoUrl::album($ph, $viewer, true));
-        PhotoStore::pushThumb('thumbs/aa/x.jpg', 'jpeg', 480, true);
+        PhotoStore::pushThumb('thumbs/aa/x.jpg', 'jpeg', 480, true, 'album/x.jpg');
         $this->assertFalse(PhotoStore::thumbOnR2('thumbs/aa/x.jpg'));
     }
 

@@ -140,7 +140,7 @@ final class PhotoStore
                 }
                 $bytes = $disk->get($cache);
                 if (! self::thumbOnR2($cache)) {
-                    self::pushThumb($cache, $bytes, $size, $crop); // 改直接給 R2 網址以前做好的縮圖：有人看到就補推上去
+                    self::pushThumb($cache, $bytes, $size, $crop, $path); // 改直接給 R2 網址以前做好的縮圖：有人看到就補推上去
                 }
 
                 return ['bytes' => $bytes, 'type' => 'image/jpeg'];
@@ -191,7 +191,8 @@ final class PhotoStore
         } catch (Throwable) {
             // 存不了（磁碟滿、權限）不影響這一次回應
         }
-        self::pushThumb($cache, $jpeg, $size, $crop);
+        self::pushThumb($cache, $jpeg, $size, $crop, $path);
+        self::forgetThumbsIfGone($path);
 
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
     }
@@ -237,15 +238,44 @@ final class PhotoStore
 
     // 推上 R2（avatars 私有桶）：回應送出以後才做（defer），不拖慢這一次；推成功才寫記號檔，推失敗下次再推。
     // 頭像小圖瀏覽器可以留 7 天（網址帶照片更新時間）；相簿格子、日記附圖照原本只留 1 小時（被退回或刪掉後別人的瀏覽器不要留太久）
-    public static function pushThumb(string $key, string $jpeg, int $size, bool $crop): void
+    public static function pushThumb(string $key, string $jpeg, int $size, bool $crop, string $path): void
     {
         if (! PhotoUrl::signable()) {
             return;
         }
         $cache = ($crop && $size === 320) ? 'private, max-age=604800' : 'private, max-age=3600';
-        defer(static function () use ($key, $jpeg, $cache): void {
+        defer(static function () use ($key, $jpeg, $cache, $path): void {
             self::pushThumbNow($key, $jpeg, $cache);
+            self::forgetThumbsIfGone($path); // 推的這段時間照片被刪了：剛推上去的也要收掉
         });
+    }
+
+    // 做縮圖、推縮圖的途中照片剛好被會員刪掉：刪照片那邊已經清過縮圖，我們後寫的那張會留下來，所以寫完再看一次原圖還在不在。
+    // 舊站搬來的（legacy:）原檔本來就不刪，改看有沒有「不再用」的紀錄、而且沒有人在用。查不到（R2 連不上）就先留著，不亂刪
+    private static function forgetThumbsIfGone(string $path): void
+    {
+        try {
+            $gone = self::isLegacy($path) ? self::legacyRemoved($path) : ! Storage::disk('avatars')->exists($path);
+        } catch (Throwable) {
+            return;
+        }
+        if ($gone) {
+            self::forgetThumbs($path);
+        }
+    }
+
+    private static function legacyRemoved(string $path): bool
+    {
+        if (! DB::table('legacy_photo_removals')->where('path', mb_substr($path, 0, 255))->exists()) {
+            return false;
+        }
+        foreach (self::PHOTO_PATH_COLUMNS as [$table, $col]) {
+            if (DB::table($table)->where($col, $path)->exists()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static function pushThumbNow(string $key, string $jpeg, string $cacheControl = 'private, max-age=3600'): bool
@@ -368,6 +398,18 @@ final class PhotoStore
         }
 
         return $bytes((string) ini_get('memory_limit')) >= $bytes($to);
+    }
+
+    // 存一張新照片。存不進去（磁碟滿、R2 連不上）記到錯誤紀錄、回 false，呼叫端要跟會員說、舊照片不要動
+    public static function save(string $path, string $jpeg): bool
+    {
+        try {
+            return Storage::disk('avatars')->put($path, $jpeg) !== false;
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
     }
 
     // 刪檔：舊站的原檔不刪（舊站還在用），只刪新版自己存的。

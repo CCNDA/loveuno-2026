@@ -9,7 +9,6 @@ use App\Support\Points;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -35,9 +34,9 @@ class DiaryWriteController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
-        $jpeg = $this->imageFromRequest($request); // 先轉檔：讀不出來就整篇不存，免得日記存了、照片沒了
+        $image = $this->imageFromRequest($request); // 先轉檔、存好照片：讀不出來或存不進去就整篇不存，免得日記存了、照片沒了
         $diary = $request->user()->diaries()->create($data + ['published_on' => now()->toDateString()]);
-        $this->saveImage($diary, $jpeg);
+        $this->saveImage($diary, $image);
         Points::daily($request->user(), 'diary'); // 寫心情日記 +3，一天算一次
         // 發佈了：這一種的草稿清掉（同一張表單存過的另一種也清）
         $token = (string) $request->input('draft_token', '');
@@ -60,10 +59,10 @@ class DiaryWriteController extends Controller
     {
         $this->authorizeOwner($request, $diary);
         $data = $this->validated($request);
-        $jpeg = $this->imageFromRequest($request);
+        $image = $this->imageFromRequest($request);
         $diary->update($data);
-        if ($jpeg !== null) {
-            $this->saveImage($diary, $jpeg);
+        if ($image !== null) {
+            $this->saveImage($diary, $image);
         } elseif ($request->boolean('remove_image')) {
             $this->deleteImage($diary);
         }
@@ -166,27 +165,32 @@ class DiaryWriteController extends Controller
         ];
     }
 
+    // 日記附圖：轉成 JPEG 存好，回儲存路徑；沒有附圖回 null
     private function imageFromRequest(Request $request): ?string
     {
         if (! $request->hasFile('image')) {
             return null;
         }
         try {
-            return AvatarImage::fit($request->file('image')->getRealPath(), 1200);
+            $jpeg = AvatarImage::fit($request->file('image')->getRealPath(), 1200);
         } catch (RuntimeException) {
             throw ValidationException::withMessages(['image' => '這個檔案讀不出來，請換一張照片試試看。']);
         }
+        $path = Str::random(40) . '.jpg';
+        if (! \App\Support\PhotoStore::save($path, $jpeg)) {
+            throw ValidationException::withMessages(['image' => '照片沒有存好，日記也先不存。請過一會兒再試一次。']);
+        }
+
+        return $path;
     }
 
     // 換照片：舊檔刪掉。不用審核（熊叔叔 10/29「1B」），狀態直接是 approved
-    private function saveImage(Diary $diary, ?string $jpeg): void
+    private function saveImage(Diary $diary, ?string $path): void
     {
-        if ($jpeg === null) {
+        if ($path === null) {
             return;
         }
         $old = $diary->image_path;
-        $path = Str::random(40) . '.jpg';
-        Storage::disk('avatars')->put($path, $jpeg);
         $diary->forceFill(['image_path' => $path, 'image_status' => 'approved', 'image_updated_at' => now()])->save();
         if ($old && $old !== $path) {
             \App\Support\PhotoStore::delete($old, 'diary_image_replace', (int) $diary->user_id);

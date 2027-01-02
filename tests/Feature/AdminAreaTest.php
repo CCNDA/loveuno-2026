@@ -79,6 +79,29 @@ class AdminAreaTest extends TestCase
         $this->actingAs($admin)->get('/admin')->assertSeeText('0 封還沒處理')->assertSee('現在有 2 件等著處理');
     }
 
+    // 後台左邊選單：有要處理的寫件數（跟總覽同一個數字），0 件和沒有要處理的項目不寫
+    public function test_admin_side_menu_shows_the_same_numbers(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        Profile::create(['user_id' => $admin->id, 'gender' => '女']);
+        $menu = function () use ($admin): array {
+            $html = $this->actingAs($admin)->get(route('admin.news'))->assertOk()->getContent();
+            $nav = explode('</ul>', explode('side-menu-admin">', $html)[1])[0];
+            preg_match_all('#<li><a [^>]*>(.*?)</a></li>#s', $nav, $m);
+
+            return array_map(fn ($t) => trim(strip_tags($t)), $m[1]);
+        };
+        $this->assertSame(['總覽', '會員管理', '回報', '審核照片', '來信', '公告', '約會紀錄', '愛的見證審核', '審核認證', '內容管理', '現況統計', '檢舉'], $menu());
+
+        foreach (['a.jpg', 'b.jpg'] as $f) {
+            Profile::create(['user_id' => User::factory()->create()->id, 'gender' => '男'])->forceFill(['photo_status' => 'pending', 'photo_path' => $f])->save();
+        }
+        $now = $menu();
+        $this->assertSame('審核照片（2 張待審核）', $now[3]);
+        $this->assertContains('來信', $now);
+        $this->assertCount(1, array_filter($now, fn ($t) => str_contains($t, '（')));
+    }
+
     public function test_dashboard_lists_items_and_pending_counts(): void
     {
         $admin = $this->member('管理員', true);
