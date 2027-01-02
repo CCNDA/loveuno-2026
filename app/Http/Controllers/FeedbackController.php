@@ -55,6 +55,11 @@ class FeedbackController extends Controller
             'screenshot.dimensions' => '圖片的寬、高不能超過 6000 像素。',
         ], ['kind' => '類型', 'body' => '內容', 'email' => 'Email', 'screenshot' => '截圖']);
 
+        // 沒登入的人要過「我不是機器人」，跟聯絡我們一樣（熊叔叔 2027-01-02 TG 傳來廣告機器人那則）；有登入的不用
+        if (! $request->user() && ! \App\Support\Turnstile::verify($request->input('cf-turnstile-response'), $request->ip())) {
+            throw ValidationException::withMessages(['turnstile' => '請先完成「我不是機器人」驗證，再按送出。']);
+        }
+
         $path = null;
         if ($request->hasFile('screenshot')) {
             try {
