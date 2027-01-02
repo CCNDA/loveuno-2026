@@ -89,6 +89,12 @@ class ReturningMemberEmailTest extends TestCase
             $this->assertNotNull($u->fresh()->email_verified_at, $why);
             Auth::logout();
         }
+        $u = $this->member(['last_login_at' => $old]); // 寄歡迎紙條的協會帳號
+        config(['loveuno.welcome_sender_id' => $u->id]);
+        $this->login($u);
+        $this->assertNotNull($u->fresh()->email_verified_at, '協會帳號');
+        Auth::logout();
+        config(['loveuno.welcome_sender_id' => 0]);
         Notification::assertNothingSent();
 
         // 對照：舊站搬來、從沒在新站登入過；離開以前換過密碼的，都要驗
