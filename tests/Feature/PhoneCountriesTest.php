@@ -360,6 +360,24 @@ class PhoneCountriesTest extends TestCase
         $this->assertSame(['+34-699999999', null, true], [$c->fresh()->phone, $c->fresh()->phone_pending, $c->fresh()->hasValidPhone()]);
     }
 
+    // 認證到期、排程還沒清掉的時候就送出新號碼：新號碼要留著，後台核對、通過的也是這支，跟排程先跑後跑無關
+    public function test_new_number_sent_right_after_expiry_is_kept(): void
+    {
+        $admin = $this->admin();
+        foreach (['排程沒跑', '排程後來才跑'] as $i => $how) {
+            $u = $this->member(['phone' => '091122233' . $i, 'phone_verified_at' => now()->subMonths(13)]);
+            $this->actingAs($u)->post('/phone/send', ['phone_country' => '34', 'phone' => '61234567' . $i])->assertSessionHasNoErrors();
+            if ($i) {
+                $this->artisan('phone:expire')->assertSuccessful();
+            }
+            $this->actingAs($u->fresh())->get('/phone/verify')->assertSee('+34-61234567' . $i);
+            $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee('+34-61234567' . $i);
+            $this->approve($admin, $u);
+            $this->assertSame(['+34-61234567' . $i, null], [$u->fresh()->phone, $u->fresh()->phone_pending], $how);
+            $this->assertTrue($u->fresh()->hasValidPhone(), $how);
+        }
+    }
+
     // 以前存的寫法換成現在的寫法，查重複才對得上；換過去會撞號就整個停下
     public function test_old_stored_numbers_are_rewritten_or_stop_on_clash(): void
     {

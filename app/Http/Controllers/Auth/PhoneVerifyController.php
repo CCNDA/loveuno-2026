@@ -55,6 +55,7 @@ class PhoneVerifyController extends Controller
     public function send(Request $request): RedirectResponse
     {
         $user = $request->user();
+        Phone::expireIfDue($user); // 到期了還沒被清掉：先清，這次填的新號碼才不會之後跟舊的一起被清掉、或被當成舊號碼通過
         $changing = $user->phone_verified_at !== null;
         if ($changing) {
             $request->validate(['current_password' => ['required', 'current_password']], [ // 換號碼要先輸入密碼（舊站也是）
