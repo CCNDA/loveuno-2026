@@ -24,6 +24,11 @@ class TaiwanBibleController extends Controller
         }
         $token = $request->isMethod('POST') ? $request->post('tbt') : $request->query('tbt'); // 不用 ->request->get()：送陣列會 400
         if (! $request->isMethod('POST')) {
+            if (! config('loveuno.taiwanbible_get')) { // 只收表單：不驗、不用掉一次性代碼，直接回首頁
+                TaiwanBibleLogin::log('reject_get');
+
+                return self::go('home');
+            }
             TaiwanBibleLogin::log('via_get');
         }
         $r = TaiwanBibleLogin::process($token);

@@ -72,6 +72,25 @@ class TaiwanBibleLoginTest extends TestCase
         $this->assertAuthenticatedAs($u);
     }
 
+    public function test_get_switched_off_does_not_log_in_or_use_up_token(): void
+    {
+        config(['loveuno.taiwanbible_get' => false]);
+        $u = $this->member();
+        $this->link($u);
+        $tok = $this->token();
+        foreach (['/?tbt=', '/auth/taiwanbible?tbt='] as $path) {
+            $this->get($path . $tok)->assertRedirect(route('home'));
+            $this->assertGuest();
+        }
+        $this->assertSame(0, DB::table('taiwanbible_nonces')->count());
+        // 網址帶代碼、表單是空的：也不能登入
+        $this->post('/?tbt=' . $tok)->assertRedirect(route('home'));
+        $this->assertGuest();
+        // 同一個代碼改用表單送，仍然有效
+        $this->post('/', ['tbt' => $tok])->assertRedirect(route('home'));
+        $this->assertAuthenticatedAs($u);
+    }
+
     public function test_email_in_token_is_ignored_for_bound_user(): void
     {
         $u = $this->member();
