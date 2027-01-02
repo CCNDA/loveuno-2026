@@ -45,6 +45,7 @@ class PhoneVerifyController extends Controller
             'contact' => config('loveuno.contact_email'),
             'helpSms' => config('loveuno.help_sms_number'),
             'helpIntl' => Phone::helpIntl(),
+            'useWhatsapp' => ! in_array(Phone::split($user->phone_pending)[0], config('loveuno.no_whatsapp_countries'), true),
             'whatsappUrl' => 'https://wa.me/' . preg_replace('/\D/', '', Phone::helpIntl()) . '?text=' . rawurlencode('愛諾園手機認證，會員編號 ' . ($user->legacy_id ?: $user->id)),
             // 公測期間同工在舊站後台查人，所以從舊站搬來的會員給舊站編號
             'memberNo' => $user->legacy_id ?: $user->id,

@@ -9,9 +9,9 @@
 @if (! $changing && ! $expired && auth()->user() && ! \App\Support\Onboarding::done(auth()->user()))
     @include('partials.onboarding-steps', ['step' => 2])
 @endif
-@if ($expired)
+@if ($expired && ! $manual)
     <p>您的手機認證已經超過 {{ \App\Support\Phone::VALID_MONTHS }} 個月，請重新認證一次（號碼沒換的話，直接按「寄認證碼」）。</p>
-@elseif (! $changing)
+@elseif (! $changing && ! $manual)
     <p>電子郵件驗證好了！下一步：請驗證您的手機，驗證好再填個人資料、自我介紹，設定交友條件，帳號就開通了。</p>
 @endif
 @unless ($manual)
@@ -19,11 +19,15 @@
 @endunless
 
 @if ($manual)
-    <h2>請用 WhatsApp 完成認證</h2>
+    <h2>{{ $useWhatsapp ? '請用 WhatsApp 完成認證' : '請傳簡訊完成認證' }}</h2>
     <p>您填的號碼：<strong>{{ $manual }}</strong>。這個國家目前不寄簡訊，由同工人工認證。@if ($changing)認證好之前，原本的號碼照舊有效。@endif</p>
+    @if ($useWhatsapp)
     <p>請用這支手機的 WhatsApp，把會員編號（<strong>{{ $memberNo }}</strong>）傳到協會手機 <strong>{{ $helpIntl }}</strong>。</p>
     <p><a class="button" href="{{ $whatsappUrl }}" target="_blank" rel="noopener noreferrer">開啟 WhatsApp 傳會員編號</a></p>
-    <p class="hint">沒有 WhatsApp 的話，請寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，寫會員編號、註冊用的電子郵件和上面這個號碼。我們核對好就會幫您通過。</p>
+    @else
+    <p>請用這支手機傳簡訊到協會手機 <strong>{{ $helpIntl }}</strong>，內容寫您的會員編號（<strong>{{ $memberNo }}</strong>）。</p>
+    @endif
+    <p class="hint">{{ $useWhatsapp ? '沒有 WhatsApp' : '簡訊傳不出去' }}的話，請寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，寫會員編號、註冊用的電子郵件和上面這個號碼。我們核對好就會幫您通過。</p>
     <form method="POST" action="{{ route('phone.reset') }}" class="phone-reset">
         @csrf
         <button type="submit" class="link-button">{{ $changing ? '不換了（原本的號碼還是認證過的）' : '號碼打錯了，重新填' }}</button>

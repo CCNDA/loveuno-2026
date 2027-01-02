@@ -98,6 +98,9 @@ return [
     // 號碼是協會官網聯絡頁上公開的那一支。改這裡之後公測站要跑 config:cache。
     'help_sms_number' => env('LOVEUNO_HELP_SMS_NUMBER', '0981-454-265'),
 
+    // 連不上 WhatsApp 的國家：人工認證那一頁不放 WhatsApp，改請會員傳簡訊或寫信
+    'no_whatsapp_countries' => array_values(array_filter(array_map('trim', explode(',', (string) env('LOVEUNO_NO_WHATSAPP_COUNTRIES', '86'))))),
+
     // 手機認證會寄簡訊的國碼；不在這裡的國家填完號碼不寄簡訊，直接請會員用 WhatsApp 或寫信，由同工人工認證。
     // 簡訊商開通新的國家，就把國碼加進 .env 的 LOVEUNO_SMS_COUNTRIES（整串都要寫），不用改程式；改完要跑 config:cache。
     // 德國、法國、澳門、紐西蘭近 90 天幾乎沒有人收得到，先不寄（2027-01-02）。

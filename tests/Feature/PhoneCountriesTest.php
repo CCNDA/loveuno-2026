@@ -69,7 +69,7 @@ class PhoneCountriesTest extends TestCase
             $this->assertNull($u->fresh()->phone_code_hash);
             $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('請用 WhatsApp 完成認證')->assertSee("+{$c}-{$n}")
                 ->assertSee('1020299')->assertSee('+886 981-454-265')->assertSee('https://wa.me/886981454265?text=', false)
-                ->assertDontSee('已經用簡訊寄到')->assertDontSee('輸入認證碼');
+                ->assertDontSee('已經用簡訊寄到')->assertDontSee('輸入認證碼')->assertDontSee('下一步：請驗證您的手機');
         }
         Log::shouldNotHaveReceived('info');
         $this->actingAs($u->fresh())->get('/members')->assertRedirect('/phone/verify'); // 還沒認證，不能用會員頁
@@ -78,6 +78,19 @@ class PhoneCountriesTest extends TestCase
         $this->actingAs($u->fresh())->post('/phone/reset')->assertRedirect('/phone/verify');
         $this->assertNull($u->fresh()->phone_pending);
         $this->actingAs($u->fresh())->get('/phone/verify')->assertSee('寄認證碼')->assertDontSee('請用 WhatsApp 完成認證');
+    }
+
+    // 大陸多半連不上 WhatsApp：改人工認證以後，那一頁請他傳簡訊或寫信（小秘 2027-01-02）
+    public function test_country_without_whatsapp_is_asked_to_text_or_mail(): void
+    {
+        config(['loveuno.sms_countries' => ['886']]); // 大陸從清單拿掉
+        $u = $this->member();
+        $this->actingAs($u)->post('/phone/send', ['phone_country' => '86', 'phone' => '13800138000'])->assertSessionHasNoErrors();
+        $this->actingAs($u->fresh())->get('/phone/verify')->assertOk()->assertSee('請傳簡訊完成認證')->assertSee('+86-13800138000')->assertSee('+886 981-454-265')
+            ->assertSee('support@loveuno.com')->assertDontSee('WhatsApp')->assertDontSee('wa.me', false);
+
+        config(['loveuno.no_whatsapp_countries' => []]);
+        $this->actingAs($u->fresh())->get('/phone/verify')->assertSee('請用 WhatsApp 完成認證');
     }
 
     public function test_countries_with_sms_still_send(): void
