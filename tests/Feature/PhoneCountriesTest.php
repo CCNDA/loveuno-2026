@@ -64,6 +64,13 @@ class PhoneCountriesTest extends TestCase
             $this->assertSame([$want, null], Phone::normalize($c, $in), "{$c} {$in}");
             $this->assertSame($want, Phone::canonical($want));
         }
+        // 拿掉字頭以後前面又是 0 的，也要再去一次；不管打什麼，整理過的再整理一次都要一樣（不然同一支可以存成兩種）
+        foreach ([['7', '80912345678'], ['1', '10025550123'], ['36', '060123456'], ['375', '80294911911'], ['7', '8089161234567']] as [$c, $in]) {
+            $n = Phone::normalize($c, $in)[0];
+            $this->assertNotNull($n, "{$c} {$in}");
+            $this->assertStringNotContainsString('-0', $n, "{$c} {$in}");
+            $this->assertSame([$n, null], Phone::normalize($c, substr($n, strlen($c) + 2)), "{$c} {$in} 再整理一次");
+        }
         $this->assertStringContainsString('共 10 碼', Phone::normalize('54', '0111523456789')[1]);
         $this->assertSame('國外的手機號碼請填 6～15 碼（不含國碼）。', Phone::normalize('34', '12345')[1]);
         $this->assertSame('國外的手機號碼請填 4～15 碼（不含國碼）。', Phone::normalize('682', '123')[1]);
