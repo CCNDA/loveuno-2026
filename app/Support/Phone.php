@@ -153,6 +153,14 @@ class Phone
         return ['+' . $country . '-' . $local, null];
     }
 
+    // 已經存著的號碼，換成現在的寫法（例：舊版把 +1 的 12025550123 整串存起來）。換不了的照原樣回傳
+    public static function canonical(string $stored): string
+    {
+        [$country, $local] = self::split($stored);
+
+        return self::normalize($country, $local)[0] ?? $stored;
+    }
+
     // 拆回 [國碼, 門號]，表單預填用
     public static function split(?string $phone): array
     {

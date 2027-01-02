@@ -105,9 +105,10 @@
             <p>{{ $member->phone_verified_at ? '認證已經過期。' : '還沒認證。' }}@if ($phoneToApprove === '')他還沒填過號碼，請他先到認證頁填。@elseif ($phoneToApprove === $member->phone)之前認證過的號碼：{{ $member->phone }}。@else會員在認證頁填的號碼：{{ $phoneToApprove }}。@if ($member->phone)（以前認證過的是 {{ $member->phone }}，通過後會換成新填的。）@endif @endif</p>
         @endunless
         @if ($phoneOwner ?? null)
-            <p class="notice" role="note">注意：這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>）。號碼不能重複，手動通過的話只會通過認證，不會把這個號碼記成他的。請先確認是不是同一個人開了兩個帳號。</p>
+            <p class="notice" role="note">注意：這個號碼已經是別的帳號認證過的（<a href="{{ route('admin.members.show', $phoneOwner) }}">#{{ $phoneOwner->id }} {{ $phoneOwner->name }}</a>）。一支手機只能用在一個帳號，所以不能手動通過。請先確認是不是同一個人開了兩個帳號。</p>
         @endif
-        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳 WhatsApp 或簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上的，請他到認證頁重新填。</p>
+        <p class="hint">收不到簡訊的會員才用手動通過：請先確認是本人——會員要用「要認證的那支手機」傳 WhatsApp 或簡訊來，來訊號碼跟他在認證頁填的號碼一樣才通過；對不上的，請他到認證頁重新填。寫信來的也一樣，要請他用那支手機傳訊息來；信裡寫的資料不能證明手機在他手上。真的傳不了的，先不要通過，提出來討論。</p>
+        @if ($phoneToApprove !== '' && ! ($phoneOwner ?? null))
         <form method="POST" action="{{ route('admin.members.phone-verify', $member) }}" class="form" novalidate onsubmit="return confirm('確定要手動通過這位會員的手機認證嗎？')">
             @csrf
             <input type="hidden" name="phone" value="{{ $phoneToApprove }}">
@@ -119,6 +120,7 @@
             </div>
             <button type="submit" class="button">手動通過手機認證</button>
         </form>
+        @endif
     @endif
 </section>
 @endunless

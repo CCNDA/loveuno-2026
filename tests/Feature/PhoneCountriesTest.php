@@ -215,7 +215,7 @@ class PhoneCountriesTest extends TestCase
 
         // 想換的號碼已經是別人的：什麼都不改
         $c = $this->member(['phone' => '0911222444', 'phone_verified_at' => now()->subMonth(), 'phone_pending' => '+34-612345678']);
-        $this->approve($admin, $c)->assertSessionHas('status', fn ($s) => str_contains($s, '沒有更動'));
+        $this->approve($admin, $c)->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過：這個號碼已經是別的帳號'));
         $this->assertSame(['0911222444', now()->subMonth()->toDateString()], [$c->fresh()->phone, $c->fresh()->phone_verified_at->toDateString()]);
 
         // 沒有要換的、還有效的：照舊說不用再通過
@@ -250,5 +250,52 @@ class PhoneCountriesTest extends TestCase
         AccountDeleter::delete($u, '測試', $this->admin());
         $u = User::withoutGlobalScopes()->find($u->id);
         $this->assertSame([null, null, null], [$u->phone_pending, $u->phone_taken_at, $u->phone_taken_country]);
+    }
+
+    // 舊號碼到期、填了新號碼等人工；核對的時候新號碼被別的帳號先認證走了：不能變成舊號碼通過（小鹿 2027-01-02 審查）
+    public function test_expired_old_number_is_not_passed_when_new_one_was_taken(): void
+    {
+        $admin = $this->admin();
+        $u = $this->member(['phone' => '0911222333', 'phone_verified_at' => null, 'phone_pending' => '+34-612345678']);
+        $this->actingAs($admin)->get(route('admin.members.show', $u))->assertSee('+34-612345678');
+        $b = $this->member(['phone' => '+34-612345678', 'phone_verified_at' => now()]);
+        $before = $u->fresh()->getAttributes();
+        $this->approve($admin, $u, '+34-612345678')->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過：這個號碼已經是別的帳號'));
+        $this->assertSame($before, $u->fresh()->getAttributes());
+        $this->assertFalse($u->fresh()->hasValidPhone());
+        $this->assertTrue($b->fresh()->hasValidPhone());
+
+        // 對照：沒有被別人用掉，通過的就是核對的那支
+        $c = $this->member(['phone' => '0911222444', 'phone_verified_at' => null, 'phone_pending' => '+34-699999999']);
+        $this->approve($admin, $c, '+34-699999999')->assertSessionHas('status', fn ($s) => str_contains($s, '已經手動通過'));
+        $this->assertSame(['+34-699999999', null, true], [$c->fresh()->phone, $c->fresh()->phone_pending, $c->fresh()->hasValidPhone()]);
+    }
+
+    // 以前存的寫法換成現在的寫法，查重複才對得上；換過去會撞號就整個停下
+    public function test_old_stored_numbers_are_rewritten_or_stop_on_clash(): void
+    {
+        $file = require database_path('migrations/2027_01_02_000003_rewrite_phones_to_current_format.php');
+        $old = $this->member(['phone' => '+1-12025550123', 'phone_verified_at' => now()]);
+        $wait = $this->member(['phone_pending' => '+1-12025550199']);
+        $keep = $this->member(['phone' => '0911222333', 'phone_verified_at' => now()]);
+        $hk = $this->member(['phone' => '+852-91234567', 'phone_verified_at' => now()]);
+        $file->up();
+        $this->assertSame(['+1-2025550123', '+1-2025550199', '0911222333', '+852-91234567'], [$old->fresh()->phone, $wait->fresh()->phone_pending, $keep->fresh()->phone, $hk->fresh()->phone]);
+        $this->assertTrue($old->fresh()->hasValidPhone());
+        foreach (['2025550123', '12025550123'] as $n) { // 第二個帳號用哪種寫法都擋得住
+            $this->actingAs($this->member())->post('/phone/send', ['phone_country' => '1', 'phone' => $n])->assertSessionHasErrors('phone');
+        }
+
+        $a = $this->member(['phone' => '+1-13035550100', 'phone_verified_at' => now()]);
+        $b = $this->member(['phone' => '+1-3035550100', 'phone_verified_at' => now()]);
+        $c = $this->member(['phone_pending' => '+1-14045550100']);
+        try {
+            $file->up();
+            $this->fail('撞號應該停下');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString("會員編號 {$a->id}）", $e->getMessage());
+            $this->assertStringNotContainsString('3035550100', $e->getMessage());
+        }
+        $this->assertSame(['+1-13035550100', '+1-3035550100', '+1-14045550100'], [$a->fresh()->phone, $b->fresh()->phone, $c->fresh()->phone_pending]);
     }
 }

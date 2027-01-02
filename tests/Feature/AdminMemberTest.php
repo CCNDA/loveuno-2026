@@ -486,8 +486,8 @@ class AdminMemberTest extends TestCase
         $this->actingAs($this->member('路人'))->post(route('admin.members.phone-verify', $m), ['note' => 'x'])->assertForbidden();
     }
 
-    // 會員填的號碼已經是別人認證過的：只通過，不把號碼設給他；沒填過號碼的：號碼留空
-    public function test_manual_pass_does_not_take_someone_elses_number(): void
+    // 會員填的號碼已經是別人認證過的、或根本沒填過號碼：都不能通過，什麼都不改
+    public function test_manual_pass_needs_a_number_that_is_free(): void
     {
         $admin = $this->admin();
         $owner = $this->member('號碼的主人');
@@ -497,19 +497,21 @@ class AdminMemberTest extends TestCase
         $n = $this->member('沒填過號碼的人');
         $n->forceFill(['phone_verified_at' => null, 'phone' => null, 'phone_pending' => null])->save();
 
-        // 通過之前，會員頁先提醒這個號碼是誰的（小布 12/2 建議）；沒有撞號的人不會出現提醒
+        // 會員頁先說這個號碼是誰的，不放通過的按鈕
         $this->actingAs($admin)->get(route('admin.members.show', $m))->assertOk()
-            ->assertSee('這個號碼已經是別的帳號認證過的')->assertSee('#' . $owner->id . ' 號碼的主人');
-        $this->actingAs($admin)->get(route('admin.members.show', $n))->assertOk()->assertDontSee('這個號碼已經是別的帳號認證過的');
+            ->assertSee('這個號碼已經是別的帳號認證過的')->assertSee('#' . $owner->id . ' 號碼的主人')->assertDontSee('手動通過手機認證</button>', false);
+        $this->actingAs($admin)->get(route('admin.members.show', $n))->assertOk()
+            ->assertDontSee('這個號碼已經是別的帳號認證過的')->assertSee('他還沒填過號碼')->assertDontSee('手動通過手機認證</button>', false);
 
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認', 'phone' => '0987654321'])->assertRedirect()
-            ->assertSessionHas('status', fn ($s) => str_contains($s, '沒有記成他的號碼'));
-        $this->assertNotNull($m->fresh()->phone_verified_at);
-        $this->assertNull($m->fresh()->phone);
-        $this->actingAs($admin)->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'])->assertRedirect()
-            ->assertSessionHas('status', fn ($s) => ! str_contains($s, '沒有記成他的號碼'));
-        $this->assertNotNull($n->fresh()->phone_verified_at);
-        $this->assertNull($n->fresh()->phone);
+        $before = [$m->fresh()->getAttributes(), $n->fresh()->getAttributes()];
+        $this->actingAs($admin)->post(route('admin.members.phone-verify', $m), ['note' => '電話確認', 'phone' => '0987654321'])
+            ->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過：這個號碼已經是別的帳號'));
+        foreach ([[], ['phone' => ''], ['phone' => '0911000111']] as $x) {
+            $this->actingAs($admin)->post(route('admin.members.phone-verify', $n), ['note' => '電話確認'] + $x)
+                ->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過：他還沒填過號碼'));
+        }
+        $this->assertSame($before, [$m->fresh()->getAttributes(), $n->fresh()->getAttributes()]);
+        $this->assertSame(0, AdminAction::where('action', 'phone_verify')->count());
     }
 
     // 到期（12 個月）時手動通過的記號一起清掉

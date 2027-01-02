@@ -27,7 +27,7 @@
     @else
     <p>請用這支手機傳簡訊到協會手機 <strong>{{ $helpIntl }}</strong>，內容寫您的會員編號（<strong>{{ $memberNo }}</strong>）。</p>
     @endif
-    <p class="hint">{{ $useWhatsapp ? '沒有 WhatsApp' : '簡訊傳不出去' }}的話，請寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，寫會員編號、註冊用的電子郵件和上面這個號碼。我們核對好就會幫您通過。</p>
+    <p class="hint">{{ $useWhatsapp ? '沒有 WhatsApp' : '簡訊傳不出去' }}的話，請寫信到 <a href="mailto:{{ $contact }}">{{ $contact }}</a>，寫會員編號、註冊用的電子郵件和上面這個號碼。我們會回信告訴您怎麼核對。</p>
     <form method="POST" action="{{ route('phone.reset') }}" class="phone-reset">
         @csrf
         <button type="submit" class="link-button">{{ $changing ? '不換了（原本的號碼還是認證過的）' : '號碼打錯了，重新填' }}</button>
