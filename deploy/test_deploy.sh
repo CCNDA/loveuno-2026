@@ -50,6 +50,13 @@ cat > "$T/router.php" <<EOF
 \$p = parse_url(\$_SERVER["REQUEST_URI"], PHP_URL_PATH);
 \$v = trim(@file_get_contents("$T/live/VERSION"));
 if (is_file("$T/stale")) \$v = "0.0.0";
+if (is_file("$T/no_up") && \$p === "/up") { http_response_code(404); return; }
+if (is_file("$T/maint503") && \$p === "/up" && !is_file("$T/live/fixed_t.txt")) { http_response_code(503); return; }
+if (is_file("$T/forbidden")) { http_response_code(403); return; }
+if (is_file("$T/home302") && \$p === "/") { header("Location: https://loveuno.com/", true, 302); return; }
+if (is_file("$T/home404") && \$p === "/") { http_response_code(404); return; }
+if (is_file("$T/home500") && \$p === "/" && !is_file("$T/live/fixed_home_t.txt")) { http_response_code(500); return; }
+if (is_file("$T/redirect")) { header("Location: https://loveuno.com" . \$p, true, 302); return; }
 if (\$p === "/") { echo '<link href="https://beta.loveuno.com/css/app.css?v=' . \$v . '">'; return; }
 if (in_array(\$p, ["/up", "/login", "/css/app.css"])) { echo "ok"; return; }
 if (is_file("$T/leak") && \$p === "/.env") { echo "APP_KEY=x"; return; }
@@ -58,13 +65,19 @@ EOF
 php -S 127.0.0.1:$PORT "$T/router.php" >"$T/phpS.log" 2>&1 &
 SPID=$!; sleep 1
 
-run() { (cd "$T/live" && umask "${UM:-0002}" && LU_ROOT="$T/live" LU_URL="http://127.0.0.1:$PORT" LU_CURL_OPTS="" \
-         ARTISAN="$T/artisan" BACKUP_BIN="$T/backup" COMPOSER_BIN="$T/composer" bash "$DEPLOY") >"$T/out" 2>&1; echo $?; }
+# RUN_URL 換目標網址；NO_URL=1 不帶 LU_URL；AUTO_OPTS=1 不帶 LU_CURL_OPTS（用腳本從網址推的預設）
+run() { (
+  cd "$T/live" && umask "${UM:-0002}" || exit 99
+  export LU_ROOT="$T/live" ARTISAN="$T/artisan" BACKUP_BIN="$T/backup" COMPOSER_BIN="$T/composer"
+  export LU_URL="${RUN_URL:-http://127.0.0.1:$PORT}" LU_CURL_OPTS=""
+  [ -n "${NO_URL:-}" ] && unset LU_URL
+  [ -n "${AUTO_OPTS:-}" ] && unset LU_CURL_OPTS
+  bash "$DEPLOY") >"$T/out" 2>&1; echo $?; }
 push_dev() { git -C "$T/dev" add -A && git -C "$T/dev" commit -qm "$1" && git -C "$T/dev" push -q origin main; }
 bump() { echo "$1" > "$T/dev/VERSION"; }
 head_live() { git -C "$T/live" rev-parse HEAD; }
-calls() { tr '\n' ' ' < "$T/calls" 2>/dev/null; }
-reset_calls() { rm -f "$T/calls"; }
+calls() { if [ -r "$T/calls" ]; then tr '\n' ' ' < "$T/calls"; else echo "讀不到呼叫紀錄"; fi; }
+reset_calls() { : > "$T/calls"; }
 
 # 1 沒有新 commit：不備份、不 migrate，但重建快取，抽查全過
 reset_calls
@@ -168,9 +181,73 @@ git -C "$T/live" commit -q --allow-empty -m "主機自己的 commit"; echo y >> 
 [ "$(run)" = 1 ] && grep -q "不能 fast-forward" "$T/out" && ok "13 分岔擋下" || { bad "13"; cat "$T/out"; }
 git -C "$T/live" reset -q --hard "$before"
 
-# 14 站沒回應：要報錯（curl 非 0 不能讓 set -e 靜默結束）
-kill "$SPID"; wait "$SPID" 2>/dev/null; SPID=""
-[ "$(run)" = 1 ] && grep -q "期望 200" "$T/out" && ok "14 站沒回應會報錯" || { bad "14"; cat "$T/out"; }
+# 17 沒帶 LU_URL：動手前就停（不備份、不 merge）
+echo w >> "$T/dev/README_t.txt"; push_dev "部署目標測試用新版"
+before17="$(head_live)"; reset_calls
+[ "$(NO_URL=1 run)" = 1 ] && grep -q "沒有指定部署目標" "$T/out" && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+  && ok "17 沒帶 LU_URL 動手前就停" || { bad "17 $(calls)"; cat "$T/out"; }
+
+# 18 目標站轉址（切換後的公測站）：動手前就停（陰性對照：舊版會 merge 完才在抽查失敗）
+touch "$T/redirect"; reset_calls
+[ "$(run)" = 1 ] && grep -q "會轉址到 https://loveuno.com/up" "$T/out" && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+  && ok "18 目標站轉址動手前就停" || { bad "18 $(calls)"; cat "$T/out"; }
+rm -f "$T/redirect"
+
+# 18b 目標站 /up 是 404（切換前的 loveuno.com 還是舊站）：動手前就停
+touch "$T/no_up"; reset_calls
+[ "$(run)" = 1 ] && grep -q "不是新版愛諾園" "$T/out" && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+  && ok "18b 目標站不是新版站動手前就停" || { bad "18b $(calls)"; cat "$T/out"; }
+rm -f "$T/no_up"
+
+# 18c／18d /up 正常、首頁卻轉走或 404：動手前就停（小鹿 1/2；陰性對照：舊版只看 /up，會備份＋merge 完才在抽查失敗）
+for k in 302 404; do
+  touch "$T/home$k"; reset_calls
+  [ "$(run)" = 1 ] && grep -q "目標站 http://127.0.0.1:$PORT/up -> 200" "$T/out" && grep -q "!! http://127.0.0.1:$PORT/ 回 $k" "$T/out" \
+    && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+    && ok "18c /up 正常、首頁 $k：動手前就停，沒備份沒合併" || { bad "18c 首頁 $k $(calls)"; cat "$T/out"; }
+  rm -f "$T/home$k"
+  [ "$(head_live)" = "$before17" ] || git -C "$T/live" reset -q --hard "$before17"
+done
+
+# 19 LU_URL 帶路徑或結尾斜線：停
+[ "$(RUN_URL="http://127.0.0.1:$PORT/" run)" = 1 ] && grep -q "只寫到網域" "$T/out" && [ "$(head_live)" = "$before17" ] \
+  && ok "19 LU_URL 結尾斜線擋下" || { bad "19"; cat "$T/out"; }
+
+# 20 沒帶 LU_CURL_OPTS：預設 --resolve 要跟著 LU_URL 的網域與埠（不能寫死 beta），經本機連到假站、部署成功
+reset_calls
+[ "$(RUN_URL="http://loveuno.test:$PORT" AUTO_OPTS=1 run)" = 0 ] && [ "$(head_live)" != "$before17" ] && grep -q "目標站 http://loveuno.test:$PORT/up -> 200" "$T/out" \
+  && ok "20 預設 --resolve 跟著 LU_URL" || { bad "20 $(calls)"; cat "$T/out"; }
+before="$(head_live)"
+
+# 21 目標站 /up 回 503（上次部署壞掉／維護模式）：照樣部署，新版修好後抽查通過（小雙 12/27：5xx 要能再部署修好）
+touch "$T/maint503"; echo fix > "$T/dev/fixed_t.txt"; push_dev "修好 /up 的新版"
+reset_calls; before21="$(head_live)"
+[ "$(run)" = 0 ] && grep -q "目標站 http://127.0.0.1:$PORT/up -> 503" "$T/out" && [ "$(head_live)" != "$before21" ] \
+  && ok "21 /up 503 照樣部署並修好" || { bad "21 $(calls)"; cat "$T/out"; }
+rm -f "$T/maint503"
+
+# 21b /up 正常、首頁 500（上一版首頁壞掉）：照樣部署，新版修好後抽查通過
+touch "$T/home500"; echo fix > "$T/dev/fixed_home_t.txt"; push_dev "修好首頁的新版"
+reset_calls; before21b="$(head_live)"
+[ "$(run)" = 0 ] && grep -q "目標站 http://127.0.0.1:$PORT/ -> 500" "$T/out" && [ "$(head_live)" != "$before21b" ] \
+  && ok "21b 首頁 500 照樣部署並修好" || { bad "21b $(calls)"; cat "$T/out"; }
+rm -f "$T/home500"
+
+# 22 目標站回 403（打到別的預設站台）：動手前就停（小雙 12/27：非 404 的 4xx 也要停）
+echo v >> "$T/dev/README_t.txt"; push_dev "403 測試用新版"
+touch "$T/forbidden"; reset_calls; before22="$(head_live)"
+[ "$(run)" = 1 ] && grep -q "回 403" "$T/out" && [ "$(head_live)" = "$before22" ] && [ -z "$(calls)" ] \
+  && ok "22 目標站 403 動手前就停" || { bad "22 $(calls)"; cat "$T/out"; }
+rm -f "$T/forbidden"
+
+# 23 LU_URL 網域帶怪字元：停（小雙 12/27 建議：hostport 白名單）
+[ "$(RUN_URL="http://127.0.0.1:$PORT?x" run)" = 1 ] && grep -q "網域格式不對" "$T/out" && [ "$(head_live)" = "$before22" ] \
+  && ok "23 LU_URL 怪字元擋下" || { bad "23"; cat "$T/out"; }
+
+# 14 站沒回應（000）：動手前就停，不備份、不 merge（小雙 12/27：連不到時 deploy.sh 修不好，不能做完才失敗）
+kill "$SPID"; wait "$SPID" 2>/dev/null; SPID=""; reset_calls
+[ "$(run)" = 1 ] && grep -q "沒有回應" "$T/out" && [ "$(head_live)" = "$before22" ] && [ -z "$(calls)" ] \
+  && ok "14 站沒回應動手前就停" || { bad "14 $(calls)"; cat "$T/out"; }
 
 echo "通過 $pass／失敗 $failn"
 [ "$failn" -eq 0 ]
