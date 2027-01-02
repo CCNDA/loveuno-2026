@@ -429,16 +429,28 @@ final class PhotoStore
         if (self::isLegacy($path)) {
             self::recordLegacyRemoval($path, $source, $ownerId);
         } else {
+            // 資料都是先改好才刪檔：刪不掉不能讓頁面 500，記下是哪個檔、從哪裡刪的，之後清。刪不掉有時丟例外、有時只回 false，兩種都算
             try {
-                Storage::disk('avatars')->delete($path);
+                if (Storage::disk('avatars')->delete($path) === false) {
+                    self::logDeleteFailed($path, $source, $ownerId, '儲存空間回覆刪除失敗');
+                }
             } catch (Throwable $e) {
-                // 資料都是先改好才刪檔：刪不掉不能讓頁面 500，記下是哪個檔，之後清
-                Log::error('照片檔刪不掉，要再清', ['path' => $path, 'source' => $source, 'owner' => $ownerId]);
+                self::logDeleteFailed($path, $source, $ownerId, get_class($e));
                 report($e);
             }
         }
         // 舊站、新版的照片都要清 R2 縮圖（縮圖是新版做的）；合併 feat/photo-r2 時 git 把這行併進 recordLegacyRemoval，新版照片就漏清
         self::forgetThumbs($path);
+    }
+
+    // 要清的檔從 log 找「照片檔刪不掉」
+    private static function logDeleteFailed(string $path, string $source, ?int $ownerId, string $why): void
+    {
+        try {
+            Log::error('照片檔刪不掉，要再清', ['disk' => 'avatars', 'path' => $path, 'source' => $source, 'owner' => $ownerId, 'why' => $why]);
+        } catch (Throwable) {
+            error_log("照片檔刪不掉，要再清：avatars {$path}（{$source}，會員 {$ownerId}，{$why}）"); // 連 log 都寫不進去：寫到 PHP 的錯誤紀錄，頁面照常
+        }
     }
 
     // 記一筆「新版不再用的舊站照片」；寫不進去只回報，不擋會員刪照片

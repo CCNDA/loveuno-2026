@@ -10,7 +10,10 @@ use App\Support\PhotoUrl;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -35,12 +38,12 @@ class PhotoStoreSafetyTest extends TestCase
     }
 
     // 換成「讀、寫之前先做一件事」的磁碟，用來模擬存不進去、或剛好有人刪照片
-    private function hookDisk(?\Closure $onGet, ?\Closure $onPut): void
+    private function hookDisk(?\Closure $onGet, ?\Closure $onPut, ?\Closure $onDelete = null): void
     {
         $d = Storage::disk('avatars');
-        Storage::set('avatars', new class($d->getDriver(), $d->getAdapter(), $d->getConfig(), $onGet, $onPut) extends FilesystemAdapter
+        Storage::set('avatars', new class($d->getDriver(), $d->getAdapter(), $d->getConfig(), $onGet, $onPut, $onDelete) extends FilesystemAdapter
         {
-            public function __construct($driver, $adapter, array $config, public ?\Closure $onGet, public ?\Closure $onPut)
+            public function __construct($driver, $adapter, array $config, public ?\Closure $onGet, public ?\Closure $onPut, public ?\Closure $onDelete)
             {
                 parent::__construct($driver, $adapter, $config);
             }
@@ -60,6 +63,15 @@ class PhotoStoreSafetyTest extends TestCase
                 }
 
                 return parent::put($path, $contents, $options);
+            }
+
+            public function delete($paths)
+            {
+                if ($this->onDelete && ($this->onDelete)($paths) === false) {
+                    return false;
+                }
+
+                return parent::delete($paths);
             }
         });
     }
@@ -101,6 +113,69 @@ class PhotoStoreSafetyTest extends TestCase
         $this->hookDisk(null, null); // 恢復正常就存得進去
         $this->actingAs($u)->post('/me/photo', ['photo' => UploadedFile::fake()->image('a.jpg', 500, 500)])->assertSessionHasNoErrors();
         Storage::disk('avatars')->assertExists([$u->profile->fresh()->photo_review_path, 'old.jpg']);
+    }
+
+    // 退回、收回、換照時檔案刪不掉（丟例外、或只回 false）：頁面照常、資料不再指向它、檔案還在，而且查得到是哪個檔、從哪裡刪的
+    public function test_undeletable_photo_is_logged_and_page_still_works(): void
+    {
+        $admin = User::factory()->create();
+        $admin->forceFill(['is_admin' => true])->save();
+        $logged = [];
+        Event::listen(MessageLogged::class, function (MessageLogged $e) use (&$logged) {
+            if (str_contains($e->message, '照片檔刪不掉')) {
+                $logged[] = $e->context;
+            }
+        });
+        $upload = fn (User $u) => $this->actingAs($u)->post('/me/photo', ['photo' => UploadedFile::fake()->image('n.jpg', 500, 500)]);
+        $decide = fn (User $u, string $d) => $this->actingAs($admin)->post(route('admin.photos.decide', $u->profile), ['decision' => $d, 'photo' => 'wait.jpg', 'reason' => $d === 'reject' ? Profile::PHOTO_REJECT_REASONS[0] : null]);
+        // 做什麼 => [怎麼做, 哪個檔刪不掉, 紀錄寫從哪裡刪的, 之後的 photo_path, 之後的送審狀態]
+        $flows = [
+            '退回' => [fn (User $u) => $decide($u, 'reject'), 'wait.jpg', 'admin_photo_reject', 'old.jpg', 'rejected'],
+            '收回' => [fn (User $u) => $this->actingAs($u)->delete('/me/photo/review'), 'wait.jpg', 'photo_cancel', 'old.jpg', ''],
+            '送審中再換一張' => [$upload, 'wait.jpg', 'photo_replace', 'old.jpg', 'pending'],
+            '通過、換掉舊的' => [fn (User $u) => $decide($u, 'approve'), 'old.jpg', 'photo_replace', 'wait.jpg', ''],
+            '刪掉現在那張' => [fn (User $u) => $this->actingAs($u)->delete('/me/photo'), 'old.jpg', 'photo_delete', null, 'pending'],
+        ];
+        foreach ($flows as $name => [$do, $stuck, $source, $photo, $review]) {
+            foreach ($this->fails() + ['刪得掉' => null] as $why => $f) {
+                $this->hookDisk(null, null);
+                Storage::disk('avatars')->put('old.jpg', $this->jpeg());
+                Storage::disk('avatars')->put('wait.jpg', $this->jpeg());
+                $u = $this->member('old.jpg');
+                $u->profile->forceFill(['photo_review_path' => 'wait.jpg', 'photo_review_status' => 'pending', 'photo_review_at' => now()])->save();
+                $this->hookDisk(null, null, $f);
+                $logged = [];
+                $do($u->fresh())->assertRedirect()->assertSessionHasNoErrors();
+                $this->hookDisk(null, null);
+                $p = $u->profile->fresh();
+                $this->assertSame([$photo, $review], [$p->photo_path, $p->photo_review_status], "{$name}｜{$why}");
+                $this->assertNotContains($stuck, [$p->photo_path, $p->photo_review_path], "{$name}｜{$why}");
+                if ($f === null) {
+                    Storage::disk('avatars')->assertMissing($stuck);
+                    $this->assertSame([], $logged, "{$name}｜{$why}");
+
+                    continue;
+                }
+                Storage::disk('avatars')->assertExists($stuck);
+                $this->assertSame([['avatars', $stuck, $source, $u->id]], array_map(fn ($c) => [$c['disk'], $c['path'], $c['source'], $c['owner']], $logged), "{$name}｜{$why}");
+            }
+        }
+    }
+
+    // 連 log 都寫不進去，頁面也要照常
+    public function test_page_still_works_when_log_is_not_writable_either(): void
+    {
+        Storage::disk('avatars')->put('wait.jpg', $this->jpeg());
+        $u = $this->member();
+        $u->profile->forceFill(['photo_review_path' => 'wait.jpg', 'photo_review_status' => 'pending', 'photo_review_at' => now()])->save();
+        $this->hookDisk(null, null, fn () => false);
+        Log::shouldReceive('error')->andThrow(new \UnexpectedValueException('log'));
+        $to = ini_set('error_log', $file = tempnam(sys_get_temp_dir(), 'lu'));
+        $this->actingAs($u)->delete('/me/photo/review')->assertRedirect()->assertSessionHasNoErrors();
+        ini_set('error_log', (string) $to);
+        $this->assertStringContainsString('wait.jpg（photo_cancel，會員 ' . $u->id, (string) file_get_contents($file));
+        unlink($file);
+        $this->assertNull($u->profile->fresh()->photo_review_path);
     }
 
     public function test_diary_not_published_or_changed_when_photo_cannot_be_saved(): void
