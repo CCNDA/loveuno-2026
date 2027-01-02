@@ -162,6 +162,16 @@ class ReturningMemberEmailTest extends TestCase
         }
         Notification::assertNotSentTo(User::all(), VerifyEmail::class);
 
+        // 沒退信、只是從來沒驗證過的：一樣先藏起來，也不自動寄（登入後那一頁自己按重寄）
+        $n = $this->member(['last_login_at' => now()->subYears(3), 'is_active' => true]);
+        $n->forceFill(['email_verified_at' => null])->save();
+        $this->flushSession();
+        $this->login($n);
+        $this->assertFalse($n->fresh()->isVisibleToOthers());
+        $this->get(route('verification.notice'))->assertOk()->assertSee($n->email);
+        Auth::logout();
+        Notification::assertNotSentTo(User::all(), VerifyEmail::class);
+
         // 沒那麼久的（一年多）、信箱沒驗證：照舊，不會因為登入被藏起來
         $y = $this->member(['last_login_at' => now()->subMonths(15), 'email_verified_at' => null, 'is_active' => true]);
         $y->forceFill(['email_verified_at' => null])->save();
