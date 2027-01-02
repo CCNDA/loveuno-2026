@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\TaiwanBibleLogin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
@@ -15,7 +16,7 @@ class TaiwanBibleController extends Controller
     /**
      * 台灣聖經網的入口：vm05 loveuno.jsp 用 GET 302 導到 https://www.loveuno.com/index.php?tbt=…（這是正式主路，
      * 不是過渡期；小布審 1b200e4 ②），新站看到的是 GET /?tbt=（HomeController 轉來，同名限流 tbt-entry）。
-     * 也收 POST / 與 /auth/taiwanbible（欄位 tbt）。CSRF 例外在 bootstrap/app.php。
+     * 表單送來的走 hop() → enter()，最後也到這裡。
      */
     public function entry(Request $request): RedirectResponse|View
     {
@@ -53,6 +54,39 @@ class TaiwanBibleController extends Controller
         }
 
         return self::go('home');
+    }
+
+    /**
+     * 台灣聖經網用表單送過來（POST / 或 /auth/taiwanbible，欄位 tbt）。從別的網站送表單，瀏覽器不帶本站的登入 cookie，
+     * 直接處理會看不出「已經登入別人」，就把人換成另一個帳號。所以這裡不驗、不登入、不開 session，只回一頁由本站自己再送一次，
+     * 那一次就帶得到 cookie。代碼只放在表單裡，不進網址。
+     */
+    public function hop(Request $request): RedirectResponse|Response
+    {
+        $token = $request->post('tbt');
+        if (! is_string($token) || strlen($token) > TaiwanBibleLogin::MAX_LEN || ! preg_match('/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/D', $token)) {
+            TaiwanBibleLogin::log('reject_format');
+
+            return self::go('home');
+        }
+
+        return response()->view('auth.taiwanbible-hop', ['tbt' => $token])
+            ->header('Cache-Control', 'no-store')
+            ->header('Referrer-Policy', 'same-origin'); // 不可以用 no-referrer：下一步的 Origin 會變成 null
+    }
+
+    /** 中轉頁送來的：只收本站自己送的表單 */
+    public function enter(Request $request): RedirectResponse|View
+    {
+        $site = $request->header('Sec-Fetch-Site');
+        // 舊瀏覽器沒有 Sec-Fetch-Site，改看 Origin
+        if ($site !== null ? $site !== 'same-origin' : $request->header('Origin') !== $request->getSchemeAndHttpHost()) {
+            TaiwanBibleLogin::log('reject_cross_site');
+
+            return self::go('home');
+        }
+
+        return $this->entry($request);
     }
 
     // 用相對路徑導頁：台灣聖經網打的是 /index.php，Laravel 會把 /index.php 當網站根目錄，
