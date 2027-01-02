@@ -108,6 +108,7 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .error-summary ul { margin: 0; padding-left: 1.2rem; }
 
 .notice { background: #eef6ee; border-left: 4px solid #2f6b35; padding: 8px 12px; border-radius: 4px; }
+.notice-warn { background: #fff8e6; border-left-color: #b06a00; }
 /* 送出成功的確認區塊（聯絡單）：比 .notice 明顯，使用者一眼知道送出了、可以離開 */
 .sent-card { margin: 16px 0; padding: 24px 20px; border: 2px solid #2f6b35; border-radius: 12px; background: #eef6ee; text-align: center; }
 .sent-card h2 { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 0 8px; color: #1f4d25; font-size: 1.4rem; }
@@ -166,6 +167,11 @@ fieldset.field legend { font-weight: 700; margin-bottom: 4px; padding: 0; }
 .review-item img { border-radius: 8px; object-fit: cover; }
 .review-photo { width: 160px; height: 160px; }
 .review-cover { width: 300px; max-width: 100%; height: 100px; }
+.review-now { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.photo-review { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin: 12px 0; }
+.photo-review img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
+.photo-review > div { flex: 1 1 14rem; }
+.photo-review p { margin: 0 0 6px; }
 .review-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .button-secondary { background: #fff; color: var(--error); border: 2px solid var(--error); }
 .button-secondary:hover { background: #fff5f5; color: var(--error); }

@@ -5,10 +5,21 @@
     @include('partials.avatar', ['user' => auth()->user(), 'size' => 'lg'])
     <h2 id="photo-title">個人大頭貼照片</h2>
 </div>
-@if ($profile->photo_status === 'pending')
-    <p class="notice" role="status">您的{{ '大頭照' }}正在審核中，通過以前只有您自己看得到。</p>
-@elseif ($profile->photo_status === 'rejected')
-    <p class="notice" role="status">上一張{{ '大頭照' }}沒有通過審核，請換一張。</p>
+@if ($profile->photo_review_status === 'pending')
+    <div class="photo-review" role="group" aria-labelledby="photo-review-title">
+        <img src="{{ route('photos.review', auth()->user()) }}?v={{ $profile->photo_review_at?->timestamp }}" alt="您剛上傳的大頭照" width="96" height="96">
+        <div>
+            <p id="photo-review-title"><strong>這張正在審核中</strong></p>
+            <p>通過以後才會換上去。在那之前，您和其他會員看到的都是{{ $profile->photo_path ? '原本的照片' : '名字的第一個字' }}。</p>
+            <form method="POST" action="{{ route('photo.review.cancel') }}">
+                @csrf
+                @method('DELETE')
+                <button type="submit" class="link-button">不換了，收回這張</button>
+            </form>
+        </div>
+    </div>
+@elseif ($profile->photo_review_status === 'rejected')
+    <p class="notice notice-warn" role="status">上一張大頭照沒有通過審核{{ $profile->photo_review_reason !== '' ? '，原因：' . $profile->photo_review_reason : '' }}。{{ $profile->photo_path ? '原本的照片沒有變。' : '' }}請換一張再上傳。</p>
 @endif
 
 <form method="POST" action="{{ route('photo.update') }}" enctype="multipart/form-data" class="form" novalidate>

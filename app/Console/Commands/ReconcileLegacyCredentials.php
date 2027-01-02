@@ -239,7 +239,8 @@ class ReconcileLegacyCredentials extends Command
         $firstGuest = true;
         $rehashed = $ambiguous = $ambiguousVerify = false;
         foreach ($rows as $i => $r) {
-            $keys = self::keys($r);
+            // 久未登入藏起來的人驗證信箱時，會一起記「重新出現」這一欄（User::booted）；看的是信箱，這欄不算
+            $keys = array_values(array_diff(self::keys($r), ['legacy_dormant_hidden']));
             sort($keys);
             if ($r->actor === $self && $keys === ['updated_at']) {
                 return 'pw_new_changed'; // 會員中心改密碼

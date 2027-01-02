@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Profile;
 use App\Models\User;
 use App\Support\AvatarImage;
+use App\Support\PhotoStore;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
-// 大頭照與個人化封面：上傳後是「審核中」，只有本人和管理員看得到；管理員通過後其他會員才看得到。
+// 大頭照：上傳後先送審，站上照舊顯示原本那張（沒有就是名字的第一個字）；管理員通過才換上去，不通過就維持原狀。
+// 送審中的那張只有本人（設定頁）和管理員（審核頁）看得到。
 // 檔案放在 avatars 磁碟（測試站是本機私有目錄，正式站可以用 AVATAR_DISK_DRIVER 換成 R2 私有 bucket），
 // 不放 public/，一律經過這裡檢查登入與權限才送出。
 // 哪一種由 route 的 kind 決定（routes/web.php 用 ->defaults('kind', ...)）。
@@ -51,31 +53,71 @@ class PhotoController extends Controller
             return back()->withErrors(['photo' => '這個檔案讀不出來，請換一張照片試試看。'], 'photo');
         }
 
-        $profile = $this->profileOf($request->user());
-        $old = $profile->{$kind . '_path'};
         $path = Str::random(40) . '.jpg';
-        Storage::disk('avatars')->put($path, $jpeg);
-
-        $profile->forceFill([
-            $kind . '_path' => $path,
-            $kind . '_status' => 'pending',
-            $kind . '_updated_at' => now(),
-        ])->save();
-        if ($old && $old !== $path) {
-            \App\Support\PhotoStore::delete($old, $kind . '_replace', (int) $profile->user_id); // 舊站搬來的（legacy:）不刪原檔、記到 legacy_photo_removals
+        if (! PhotoStore::save($path, $jpeg)) {
+            return back()->withErrors(['photo' => '照片沒有存好，原本的照片沒有變。請過一會兒再試一次。'], 'photo');
         }
+        // 先放在送審欄位，站上照舊顯示原本那張；管理員通過才換（Admin\PhotoReviewController）
+        $profile = $this->profileOf($request->user());
+        $old = DB::transaction(function () use ($profile, $path) {
+            $p = Profile::lockForUpdate()->findOrFail($profile->user_id); // 管理員可能正在審上一張
+            $old = $p->photo_review_path;
+            $p->forceFill(['photo_review_path' => $path, 'photo_review_status' => 'pending', 'photo_review_reason' => '', 'photo_review_at' => now()])->save();
 
-        return redirect()->to(route($cfg['edit']) . '#photo-title')->with('status', $cfg['label'] . '上傳好了，管理員審核通過後其他會員就看得到。');
+            return $old;
+        });
+        PhotoStore::delete($old, $kind . '_replace', (int) $profile->user_id);
+
+        return redirect()->to(route($cfg['edit']) . '#photo-title')->with('status', $cfg['label'] . '上傳好了，管理員審核通過後才會換上去。');
     }
 
+    // 刪掉站上現在顯示的那張。送審中的不動（那張有自己的「不換了」）
     public function destroy(Request $request): RedirectResponse
     {
         $kind = $this->kind($request);
         $profile = $this->profileOf($request->user());
-        \App\Support\PhotoStore::delete($profile->{$kind . '_path'}, $kind . '_delete', (int) $profile->user_id);
-        $profile->forceFill([$kind . '_path' => null, $kind . '_status' => '', $kind . '_updated_at' => now()])->save();
+        $old = DB::transaction(function () use ($profile) {
+            $p = Profile::lockForUpdate()->findOrFail($profile->user_id);
+            $old = $p->photo_path;
+            $p->forceFill(['photo_path' => null, 'photo_status' => '', 'photo_updated_at' => now()])->save();
+
+            return $old;
+        });
+        PhotoStore::delete($old, $kind . '_delete', (int) $profile->user_id); // 舊站搬來的（legacy:）不刪原檔、記到 legacy_photo_removals
 
         return redirect()->to(route(self::KINDS[$kind]['edit']) . '#photo-title')->with('status', self::KINDS[$kind]['label'] . '刪掉了。');
+    }
+
+    // 不換了：收回送審中的那張，站上那張不變
+    public function cancelReview(Request $request): RedirectResponse
+    {
+        $profile = $this->profileOf($request->user());
+        $old = DB::transaction(function () use ($profile) {
+            $p = Profile::lockForUpdate()->findOrFail($profile->user_id);
+            if ($p->photo_review_status !== 'pending') {
+                return false; // 剛好審完了
+            }
+            $old = $p->photo_review_path;
+            $p->forceFill(['photo_review_path' => null, 'photo_review_status' => '', 'photo_review_reason' => '', 'photo_review_at' => null])->save();
+
+            return $old;
+        });
+        if ($old !== false) {
+            PhotoStore::delete($old, 'photo_cancel', (int) $profile->user_id);
+        }
+
+        return redirect()->to(route('profile.edit') . '#photo-title')->with('status', $old === false ? '這張照片剛剛審核完了，請看下面的結果。' : '送審的照片收回了。');
+    }
+
+    // 送審中的那張：設定頁（本人）和後台審核頁（管理員）用。不留快取，審完就打不開
+    public function showReview(Request $request, User $user): Response
+    {
+        $profile = $user->profile;
+        abort_unless($profile && $profile->photoInReviewVisibleTo($request->user()), 404);
+        $img = PhotoStore::read($profile->photo_review_path);
+        abort_unless($img !== null, 404);
+
+        return response($img['bytes'], 200, ['Content-Type' => $img['type'], 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function show(Request $request, User $user): Response
@@ -86,7 +128,7 @@ class PhotoController extends Controller
         // ?s=t：頭像用的小圖（partials/avatar）。權限檢查跟大圖同一套，只是內容換成縮圖。
         $thumb = $request->query('s') === 't';
         $path = $profile->{$kind . '_path'};
-        $img = $thumb ? \App\Support\PhotoStore::thumb($path) : \App\Support\PhotoStore::read($path);
+        $img = $thumb ? PhotoStore::thumb($path) : PhotoStore::read($path);
         abort_unless($img !== null, 404);
 
         return response($img['bytes'], 200, [

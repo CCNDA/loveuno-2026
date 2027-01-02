@@ -83,6 +83,12 @@ class LocalizeBigPhoto extends Command
             return null;
         }
         $k = self::KINDS[$kind];
+        if ($kind === 'avatar') { // 舊站那張還在等審的，放在送審欄位
+            $p = DB::table('profiles')->where('user_id', $id)->first(['photo_path', 'photo_review_path']);
+            if ($p && ! PhotoStore::fromLegacy($p->photo_path) && PhotoStore::fromLegacy($p->photo_review_path)) {
+                $k = ['col' => 'photo_review_path', 'touch' => 'photo_review_at'] + $k;
+            }
+        }
         $row = DB::table($k['table'])->where($k['key'], $id)->first([$k['key'], $k['col']]);
         if ($row === null) {
             $this->error("找不到 {$kind} #{$id}。");

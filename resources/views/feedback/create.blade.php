@@ -4,7 +4,7 @@
 
 @section('content')
 <h1>回報問題／建議</h1>
-<p class="meta">新版愛諾園還在試用，遇到不順、看不懂、或是有想法，都歡迎告訴我們。我們會自動記下您是在哪一頁按的、用什麼手機或電腦，不用另外寫。這一頁是另外開的，寫完可以直接關掉，原本那一頁不會不見。</p>
+<p class="meta">遇到不順、看不懂、或是有想法，都歡迎告訴我們。我們會自動記下您是在哪一頁按的、用什麼手機或電腦，不用另外寫。這一頁是另外開的，寫完可以直接關掉，原本那一頁不會不見。</p>
 
 <form method="POST" action="{{ route('feedback.store') }}" class="form form-wide" enctype="multipart/form-data" novalidate>
     @csrf
@@ -55,8 +55,16 @@
         <label for="website">請不要填這一格</label>
         <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
     </div>
+    @php($robotCheck = auth()->guest() && \App\Support\Turnstile::enabled())
+    @if ($robotCheck)
+        <div id="turnstile" tabindex="-1" class="field contact-turnstile">
+            <div class="cf-turnstile" data-sitekey="{{ config('loveuno.turnstile.site') }}" data-language="zh-tw"></div>
+            @error('turnstile')<p id="turnstile-error" class="field-error">{{ $message }}</p>@enderror
+        </div>
+    @endif
     <button type="submit" class="button">送出</button>
 </form>
+@if ($robotCheck)<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>@endif
 @if ($from !== '')<p><a class="back-link" href="{{ $from }}">@include('partials.icon', ['name' => 'back'])<span>回剛剛那一頁</span></a></p>@endif
 <script src="{{ asset('js/feedback.js') }}" defer></script>
 @endsection

@@ -67,7 +67,7 @@ class AdminAreaTest extends TestCase
         $this->assertSame(6, substr_count($page->getContent(), 'class="admin-card-todo"'), '會員管理、公告這種沒有要處理的不寫數字');
 
         foreach ([1, 2] as $i) {
-            $this->member("等審照片{$i}")->profile()->updateOrCreate([], [])->forceFill(['photo_path' => "x{$i}.jpg", 'photo_status' => 'pending'])->save();
+            $this->member("等審照片{$i}")->profile()->updateOrCreate([], [])->forceFill(['photo_review_path' => "x{$i}.jpg", 'photo_review_status' => 'pending'])->save();
         }
         $m = new \App\Models\ContactMessage();
         $m->forceFill(['name' => '訪客', 'subject' => '問題', 'email' => 'a@example.invalid', 'body' => '請問'])->save();
@@ -77,6 +77,29 @@ class AdminAreaTest extends TestCase
 
         $m->forceFill(['handled_at' => now()])->save();
         $this->actingAs($admin)->get('/admin')->assertSeeText('0 封還沒處理')->assertSee('現在有 2 件等著處理');
+    }
+
+    // 後台左邊選單：有要處理的寫件數（跟總覽同一個數字），0 件和沒有要處理的項目不寫
+    public function test_admin_side_menu_shows_the_same_numbers(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        Profile::create(['user_id' => $admin->id, 'gender' => '女']);
+        $menu = function () use ($admin): array {
+            $html = $this->actingAs($admin)->get(route('admin.news'))->assertOk()->getContent();
+            $nav = explode('</ul>', explode('side-menu-admin">', $html)[1])[0];
+            preg_match_all('#<li><a [^>]*>(.*?)</a></li>#s', $nav, $m);
+
+            return array_map(fn ($t) => trim(strip_tags($t)), $m[1]);
+        };
+        $this->assertSame(['總覽', '會員管理', '回報', '審核照片', '來信', '公告', '約會紀錄', '愛的見證審核', '審核認證', '內容管理', '現況統計', '檢舉'], $menu());
+
+        foreach (['a.jpg', 'b.jpg'] as $f) {
+            Profile::create(['user_id' => User::factory()->create()->id, 'gender' => '男'])->forceFill(['photo_review_status' => 'pending', 'photo_review_path' => $f])->save();
+        }
+        $now = $menu();
+        $this->assertSame('審核照片（2 張待審核）', $now[3]);
+        $this->assertContains('來信', $now);
+        $this->assertCount(1, array_filter($now, fn ($t) => str_contains($t, '（')));
     }
 
     public function test_dashboard_lists_items_and_pending_counts(): void

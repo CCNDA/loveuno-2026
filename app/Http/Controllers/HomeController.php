@@ -17,7 +17,10 @@ class HomeController extends Controller
     public function __invoke(Request $request): View|RedirectResponse|\Illuminate\Http\Response
     {
         $me = $request->user();
-        if (! $me || ! $me->hasVerifiedEmail()) {
+        if ($me && ! $me->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice'); // 登入了、信箱還沒驗證：直接到驗證頁，不要停在沒有說明的歡迎頁
+        }
+        if (! $me) {
             return view('home', [ // 歡迎頁（設計稿 PageWelcome）：最新 4 篇愛的見證
                 'stories' => \App\Models\LoveStory::published()->limit(4)->get(),
             ]);
@@ -75,6 +78,7 @@ class HomeController extends Controller
             ->whereKeyNot($me->id)
             ->whereNotIn('id', $blocked)
             ->where('email_verified_at', '>=', now()->subDays(30))
+            ->where('created_at', '>=', now()->subDays(90)) // 兩年沒登入、回來重新驗證信箱的老會員不算新朋友
             ->phoneVerified()
             ->opened() // 還沒開通的不推薦（熊叔叔 12/21 甲）
             ->active()

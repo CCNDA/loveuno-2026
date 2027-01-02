@@ -222,6 +222,54 @@ class ApplyLegacyCredentialsTest extends TestCase
         $this->assertSame('legacy103@example.org', DB::table('users')->where('id', $u[1000103]->id)->value('email'), '撞到的那位不動');
     }
 
+    // 小鹿 1/1：改前值檔的欄位要跟覆蓋時存的一模一樣，不對的那一列略過，其他照常還原
+    public function test_restore_only_accepts_the_columns_saved_by_apply(): void
+    {
+        $u = $this->scenario();
+        $this->prepare();
+        $this->freshBackup();
+        $pw102 = DB::table('users')->where('id', $u[1000102]->id)->value('password');
+        $this->assertSame(0, $this->apply(['--apply' => true, '--expect' => 3])[0]);
+        $undo = $this->undoFiles()[0];
+        $good = file($undo, FILE_IGNORE_NEW_LINES);
+        $restore = function (array $lines, array $o = []) use ($undo) {
+            file_put_contents($undo, implode("\n", $lines) . "\n");
+
+            return [Artisan::call('legacy:apply-credentials', ['--restore' => $undo, '--backup-dir' => "{$this->tmp}/backup", '--ids' => true] + $o), Artisan::output()];
+        };
+        $change = fn (callable $f) => array_map(function ($l) use ($f) {
+            $c = explode("\t", $l);
+            if ($c[0] === '1000103') {
+                $c[3] = base64_encode(json_encode($f(json_decode(base64_decode($c[3]), true))));
+            }
+
+            return implode("\t", $c);
+        }, $good);
+
+        $this->assertStringContainsString('還原 3 筆', $restore($good)[1], '沒改過的檔三筆都收');
+        $bad = [
+            '多一欄' => fn ($b) => $b + ['name' => 'x'],
+            '換一欄' => fn ($b) => array_diff_key($b, ['email_pending' => 1]) + ['name' => 'x'],
+            '少一欄' => fn ($b) => array_diff_key($b, ['email_pending' => 1]),
+            '值是陣列' => fn ($b) => ['email_pending' => ['x']] + $b,
+            '信箱是空值' => fn ($b) => ['email' => null] + $b,
+            '信箱是空字串' => fn ($b) => ['email' => ''] + $b,
+            '不是陣列' => fn ($b) => 'x',
+        ];
+        foreach ($bad as $why => $f) {
+            [$code, $out] = $restore($change($f));
+            $this->assertSame(0, $code, $why);
+            $this->assertStringContainsString('還原 2 筆', $out, $why);
+            $this->assertStringContainsString('略過・檔案內容不對：1：1000103', $out, $why);
+        }
+        $name = DB::table('users')->where('id', $u[1000103]->id)->value('name');
+        [$code, $out] = $restore($change($bad['多一欄']), ['--apply' => true, '--expect' => 2]);
+        $this->assertSame(0, $code, $out);
+        $m = DB::table('users')->where('id', $u[1000103]->id)->first();
+        $this->assertSame([$name, 'legacy103@example.org'], [$m->name, $m->email], '不對的那一列整列不動');
+        $this->assertSame($pw102, DB::table('users')->where('id', $u[1000102]->id)->value('password'), '其他人照常還原');
+    }
+
     public function test_apply_refuses_without_fresh_backup_or_matching_expect(): void
     {
         $u = $this->scenario();

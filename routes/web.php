@@ -231,6 +231,8 @@ Route::middleware(['auth', 'auth.session', 'verified', 'phone.verified', 'profil
     Route::get('/me/photo', [PhotoController::class, 'edit'])->defaults('kind', 'photo')->name('photo.edit');
     Route::post('/me/photo', [PhotoController::class, 'update'])->defaults('kind', 'photo')->middleware('throttle:10,60,photo-upload')->name('photo.update');
     Route::delete('/me/photo', [PhotoController::class, 'destroy'])->defaults('kind', 'photo')->name('photo.destroy');
+    Route::delete('/me/photo/review', [PhotoController::class, 'cancelReview'])->name('photo.review.cancel');
+    Route::get('/photos/{user}/review', [PhotoController::class, 'showReview'])->whereNumber('user')->middleware('throttle:180,1,photo-read')->name('photos.review');
     Route::get('/photos/{user}', [PhotoController::class, 'show'])->defaults('kind', 'photo')->middleware('throttle:180,1,photo-read')->name('photos.show');
     // 個人化封面改成「個人相簿」裡 10 選 1（cover.preset）；自己上傳封面 11/5 熊叔叔「自己上傳拿掉」
     Route::redirect('/me/cover', '/me/album#cover-title');

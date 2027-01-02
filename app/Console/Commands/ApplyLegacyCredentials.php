@@ -190,7 +190,7 @@ class ApplyLegacyCredentials extends Command
         foreach ($rows as [$lid, $id, $kind, $before, $afterSha]) {
             $cur = DB::table('users')->where('id', (int) $id)->first();
             $before = json_decode((string) base64_decode($before, true), true);
-            if (! is_array($before) || ! in_array($kind, ['password', 'email'], true)) {
+            if (! $this->undoRowOk($kind, $before)) {
                 $skip['檔案內容不對'][] = $lid;
             } elseif ($cur === null || ! hash_equals($afterSha, hash('sha256', (string) $cur->{$kind}))) {
                 $skip['寫入之後又變了（不動）'][] = $lid;
@@ -236,6 +236,22 @@ class ApplyLegacyCredentials extends Command
         $this->info(sprintf('已還原 %d 筆。', count($plan)));
 
         return self::SUCCESS;
+    }
+
+    // 改前值檔的一列：欄位要跟覆蓋時存的那幾欄一模一樣（不多、不少），值只能是字串或空值
+    private function undoRowOk(string $kind, mixed $before): bool
+    {
+        $cols = ['password' => self::PW_COLS, 'email' => self::MAIL_COLS][$kind] ?? null;
+        if ($cols === null || ! is_array($before) || count($before) !== count($cols) || array_diff($cols, array_keys($before)) !== []) {
+            return false;
+        }
+        foreach ($before as $v) {
+            if ($v !== null && ! is_string($v)) {
+                return false;
+            }
+        }
+
+        return is_string($before[$kind]) && $before[$kind] !== '';
     }
 
     private function unchangedSinceExport(object $u, array $e): bool

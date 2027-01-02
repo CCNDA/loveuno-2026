@@ -24,7 +24,7 @@ class AccountDeleter
     public static function delete(User $user, string $reason, User $by, ?callable $also = null): bool
     {
         $files = array_filter(array_merge(
-            [$user->profile?->photo_path, $user->profile?->cover_path],
+            [$user->profile?->photo_path, $user->profile?->photo_review_path, $user->profile?->cover_path],
             AlbumPhoto::where('user_id', $user->id)->pluck('path')->all(),
             Diary::where('user_id', $user->id)->pluck('image_path')->all(),
             Verification::where('user_id', $user->id)->pluck('file_path')->all(),

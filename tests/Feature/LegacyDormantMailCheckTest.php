@@ -125,10 +125,10 @@ class LegacyDormantMailCheckTest extends TestCase
         $this->assertNull($u->last_login_at);
 
         $cookie = Auth::guard('web')->getRecallerName();
-        $this->withCookie($cookie, $u->id . '|' . $u->remember_token . '|' . $u->getAuthPassword())->get('/center/account')->assertOk();
+        $this->withCookie($cookie, $u->id . '|' . $u->remember_token . '|' . $u->getAuthPassword())->get('/center/account')->assertRedirect(route('verification.notice')); // 太久沒登入，先重新驗證信箱（熊叔叔 2027-01-02）
         $this->assertAuthenticatedAs($u);
         $fresh = $u->fresh();
-        $this->assertFalse($fresh->legacy_dormant_hidden);
+        $this->assertTrue($fresh->legacy_dormant_hidden); // 信箱重新驗證好才出現
         $this->assertNotNull($fresh->last_login_at);
     }
 

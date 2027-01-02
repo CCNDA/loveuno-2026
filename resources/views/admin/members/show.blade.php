@@ -61,7 +61,7 @@
         @foreach ($member->profile->detailRows() as $label => $value)
             <dt>{{ $label }}</dt><dd>{{ $value }}</dd>
         @endforeach
-        <dt>大頭照</dt><dd>{{ ['approved' => '通過', 'pending' => '待審核', 'rejected' => '沒通過'][$member->profile->photo_status] ?? '沒有' }}</dd>
+        <dt>大頭照</dt><dd>{{ $member->profile->photo_status === 'approved' ? '有' : '沒有' }}{{ ['pending' => '，新的一張待審核', 'rejected' => '，最近一張沒通過' . ($member->profile->photo_review_reason !== '' ? '：' . $member->profile->photo_review_reason : '')][$member->profile->photo_review_status] ?? '' }}</dd>
     </dl>
 </section>
 @endif
@@ -117,7 +117,7 @@
 
 @if ($member->legacy_dormant_hidden)
     {{-- 舊站兩年沒登入關閉、還沒回新版登入（熊叔叔 2026-12-07 TG 甲） --}}
-    <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入後就會重新出現。</p>
+    <p class="hint">久未登入（舊站兩年沒登入，帳號被關閉），暫時對其他會員隱藏：不出現在列表、推薦，個人頁別人打不開。他本人登入（超過兩年的還要重新驗證信箱）後就會重新出現。</p>
 @endif
 @if ($member->legacy_profile_hidden)
     {{-- 舊站交友檔案沒完成或本人關閉（熊叔叔 2026-12-12 TG 甲） --}}

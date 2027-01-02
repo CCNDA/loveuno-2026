@@ -49,6 +49,12 @@ final class PhotoStore
         return is_string($path) && str_starts_with($path, self::LEGACY_PREFIX);
     }
 
+    // 從舊站搬來的照片：直接用 R2 原檔的，或縮小後存成新站檔的（localizedName，沒有前綴的大頭照）
+    public static function fromLegacy(?string $path): bool
+    {
+        return self::isLegacy($path) || (is_string($path) && preg_match('/^lg-[0-9a-f]{40}\.jpg$/', $path) === 1);
+    }
+
     // 匯入用：組出 legacy: 路徑；目錄不在清單、檔名怪怪的就回 null
     public static function legacyRef(string $dir, string $file): ?string
     {
@@ -140,7 +146,7 @@ final class PhotoStore
                 }
                 $bytes = $disk->get($cache);
                 if (! self::thumbOnR2($cache)) {
-                    self::pushThumb($cache, $bytes, $size, $crop); // 改直接給 R2 網址以前做好的縮圖：有人看到就補推上去
+                    self::pushThumb($cache, $bytes, $size, $crop, $path); // 改直接給 R2 網址以前做好的縮圖：有人看到就補推上去
                 }
 
                 return ['bytes' => $bytes, 'type' => 'image/jpeg'];
@@ -191,7 +197,8 @@ final class PhotoStore
         } catch (Throwable) {
             // 存不了（磁碟滿、權限）不影響這一次回應
         }
-        self::pushThumb($cache, $jpeg, $size, $crop);
+        self::pushThumb($cache, $jpeg, $size, $crop, $path);
+        self::forgetThumbsIfGone($path);
 
         return ['bytes' => $jpeg, 'type' => 'image/jpeg'];
     }
@@ -237,15 +244,44 @@ final class PhotoStore
 
     // 推上 R2（avatars 私有桶）：回應送出以後才做（defer），不拖慢這一次；推成功才寫記號檔，推失敗下次再推。
     // 頭像小圖瀏覽器可以留 7 天（網址帶照片更新時間）；相簿格子、日記附圖照原本只留 1 小時（被退回或刪掉後別人的瀏覽器不要留太久）
-    public static function pushThumb(string $key, string $jpeg, int $size, bool $crop): void
+    public static function pushThumb(string $key, string $jpeg, int $size, bool $crop, string $path): void
     {
         if (! PhotoUrl::signable()) {
             return;
         }
         $cache = ($crop && $size === 320) ? 'private, max-age=604800' : 'private, max-age=3600';
-        defer(static function () use ($key, $jpeg, $cache): void {
+        defer(static function () use ($key, $jpeg, $cache, $path): void {
             self::pushThumbNow($key, $jpeg, $cache);
+            self::forgetThumbsIfGone($path); // 推的這段時間照片被刪了：剛推上去的也要收掉
         });
+    }
+
+    // 做縮圖、推縮圖的途中照片剛好被會員刪掉：刪照片那邊已經清過縮圖，我們後寫的那張會留下來，所以寫完再看一次原圖還在不在。
+    // 舊站搬來的（legacy:）原檔本來就不刪，改看有沒有「不再用」的紀錄、而且沒有人在用。查不到（R2 連不上）就先留著，不亂刪
+    private static function forgetThumbsIfGone(string $path): void
+    {
+        try {
+            $gone = self::isLegacy($path) ? self::legacyRemoved($path) : ! Storage::disk('avatars')->exists($path);
+        } catch (Throwable) {
+            return;
+        }
+        if ($gone) {
+            self::forgetThumbs($path);
+        }
+    }
+
+    private static function legacyRemoved(string $path): bool
+    {
+        if (! DB::table('legacy_photo_removals')->where('path', mb_substr($path, 0, 255))->exists()) {
+            return false;
+        }
+        foreach (self::PHOTO_PATH_COLUMNS as [$table, $col]) {
+            if (DB::table($table)->where($col, $path)->exists()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static function pushThumbNow(string $key, string $jpeg, string $cacheControl = 'private, max-age=3600'): bool
@@ -370,6 +406,18 @@ final class PhotoStore
         return $bytes((string) ini_get('memory_limit')) >= $bytes($to);
     }
 
+    // 存一張新照片。存不進去（磁碟滿、R2 連不上）記到錯誤紀錄、回 false，呼叫端要跟會員說、舊照片不要動
+    public static function save(string $path, string $jpeg): bool
+    {
+        try {
+            return Storage::disk('avatars')->put($path, $jpeg) !== false;
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
+
     // 刪檔：舊站的原檔不刪（舊站還在用），只刪新版自己存的。
     // 舊站的（legacy:）記到 legacy_photo_removals，正式切換、舊站下線後照表刪 R2 原檔（Asana 1220767329191271）。
     // $source：哪裡刪的（album／profile_photo_delete…）；$ownerId：照片是誰的
@@ -381,10 +429,28 @@ final class PhotoStore
         if (self::isLegacy($path)) {
             self::recordLegacyRemoval($path, $source, $ownerId);
         } else {
-            Storage::disk('avatars')->delete($path);
+            // 資料都是先改好才刪檔：刪不掉不能讓頁面 500，記下是哪個檔、從哪裡刪的，之後清。刪不掉有時丟例外、有時只回 false，兩種都算
+            try {
+                if (Storage::disk('avatars')->delete($path) === false) {
+                    self::logDeleteFailed($path, $source, $ownerId, '儲存空間回覆刪除失敗');
+                }
+            } catch (Throwable $e) {
+                self::logDeleteFailed($path, $source, $ownerId, get_class($e));
+                report($e);
+            }
         }
         // 舊站、新版的照片都要清 R2 縮圖（縮圖是新版做的）；合併 feat/photo-r2 時 git 把這行併進 recordLegacyRemoval，新版照片就漏清
         self::forgetThumbs($path);
+    }
+
+    // 要清的檔從 log 找「照片檔刪不掉」
+    private static function logDeleteFailed(string $path, string $source, ?int $ownerId, string $why): void
+    {
+        try {
+            Log::error('照片檔刪不掉，要再清', ['disk' => 'avatars', 'path' => $path, 'source' => $source, 'owner' => $ownerId, 'why' => $why]);
+        } catch (Throwable) {
+            error_log("照片檔刪不掉，要再清：avatars {$path}（{$source}，會員 {$ownerId}，{$why}）"); // 連 log 都寫不進去：寫到 PHP 的錯誤紀錄，頁面照常
+        }
     }
 
     // 記一筆「新版不再用的舊站照片」；寫不進去只回報，不擋會員刪照片
@@ -435,6 +501,7 @@ final class PhotoStore
     // 照片路徑出處：個人檔案大頭照與封面、相簿、日記附圖、見證（見證目前沒做縮圖，列進來只是保險）
     public const PHOTO_PATH_COLUMNS = [
         ['profiles', 'photo_path'],
+        ['profiles', 'photo_review_path'],
         ['profiles', 'cover_path'],
         ['album_photos', 'path'],
         ['diaries', 'image_path'],

@@ -64,12 +64,12 @@ class ImportLegacyExportTest extends TestCase
         $this->assertFalse($u->is_demo);
         $this->assertNotNull($u->email_verified_at);
         $this->assertTrue(Hash::check('old-pass', $u->password)); // 存的是匯出時的雜湊，沒有被再雜湊一次
-        $this->assertSame('pending', $u->profile->photo_status);
-        Storage::disk('avatars')->assertExists($u->profile->photo_path);
-        $this->assertSame(600, getimagesizefromstring(Storage::disk('avatars')->get($u->profile->photo_path))[0]);
+        $this->assertSame('pending', $u->profile->photo_review_status);
+        Storage::disk('avatars')->assertExists($u->profile->photo_review_path);
+        $this->assertSame(600, getimagesizefromstring(Storage::disk('avatars')->get($u->profile->photo_review_path))[0]);
 
         // 重跑不會多一筆；已經搬過的不動（照片也不換）
-        $old = $u->profile->photo_path;
+        $old = $u->profile->photo_review_path;
         $this->artisan('legacy:import-export', ['dir' => $this->dir])->assertSuccessful();
         $this->assertSame(1, User::where('legacy_id', 1000014)->count());
         Storage::disk('avatars')->assertExists($old);

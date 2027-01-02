@@ -47,4 +47,24 @@ class ContactTurnstileTest extends TestCase
         $this->assertSame(1, ContactMessage::count());
         Http::assertNothingSent();
     }
+
+    // 回報問題：沒登入的要過驗證（熊叔叔 2027-01-02 TG 廣告機器人那則）；有登入的照舊直接送
+    public function test_feedback_needs_the_check_only_for_guests(): void
+    {
+        $form = ['kind' => array_key_first(\App\Models\Feedback::KINDS), 'body' => '這是測試用的內容', 'email' => 'a@example.org'];
+        config(['loveuno.turnstile.site' => 'site-key-x', 'loveuno.turnstile.secret' => 'secret-x']);
+        Http::fake(fn ($r) => Http::response(['success' => $r['response'] === 'good']));
+        $this->get('/feedback')->assertOk()->assertSee('cf-turnstile', false)->assertSee('challenges.cloudflare.com', false);
+        $this->post('/feedback', $form)->assertSessionHasErrors('turnstile')->assertSessionHasInput('body', $form['body']);
+        $this->post('/feedback', $form + ['cf-turnstile-response' => 'bad'])->assertSessionHasErrors('turnstile');
+        $this->assertSame(0, \App\Models\Feedback::count());
+        $this->post('/feedback', $form + ['cf-turnstile-response' => 'good'])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\Feedback::count());
+
+        $u = \App\Models\User::factory()->create();
+        \App\Models\Profile::create(['user_id' => $u->id, 'gender' => '女']);
+        $this->actingAs($u)->get('/feedback')->assertOk()->assertDontSee('cf-turnstile', false);
+        $this->actingAs($u)->post('/feedback', ['body' => '會員送的內容在這裡'] + $form)->assertSessionHasNoErrors();
+        $this->assertSame(2, \App\Models\Feedback::count());
+    }
 }

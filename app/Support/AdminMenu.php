@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Http\Controllers\PhotoController;
 use App\Models\ContactMessage;
 use App\Models\Feedback;
 use App\Models\LoveStory;
@@ -37,7 +36,7 @@ class AdminMenu
     // 跟審核照片頁（PhotoReviewController::index）算法一樣
     private static function pendingPhotos(): int
     {
-        return array_sum(array_map(fn ($kind) => Profile::where($kind . '_status', 'pending')->count(), array_keys(PhotoController::KINDS)));
+        return Profile::where('photo_review_status', 'pending')->count();
     }
 
     public static function todoTotal(): int
