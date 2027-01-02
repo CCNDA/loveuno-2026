@@ -74,6 +74,8 @@ class TaiwanBibleLoginTest extends TestCase
             $this->assertSame([], $r->headers->getCookies()); // 不發 session cookie，才不會蓋掉原本的登入
             $this->assertStringContainsString('no-store', $r->headers->get('Cache-Control'));
             $this->assertSame('same-origin', $r->headers->get('Referrer-Policy'));
+            $this->assertSame('DENY', $r->headers->get('X-Frame-Options'));
+            $this->assertSame("frame-ancestors 'none'", $r->headers->get('Content-Security-Policy'));
             $r->assertSee('action="/auth/taiwanbible/enter"', false)->assertSee('value="' . $tok . '"', false);
             $this->assertGuest();
         }

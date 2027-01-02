@@ -72,7 +72,9 @@ class TaiwanBibleController extends Controller
 
         return response()->view('auth.taiwanbible-hop', ['tbt' => $token])
             ->header('Cache-Control', 'no-store')
-            ->header('Referrer-Policy', 'same-origin'); // 不可以用 no-referrer：下一步的 Origin 會變成 null
+            ->header('Referrer-Policy', 'same-origin') // 不可以用 no-referrer：下一步的 Origin 會變成 null
+            ->header('X-Frame-Options', 'DENY') // 這頁會自動送出，不讓別的網站放進框裡
+            ->header('Content-Security-Policy', "frame-ancestors 'none'");
     }
 
     /** 中轉頁送來的：只收本站自己送的表單 */
