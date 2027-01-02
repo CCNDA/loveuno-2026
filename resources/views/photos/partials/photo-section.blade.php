@@ -19,7 +19,7 @@
         </div>
     </div>
 @elseif ($profile->photo_review_status === 'rejected')
-    <p class="notice" role="status">上一張大頭照沒有通過審核{{ $profile->photo_review_reason !== '' ? '，原因：' . $profile->photo_review_reason : '' }}。{{ $profile->photo_path ? '原本的照片沒有變。' : '' }}請換一張再上傳。</p>
+    <p class="notice notice-warn" role="status">上一張大頭照沒有通過審核{{ $profile->photo_review_reason !== '' ? '，原因：' . $profile->photo_review_reason : '' }}。{{ $profile->photo_path ? '原本的照片沒有變。' : '' }}請換一張再上傳。</p>
 @endif
 
 <form method="POST" action="{{ route('photo.update') }}" enctype="multipart/form-data" class="form" novalidate>
