@@ -85,12 +85,12 @@ class DiaryWriteController extends Controller
     public function patchDraft(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'title' => ['nullable', 'string', 'max:150'],
+            'title' => ['nullable', 'string', new \App\Rules\LuMax(150), 'max:' . \App\Models\Diary::TITLE_MAX_CHARS],
             'body' => ['nullable', 'string', new \App\Rules\LuMax(10000)],
             'visibility' => ['nullable', 'in:public,private'],
             'is_prayer' => ['nullable', 'boolean'],
             'draft_token' => ['nullable', 'string', 'alpha_num', 'max:40'],
-        ], [], ['title' => '標題', 'body' => '內文', 'visibility' => '誰看得到']);
+        ], ['title.max' => '標題的表情太多了，請少放幾個。'], ['title' => '標題', 'body' => '內文', 'visibility' => '誰看得到']);
 
         $user = $request->user();
         $kind = DiaryDraft::kindOf($request->boolean('is_prayer'));
@@ -145,7 +145,7 @@ class DiaryWriteController extends Controller
     private function validated(Request $request): array
     {
         $data = $request->validate([
-            'title' => ['required', 'string', 'max:150'],
+            'title' => ['required', 'string', new \App\Rules\LuMax(150), 'max:' . \App\Models\Diary::TITLE_MAX_CHARS],
             'body' => ['required', 'string', new \App\Rules\LuMax(10000)],
             'visibility' => ['required', 'in:public,private'],
             'is_prayer' => ['nullable', 'boolean'],
@@ -155,6 +155,7 @@ class DiaryWriteController extends Controller
             'image.mimes' => '請選 JPG、PNG 或 WebP 的照片。',
             'image.max' => '照片太大了，請選 5MB 以下的。',
             'image.dimensions' => '照片的寬、高要在 200～6000 像素之間。',
+            'title.max' => '標題的表情太多了，請少放幾個。',
         ], ['title' => '標題', 'body' => '內容', 'visibility' => '誰看得到', 'is_prayer' => '代禱', 'image' => '照片']);
 
         return [

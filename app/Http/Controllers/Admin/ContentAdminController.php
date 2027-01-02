@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AdminAction;
 use App\Models\Diary;
 use App\Models\DiaryComment;
+use App\Support\LuEmoji;
 use App\Support\PhotoStore;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -62,7 +63,7 @@ class ContentAdminController extends Controller
     public function diary(Request $request, Diary $diary, string $op): RedirectResponse
     {
         $kind = $diary->is_prayer ? 'prayer' : 'diary';
-        $label = ($diary->is_prayer ? '代禱事項' : '日記') . '〈' . $diary->title . '〉';
+        $label = ($diary->is_prayer ? '代禱事項' : '日記') . '〈' . LuEmoji::plain($diary->title) . '〉'; // 處理訊息是純文字：表情代碼換〔中文名〕
 
         return $this->apply($request, $op, $kind, $diary->id, $label, $diary, function (Diary $fresh) {
             $path = $fresh->image_path;
@@ -77,7 +78,7 @@ class ContentAdminController extends Controller
 
     public function comment(Request $request, DiaryComment $comment, string $op): RedirectResponse
     {
-        $label = '留言（在〈' . ($comment->diary?->title ?? '') . '〉）';
+        $label = '留言（在〈' . LuEmoji::plain($comment->diary?->title ?? '') . '〉）';
 
         return $this->apply($request, $op, 'comment', $comment->id, $label, $comment, fn (DiaryComment $fresh) => $fresh->delete());
     }
@@ -100,7 +101,7 @@ class ContentAdminController extends Controller
         $admin = $request->user();
         $author = $item->user;
         abort_unless($author !== null, 404);
-        $excerpt = mb_substr($kind === 'comment' ? $item->body : $item->title, 0, 60);
+        $excerpt = mb_substr($kind === 'comment' ? $item->body : LuEmoji::plain($item->title), 0, 60); // 標題的表情代碼換〔中文名〕，不會切在代碼中間
         $detail = ['kind' => $kind, 'id' => $id, 'excerpt' => $excerpt, 'reason' => $reason];
 
         $msg = DB::transaction(function () use ($op, $item, $admin, $author, $detail, $delete, $label) {

@@ -2,6 +2,8 @@
 
 @section('title', '心情日記牆')
 @section('main_class', 'wrap wrap-wide')
+{{-- 重新整理回頁首、上一頁保留原位（公測回饋 12/24）：要在 <head> 同步跑，不加 defer --}}
+@push('head')<script src="{{ asset('js/wall-reload-top.js') }}?v={{ $appVersion }}"></script>@endpush
 
 @section('content')
 {{-- 照設計稿 Figma 首頁（電腦版 Index 6:6038、手機版 Index - Mobile 216:8236；熊叔叔 2026-11-05 TG「有照著 figma 走嗎」→ A）：

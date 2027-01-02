@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Diary;
 use App\Models\Friendship;
+use App\Models\Gift;
 use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,10 @@ class BetaChangeRecorder
         Diary::class => null,
         Friendship::class => null,
         User::class => ['name'],
+        // 送禮（熊叔叔 12/1「送禮也是」、Asana 1221048056233496）：只回寫「新送出」。[]＝更新一律不排：
+        // 看過（opened_at）不回寫——舊站 gift.open=1 是「好人卡」（不想交往），不是「看過」；退回（refunded_at）、
+        // 一方隱藏（*_deleted_at）也不回寫，舊站沒有對應的欄位
+        Gift::class => [],
     ];
 
     public static function record(string $action, Model $m): void
@@ -44,7 +49,7 @@ class BetaChangeRecorder
             'deleted' => [$clean($m->getOriginal()), null],
         };
         if ($action === 'updated' && $after === []) {
-            return; // 只改了不記的欄位（例如只換密碼）：記一筆「改了什麼表」就好，不留內容
+            return; // 只改了不記的欄位：不記。只換密碼時 updated_at 也會變，所以實際會留一筆 after 只有 updated_at 的紀錄（同一秒內就連這筆都沒有）
         }
         $actor = self::$importing ? 'sync' : (auth()->id() !== null ? 'user:' . auth()->id() : (app()->runningInConsole() ? 'console' : 'guest'));
         DB::table('beta_audits')->insert([

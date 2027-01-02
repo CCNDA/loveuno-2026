@@ -27,7 +27,7 @@
                             <span class="notif-icon" aria-hidden="true">i</span>
                         @endif
                         <div class="notif-main">
-                            <p>@if ($n['kind'] === 'news')<strong>系統公告</strong><br>@endif{{ $n['text'] }}
+                            <p>@if ($n['kind'] === 'news')<strong>系統公告</strong><br>@endif{!! \App\Support\LuEmoji::images(e($n['text'])) !!}
                                 <a href="{{ $n['url'] }}">{{ $n['action'] }}</a></p>
                             <p class="notif-time"><time datetime="{{ $n['at']->toIso8601String() }}">{{ \App\Support\Notifications::ago($n['at']) }}</time></p>
                         </div>

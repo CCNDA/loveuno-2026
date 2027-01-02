@@ -10,12 +10,12 @@
         {{-- $from：wall（心情日記牆，預設）或 member（會員頁的心情日記分頁）；送出後回原來那一頁 --}}
         <input type="hidden" name="from" value="{{ ($from ?? 'wall') === 'member' ? 'member' : 'wall' }}">
         @if (($from ?? 'wall') === 'member')@if (($page ?? 1) > 1)<input type="hidden" name="page" value="{{ $page }}">@endif @else @include('diaries.partials.wall-filter-inputs')@endif
-        <label for="comment-body-{{ $d->id }}" class="visually-hidden">留言給〈{{ $d->title }}〉</label>
+        <label for="comment-body-{{ $d->id }}" class="visually-hidden">留言給〈{{ \App\Support\LuEmoji::plain($d->title) }}〉</label>
         <input id="comment-body-{{ $d->id }}" name="body" type="text" maxlength="500" placeholder="請輸入留言" required
                value="{{ $bag->any() ? old('body') : '' }}"
                @if ($bag->has('body')) aria-invalid="true" aria-describedby="comment-error-{{ $d->id }}" @endif>
         {{-- 表情鈕：整頁共用一個面板（partials/emoji-panel-shared），按了把面板搬到這個表單下面；沒 JS 不出現（.lu-emoji-js） --}}
-        <button type="button" class="emoji-toggle-mini" data-emoji-target="comment-body-{{ $d->id }}" aria-controls="emoji-shared" aria-expanded="false"><img src="{{ \App\Support\LuEmoji::src('char', 'happy') }}" alt="" width="28" height="28" loading="lazy"><span class="visually-hidden" data-no-ui-terms>表情：留言給〈{{ $d->title }}〉</span></button>
+        <button type="button" class="emoji-toggle-mini" data-emoji-target="comment-body-{{ $d->id }}" aria-controls="emoji-shared" aria-expanded="false"><img src="{{ \App\Support\LuEmoji::src('char', 'happy') }}" alt="" width="28" height="28" loading="lazy"><span class="visually-hidden" data-no-ui-terms>表情：留言給〈{{ \App\Support\LuEmoji::plain($d->title) }}〉</span></button>
         <button type="submit" class="icon-button"><img src="{{ asset('images/brand/return.svg') }}" alt="送出留言" width="36" height="36"></button>
     </form>
     @if ($bag->has('body'))<p id="comment-error-{{ $d->id }}" class="field-error" role="alert">{{ $bag->first('body') }}</p>@endif

@@ -142,6 +142,16 @@ foreach (array_chunk($ids, 500) as $n => $batch) {
         $dormantMail[(int) $q['basic_id']] = $q; // 照 mailed_at 排序，留下最後一筆
     }
 
+    // 久未登入半年／一年通知（mclass 1、2；h2019/inactive_stages.php 排進佇列時同時寫 check_status）：每位取最後排進佇列的一筆。
+    // 新版開 LOVEUNO_INACTIVE_STAGES_ENABLED 時靠這個不重寄舊站已寄過的段（小布 12/20 審 c8cdee5 C；Asana 1221682184036567）。
+    // check_status 半年後會被 clean_6month_check_status.php 歸 0，所以寄信紀錄另外帶
+    $inactiveMail = [];
+    $im = $pdo->prepare("SELECT basic_id, mclass, created_at, mailed_at, send FROM mail_queue WHERE mclass IN (1, 2) AND basic_id IN ({$in}) ORDER BY basic_id, created_at, id");
+    $im->execute($batch);
+    foreach ($im->fetchAll(PDO::FETCH_ASSOC) as $q) {
+        $inactiveMail[(int) $q['basic_id']] = $q; // 照 created_at 排序，留下最後一筆
+    }
+
     // 手機認證（舊站 certification：phone_certification 3 已認證、4 已過期；phone_timestamp 是認證通過的時間）
     $cert = [];
     try {
@@ -189,6 +199,10 @@ foreach (array_chunk($ids, 500) as $n => $batch) {
             'modify_date' => (string) $r['modify_date'], // 12/1 起管理員封鎖／恢復／停用也會寫（新版拿來看關閉後有沒有被管理員動過）
             'dormant_queued_at' => isset($dormantMail[$id]) ? (string) $dormantMail[$id]['created_at'] : null, // 兩年沒登入通知排進佇列
             'dormant_mailed_at' => isset($dormantMail[$id]) ? (string) $dormantMail[$id]['mailed_at'] : null,  // 寄出＝帳號被關的時間
+            // 最後一封久未登入通知（mclass 1 半年、2 一年；send = 0 是排了還沒寄，舊站排程會寄出，一樣算）
+            'inactive_mail_class' => isset($inactiveMail[$id]) ? (int) $inactiveMail[$id]['mclass'] : null,
+            'inactive_mail_queued_at' => isset($inactiveMail[$id]) ? (string) $inactiveMail[$id]['created_at'] : null,
+            'inactive_mail_sent_at' => isset($inactiveMail[$id]) && (int) $inactiveMail[$id]['send'] === 1 ? (string) $inactiveMail[$id]['mailed_at'] : null,
             'email' => mb_strtolower(trim((string) $r['email'])),
             'password_hash' => $r['password'] !== '' ? password_hash((string) $r['password'], PASSWORD_BCRYPT) : null,
             'nickname' => trim((string) $r['nickname']),

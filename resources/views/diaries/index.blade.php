@@ -16,7 +16,7 @@
             <li class="diary-item">
                 <article id="d{{ $diary->id }}" aria-labelledby="diary-{{ $diary->id }}">
                     <h2 id="diary-{{ $diary->id }}" class="diary-title">
-                        <a href="{{ route('diaries.show', $diary) }}">{{ $diary->title }}</a>
+                        <a href="{{ route('diaries.show', $diary) }}">{{ \App\Support\LuEmoji::title($diary->title) }}</a>
                     </h2>
                     <p class="meta">
                         @include('partials.member-name', ['u' => $diary->user])

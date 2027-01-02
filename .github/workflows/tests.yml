@@ -50,3 +50,5 @@ jobs:
           mkdir -p "$VIEW_COMPILED_PATH"
       - name: php artisan test
         run: php artisan test
+      - name: beta-sync 回寫結束碼處理（check_push）
+        run: bash tools/test_beta_sync_check_push.sh

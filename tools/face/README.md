@@ -4,7 +4,7 @@
 投稿見證時，網站呼叫 `face_focus.py` 找臉，存 `love_stories.photo_focus_x/y`，列表、封面頁裁照片時以臉為中心。
 主機沒裝、找不到臉、出錯或超過 15 秒，都不影響投稿：焦點留空、用預設（上方 30%），管理員在「審核愛的見證」點臉可以改。
 
-## 安裝（要 sudo；cora-lab 2026-11-05 裝過）
+## 安裝（要 sudo；開發機 2026-11-05 裝過）
 
     sudo mkdir -p /opt/loveuno-face/face
     sudo python3 -m venv /opt/loveuno-face/venv

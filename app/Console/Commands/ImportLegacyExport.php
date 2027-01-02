@@ -155,6 +155,7 @@ class ImportLegacyExport extends Command
                     'email_verified_at' => $kind === 'unverified' ? $user->email_verified_at : ($user->email_verified_at ?? now()),
                 ]);
                 self::syncLastLogin($user->id, $m);
+                self::syncInactiveStage($user->id, $m);
                 if ($kind === 'suspended') {
                     DB::table('users')->where('id', $user->id)->whereNull('suspended_at')->update([
                         'suspended_at' => now(), 'is_active' => false,
@@ -327,6 +328,9 @@ class ImportLegacyExport extends Command
             $changed = true;
         }
         if (self::syncLastLogin($user->id, $m)) {
+            $changed = true;
+        }
+        if (self::syncInactiveStage($user->id, $m)) {
             $changed = true;
         }
 
@@ -602,6 +606,64 @@ class ImportLegacyExport extends Command
         return DB::table('legacy_outbox')->where('model', 'User')->where('record_id', (string) $userId)->where('status', 'sent')
             ->whereBetween('sent_at', [$at->copy()->subMinutes(5)->format('Y-m-d H:i:s'), $at->copy()->addMinutes(5)->format('Y-m-d H:i:s')])
             ->exists();
+    }
+
+    // 舊站久未登入走到第幾段 → 新版 [inactive_stage, inactive_stage_at]；沒有、或他之後回來登入過 → null。
+    // 新版開 LOVEUNO_INACTIVE_STAGES_ENABLED 時，舊站已寄過的段不再寄（小布 12/20 審 c8cdee5 C；Asana 1221682184036567）。
+    // 兩個來源取大的：
+    //   check_status 1 半年、2 一年、3 兩年（h2019/inactive_stages.php 排信時寫；登入不會清，寄出半年後 clean_6month 歸 0）
+    //   最後一封 mail_queue mclass 1／2（check_status 被歸 0 之後還留著）
+    // 兩年只記到 2（一年）：新版第三段不寄信、只藏起來，記成 3 新版就不會藏他；記 2 就夠擋掉半年、一年兩封信。
+    // 時間用那封信寄出（還沒寄就用排進佇列）的時間；只有 check_status、沒有對得上的信，就用舊站最後登入時間。
+    // 舊站最後登入比這個時間晚＝他寄信後回來過（舊站登入不清 check_status），不帶：帶了新版 resetReturned 又會歸 0，每次同步來回翻
+    public static function legacyInactiveStage(array $m): ?array
+    {
+        $cs = (int) ($m['check_status'] ?? 0);
+        $fromStatus = $cs >= 1 && $cs <= 3 ? min($cs, InactiveStages::YEAR) : 0;
+        $mailClass = (int) ($m['inactive_mail_class'] ?? 0);
+        $mailAt = self::legacyTime($m['inactive_mail_sent_at'] ?? null) ?? self::legacyTime($m['inactive_mail_queued_at'] ?? null);
+        $fromMail = in_array($mailClass, [InactiveStages::HALF, InactiveStages::YEAR], true) && $mailAt !== null ? $mailClass : 0;
+        $stage = max($fromStatus, $fromMail);
+        if ($stage === 0) {
+            return null;
+        }
+        $login = self::legacyTime($m['login_date'] ?? null);
+        // 最後一封信之後舊站登入過＝回來了，不帶（不管段數是從信還是 check_status 來的）
+        if ($mailAt !== null && $login !== null && $login->gt($mailAt)) {
+            return null;
+        }
+        if ($fromMail !== $stage) {
+            // 只靠 check_status（沒有對得上的信）：時間只能用舊站最後登入，上面的「寄後登入」比不出來，
+            // 改成看最後登入真的已經超過那一段的天數（小布 12/23 審 15bbab6：check_status 3＋最近登入會被誤帶）
+            // 邊界跟 members:inactive-stages 的 window() 一樣算到那天結束（小雙 12/24 審 a79bae0：原本嚴最多 24 小時）
+            $min = [1 => 180, 2 => 365, 3 => 730][$cs] ?? null;
+            if ($login === null || $min === null || $login->gt(now()->subDays($min)->endOfDay())) {
+                return null;
+            }
+        }
+        $at = $fromMail === $stage ? $mailAt : $login;
+        if ($at === null || $at->gt(now()->addHour())) {
+            return null;
+        }
+
+        return [$stage, $at->setTimezone(config('app.timezone'))];
+    }
+
+    // 把舊站的段數寫進新版：只往上加、不往下改（新版自己走到的段不動）；新版有比那封信晚的登入就不帶（他回來了）。
+    // 要在 syncLastLogin 之後呼叫。回傳有沒有改
+    public static function syncInactiveStage(int $userId, array $m): bool
+    {
+        $legacy = self::legacyInactiveStage($m);
+        if ($legacy === null) {
+            return false;
+        }
+        [$stage, $at] = $legacy;
+        $ts = $at->format('Y-m-d H:i:s');
+
+        return DB::table('users')->where('id', $userId)
+            ->where('inactive_stage', '<', $stage)
+            ->where(fn ($w) => $w->whereNull('last_login_at')->orWhere('last_login_at', '<=', $ts))
+            ->update(['inactive_stage' => $stage, 'inactive_stage_at' => $ts]) > 0;
     }
 
     // 舊站「Y-m-d H:i:s」台北時間字串 → Carbon；0000-00-00、空的、格式不對 → null

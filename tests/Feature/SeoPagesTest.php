@@ -104,7 +104,7 @@ class SeoPagesTest extends TestCase
 
     public function test_beta_banner_feedback_link_on_feedback_page_keeps_original_from(): void
     {
-        config(['loveuno.beta_banner' => true]);
+        config(['loveuno.seo_noindex' => true]); // 橫幅只在公測站（SEO_NOINDEX）顯示
         $html = $this->get('/feedback?from='.urlencode('/about'))->assertOk()->getContent();
         $this->assertStringNotContainsString('from=%2Ffeedback', $html, '回饋頁上的回報連結不能再把 /feedback 自己帶進去');
         $this->assertStringContainsString('feedback?from=%2Fabout', $html);

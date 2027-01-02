@@ -95,7 +95,7 @@ class SettingsController extends Controller
     }
 
     // 公測期間關掉註銷（config loveuno.account_delete_enabled；熊叔叔 11/22 選丙）
-    public const DELETE_DISABLED = '公測期間暫停自行註銷帳號。需要停用帳號，請用「聯絡我們」告訴我們，我們會協助處理。';
+    public const DELETE_DISABLED = '目前暫停自行註銷帳號。需要停用帳號，請用「聯絡我們」告訴我們，我們會協助處理。';
 
     public function confirmDestroy(): View|RedirectResponse
     {

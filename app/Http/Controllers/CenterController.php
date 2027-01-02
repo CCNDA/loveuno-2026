@@ -42,7 +42,7 @@ class CenterController extends Controller
         // 先存新密碼，再呼叫 logoutOtherDevices：它會先用「傳進去的密碼」核對目前存的雜湊，
         // 核對過了才重算一次雜湊並讓其他裝置的 session 失效（要配 auth.session）。
         // 所以這裡看起來雜湊了兩次，但少了第一次存檔，核對會失敗、丟例外（兩面審查 10/29 討論過）。
-        $user->forceFill(['password' => Hash::make($request->input('password'))])->save();
+        $user->forceFill(['password' => Hash::make($request->input('password')), 'password_changed_at' => now()])->save();
         Auth::logoutOtherDevices($request->input('password'));
         // 其他裝置登出了，那些裝置開的推播也刪掉（小雙 12/21 審查：遺失的手機不然還能用 /push/peek 看到誰傳了紙條）；這次登入開的留著
         \App\Models\PushSubscription::where('user_id', $user->id)

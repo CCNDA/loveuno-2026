@@ -55,7 +55,7 @@ class PasswordResetController extends Controller
             ['email' => Str::lower($data['email']), 'token' => (string) ($data['token'] ?? '')] + $data,
             function (User $user, string $password) {
                 // 換密碼雜湊後，其他裝置的登入會被 auth.session 登出；remember_token 也換掉，「記住我」一起失效
-                $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)]);
+                $user->forceFill(['password' => $password, 'remember_token' => Str::random(60), 'password_changed_at' => now()]);
                 // 能從信裡的連結進來，就證明信箱是本人的
                 if (! $user->hasVerifiedEmail()) {
                     $user->email_verified_at = now();
