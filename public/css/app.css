@@ -1699,7 +1699,7 @@ main.page-card.wrap-wide { max-width: 75rem; }
     /* 文字繞過照片（熊叔叔 2027-01-02）：內文比照片長，照片下面就不會空一塊 */
     .diary-single.photo-side { display: flow-root; }
     .diary-single.photo-side > .diary-image-link { float: left; width: min(44%, var(--photo-w, 44%)); margin: 12px 24px 12px 0; border-radius: var(--radius); }
-    .diary-single.photo-side .diary-image { width: 100%; } /* 寬度由外框決定（--photo-w，照片最高 640px 換算，很長的直式照片縮小整張顯示、不裁）；照片載完前後一樣寬 */
+    .diary-single.photo-side .diary-image { width: 100%; max-height: 640px; object-fit: contain; } /* 寬度由外框決定（--photo-w，照片最高 640px 換算，很長的直式照片縮小整張顯示、不裁）；照片載完前後一樣寬 */
 }
 /* 寫日記：草稿自動存好的那一行小字（不跳卡片；熊叔叔 2026-12-05） */
 .draft-status { margin: 0 0 8px; }
