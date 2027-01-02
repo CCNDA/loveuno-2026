@@ -15,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
         then: function () {
             \Illuminate\Support\Facades\Route::post('/push/peek', [\App\Http\Controllers\PushController::class, 'peek'])
                 ->middleware('throttle:60,1,push-peek')->name('push.peek');
+            // 台灣聖經網單一登入（D-10）：別的網站送表單過來，瀏覽器不帶本站 cookie（SameSite=Lax）。放在 web 群組外面＝不開新的 session、
+            // 不蓋掉原本的登入，只回一頁由本站自己再送一次（TaiwanBibleController::hop）。舊站同一個入口 /index.php，Laravel 看到的是 /
+            foreach (['/' => 'taiwanbible.hop.root', '/auth/taiwanbible' => 'taiwanbible.hop'] as $uri => $name) {
+                \Illuminate\Support\Facades\Route::post($uri, [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'hop'])
+                    ->middleware('throttle:30,1,tbt-hop')->name($name);
+            }
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -30,6 +36,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // 選了「简体」就把整頁 HTML 轉成簡體（熊叔叔 10/29「1 3 4 都要」的 3）
         $middleware->web(append: [\App\Http\Middleware\ConvertScript::class]);
+
+        // 台灣聖經網單一登入（D-10）：中轉頁沒有 session，所以送不出 CSRF token；改由 TaiwanBibleController::enter 檢查「是本站自己送的」。
+        // token 本身有 HMAC 簽章＋120 秒＋一次性 nonce，綁定另外要一次性綁定碼＋勾確認＋愛諾園密碼
+        $middleware->preventRequestForgery(except: ['auth/taiwanbible/enter']);
 
         // 時區自動偵測（cookie tz 是 public/js/tz.js 寫的，不加密）
         $middleware->encryptCookies(except: ['tz']);

@@ -31,6 +31,14 @@ use Illuminate\Support\Facades\Route;
 
 // 沒登入：介紹頁；登入後：日記牆（好友推薦＋日記卡片）
 Route::get('/', HomeController::class)->name('home');
+
+// 台灣聖經網單一登入（D-10）。GET ?tbt= 在 HomeController 接（vm05 loveuno.jsp 用 GET 302；同名限流 tbt-entry）。
+// 表單（POST / 與 POST /auth/taiwanbible）在 bootstrap/app.php，不在 web 群組：先回中轉頁，再由本站自己送到 /auth/taiwanbible/enter。
+Route::get('/auth/taiwanbible', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'entry'])->middleware('throttle:30,1,tbt-entry')->name('taiwanbible.entry');
+Route::post('/auth/taiwanbible/enter', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'enter'])->middleware('throttle:30,1,tbt-entry')->name('taiwanbible.enter');
+Route::get('/auth/taiwanbible/bind', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'bind'])->name('taiwanbible.bind');
+Route::post('/center/account/taiwanbible/unlink', [\App\Http\Controllers\Auth\TaiwanBibleController::class, 'unlink'])->middleware(['auth', 'throttle:10,1,tbt-unlink'])->name('taiwanbible.unlink');
+
 Route::view('/rules', 'rules')->name('rules');
 // sitemap.xml、robots.txt（小秘 12/21 SEO 檢查）：照 APP_URL 指網域，所以用程式產生、不放 public/ 靜態檔
 Route::get('/sitemap.xml', [\App\Http\Controllers\SitemapController::class, 'sitemap'])->name('sitemap');

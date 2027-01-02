@@ -36,6 +36,11 @@ return [
             'serve' => true,
             'throw' => false,
             'report' => false,
+            // 預設 private 是 0600／0700，網站帳號建的縮圖資料夾排程就讀不到，thumbs:prune 每天失敗。同群組可以讀寫，其他人不行
+            'permissions' => [
+                'file' => ['public' => 0664, 'private' => 0660],
+                'dir' => ['public' => 0775, 'private' => 0770],
+            ],
         ],
 
         // 大頭照：私有，不放 public/。測試站存本機；正式站可以用 AVATAR_DISK_DRIVER=s3 換成 R2 私有 bucket

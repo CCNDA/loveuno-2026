@@ -19,6 +19,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // 正式站網站（www-data）和排程（ubuntu）是兩個帳號、同一個群組：建的檔要讓同群組也能寫，
+        // 不然誰先建了記錄檔、縮圖資料夾，另一個就寫不進去、刪不掉（排程錯誤記不到、thumbs:prune 每天失敗）
+        umask(0002);
+
         // 公測：每筆 Eloquent 寫入記 audit、要回寫舊站的排進 outbox（config loveuno.beta_audit；Asana 1220586286066431）
         foreach (['created', 'updated', 'deleted'] as $ev) {
             \Illuminate\Support\Facades\Event::listen("eloquent.{$ev}: *", function (string $name, array $data) use ($ev) {

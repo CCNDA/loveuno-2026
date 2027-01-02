@@ -64,11 +64,18 @@ class LoginController extends Controller
         }
 
         RateLimiter::clear($key);
+        // 台灣聖經網單一登入（D-10）：從綁定頁送來（帶一次性綁定碼 tbt_k＋勾確認）才綁；一般登入只清掉待綁定、不綁
+        $tbtMessage = \App\Support\TaiwanBibleLogin::bindPending(
+            $request->user(),
+            $request->boolean('tbt_confirm') ? $request->input('tbt_k') : null,
+        );
         $request->session()->regenerate();
         // last_login_at、清掉久未登入隱藏：在 Login 事件做（User::markLoggedIn），「記住我」自動登入也會記到
         $request->session()->put('script', $request->user()->script ?: 'hant'); // 帳號設定的「顯示語言」
 
-        return redirect()->to(self::safeIntended($request) ?? route('home'));
+        $to = redirect()->to(self::safeIntended($request) ?? route('home'));
+
+        return $tbtMessage !== '' ? $to->with('status', $tbtMessage) : $to;
     }
 
     /**

@@ -14,8 +14,17 @@ use Illuminate\View\View;
 // 首頁：沒登入是介紹頁；登入後是心情日記牆（照 loveuno-web 版型：上面好友推薦、下面日記卡片）
 class HomeController extends Controller
 {
-    public function __invoke(Request $request): View|RedirectResponse|\Illuminate\Http\Response
+    public function __invoke(Request $request): View|RedirectResponse|\Illuminate\Http\Response|\Symfony\Component\HttpFoundation\Response
     {
+        // 台灣聖經網單一登入（D-10）：GET /?tbt=…是正式主路（vm05 loveuno.jsp 302 帶過來）。一定導走，不往下跑；
+        // 限流跟 POST / 同一個 throttle:30,1,tbt-entry（同一個計數；小布審 1b200e4 ②）
+        if ($request->query->has('tbt')) {
+            return app(\Illuminate\Routing\Middleware\ThrottleRequests::class)->handle(
+                $request,
+                fn ($r) => \Illuminate\Routing\Router::toResponse($r, app(\App\Http\Controllers\Auth\TaiwanBibleController::class)->entry($r)), // entry 可能回 View
+                30, 1, 'tbt-entry',
+            );
+        }
         $me = $request->user();
         if (! $me || ! $me->hasVerifiedEmail()) {
             return view('home', [ // 歡迎頁（設計稿 PageWelcome）：最新 4 篇愛的見證

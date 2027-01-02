@@ -24,6 +24,10 @@ return [
     // 頁面上的照片直接給 R2 網址（PhotoUrl）；設 false 全部回到站內路由（12/15 會議三-11）
     'photo_direct' => (bool) env('LOVEUNO_PHOTO_DIRECT', true),
 
+    // 台灣聖經網單一登入（D-10，熊叔叔 12/12 TG 甲「新版也要做台灣聖經網登入」）：跟舊站 h2019/tbt_auth.php 同一個密鑰與 token 格式。
+    // 64 個十六進位字（32 bytes）；沒設或格式不對＝功能關閉。密鑰只放主機 .env，不進 git、不經信件／TG。
+    'taiwanbible_key' => env('LOVEUNO_TBT_KEY', ''),
+
     // 開放註冊。11/8 會員大會是展示版，不開放；年底正式開放時才打開（熊叔叔 10/29：預計年底）
     // 新會員開通後的歡迎紙條由哪個帳號傳（協會帳號的 users.id；沒設就不傳）。2026-12-21
     'welcome_sender_id' => (int) env('LOVEUNO_WELCOME_SENDER_ID', 0),
