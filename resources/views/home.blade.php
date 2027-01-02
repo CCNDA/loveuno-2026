@@ -11,7 +11,8 @@
     <div class="wrap wrap-wide landing-hero-row">
         <div class="landing-hero-text">
             <h1 id="hero-title">愛諾園<span class="landing-hero-sub">基督徒的交友平台</span></h1>
-            <p>全球華人的基督徒弟兄姊妹交友平台。「中華基督教網路發展協會」2024年最新推出網路交友事工「愛諾園」，期待成為基督徒未婚男女交友、步入婚姻的媒合平台。</p>
+            {{-- 2026-12-25 公開頁檢測 L2：「2024年最新推出」跟舊站 2014 年版權、2018 年加入的見證兜不起來 → 不寫年份（design-deviations #55） --}}
+            <p>全球華人的基督徒弟兄姊妹交友平台。「中華基督教網路發展協會」的網路交友事工「愛諾園」全新改版上線，期待成為基督徒未婚男女交友、步入婚姻的媒合平台。</p>
             <p class="landing-hero-actions">
                 @guest
                     @if (config('loveuno.registration_open'))
