@@ -53,6 +53,9 @@ if (is_file("$T/stale")) \$v = "0.0.0";
 if (is_file("$T/no_up") && \$p === "/up") { http_response_code(404); return; }
 if (is_file("$T/maint503") && \$p === "/up" && !is_file("$T/live/fixed_t.txt")) { http_response_code(503); return; }
 if (is_file("$T/forbidden")) { http_response_code(403); return; }
+if (is_file("$T/home302") && \$p === "/") { header("Location: https://loveuno.com/", true, 302); return; }
+if (is_file("$T/home404") && \$p === "/") { http_response_code(404); return; }
+if (is_file("$T/home500") && \$p === "/" && !is_file("$T/live/fixed_home_t.txt")) { http_response_code(500); return; }
 if (is_file("$T/redirect")) { header("Location: https://loveuno.com" . \$p, true, 302); return; }
 if (\$p === "/") { echo '<link href="https://beta.loveuno.com/css/app.css?v=' . \$v . '">'; return; }
 if (in_array(\$p, ["/up", "/login", "/css/app.css"])) { echo "ok"; return; }
@@ -73,8 +76,8 @@ run() { (
 push_dev() { git -C "$T/dev" add -A && git -C "$T/dev" commit -qm "$1" && git -C "$T/dev" push -q origin main; }
 bump() { echo "$1" > "$T/dev/VERSION"; }
 head_live() { git -C "$T/live" rev-parse HEAD; }
-calls() { tr '\n' ' ' < "$T/calls" 2>/dev/null; }
-reset_calls() { rm -f "$T/calls"; }
+calls() { if [ -r "$T/calls" ]; then tr '\n' ' ' < "$T/calls"; else echo "讀不到呼叫紀錄"; fi; }
+reset_calls() { : > "$T/calls"; }
 
 # 1 沒有新 commit：不備份、不 migrate，但重建快取，抽查全過
 reset_calls
@@ -196,6 +199,16 @@ touch "$T/no_up"; reset_calls
   && ok "18b 目標站不是新版站動手前就停" || { bad "18b $(calls)"; cat "$T/out"; }
 rm -f "$T/no_up"
 
+# 18c／18d /up 正常、首頁卻轉走或 404：動手前就停（小鹿 1/2；陰性對照：舊版只看 /up，會備份＋merge 完才在抽查失敗）
+for k in 302 404; do
+  touch "$T/home$k"; reset_calls
+  [ "$(run)" = 1 ] && grep -q "目標站 http://127.0.0.1:$PORT/up -> 200" "$T/out" && grep -q "!! http://127.0.0.1:$PORT/ 回 $k" "$T/out" \
+    && [ "$(head_live)" = "$before17" ] && [ -z "$(calls)" ] \
+    && ok "18c /up 正常、首頁 $k：動手前就停，沒備份沒合併" || { bad "18c 首頁 $k $(calls)"; cat "$T/out"; }
+  rm -f "$T/home$k"
+  [ "$(head_live)" = "$before17" ] || git -C "$T/live" reset -q --hard "$before17"
+done
+
 # 19 LU_URL 帶路徑或結尾斜線：停
 [ "$(RUN_URL="http://127.0.0.1:$PORT/" run)" = 1 ] && grep -q "只寫到網域" "$T/out" && [ "$(head_live)" = "$before17" ] \
   && ok "19 LU_URL 結尾斜線擋下" || { bad "19"; cat "$T/out"; }
@@ -212,6 +225,13 @@ reset_calls; before21="$(head_live)"
 [ "$(run)" = 0 ] && grep -q "目標站 http://127.0.0.1:$PORT/up -> 503" "$T/out" && [ "$(head_live)" != "$before21" ] \
   && ok "21 /up 503 照樣部署並修好" || { bad "21 $(calls)"; cat "$T/out"; }
 rm -f "$T/maint503"
+
+# 21b /up 正常、首頁 500（上一版首頁壞掉）：照樣部署，新版修好後抽查通過
+touch "$T/home500"; echo fix > "$T/dev/fixed_home_t.txt"; push_dev "修好首頁的新版"
+reset_calls; before21b="$(head_live)"
+[ "$(run)" = 0 ] && grep -q "目標站 http://127.0.0.1:$PORT/ -> 500" "$T/out" && [ "$(head_live)" != "$before21b" ] \
+  && ok "21b 首頁 500 照樣部署並修好" || { bad "21b $(calls)"; cat "$T/out"; }
+rm -f "$T/home500"
 
 # 22 目標站回 403（打到別的預設站台）：動手前就停（小雙 12/27：非 404 的 4xx 也要停）
 echo v >> "$T/dev/README_t.txt"; push_dev "403 測試用新版"

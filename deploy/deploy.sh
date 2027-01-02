@@ -120,20 +120,23 @@ main() {
   #   3xx：LU_URL 填成已經轉走的站（例如切換後的公測站）。404：不是新版站（例如切換前的 loveuno.com）。
   #   其他 4xx（400/403/421）與 000（連不到、TLS 失敗、nginx 444）：多半是打錯網域或埠，送到了別的預設站台；
   #   deploy.sh 不會修 nginx／vhost／埠，繼續做完備份＋merge＋migrate 也一定在抽查失敗，所以動手前就停。
-  local pre code
-  # shellcheck disable=SC2086
-  pre="$(curl -s $CURL_OPTS -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "${URL}/up" || true)"
-  code="${pre%% *}"
-  case "$code" in
-    200) echo "OK   目標站 ${URL}/up -> 200" ;;
-    5[0-9][0-9]) echo "注意 目標站 ${URL}/up -> ${code}（5xx：可能是上次部署壞掉或停在維護模式，照樣繼續，部署後抽查會再驗）" ;;
-    3[0-9][0-9]) echo "!! ${URL}/up 回 ${code}，會轉址到 ${pre#* }"
-        echo "   部署目標填錯了（1/1 切換後公測站會轉到正式站：要用 LU_URL=https://loveuno.com），停止（什麼都還沒動）"; exit 1 ;;
-    404) echo "!! ${URL}/up 回 404：那裡不是新版愛諾園（Laravel 的 /up 不存在；1/1 切換前 loveuno.com 還是舊站），停止（什麼都還沒動）"; exit 1 ;;
-    4[0-9][0-9]) echo "!! ${URL}/up 回 ${code}：多半是網域或埠打錯、送到了別的預設站台，停止（什麼都還沒動）"; exit 1 ;;
-    000|"") echo "!! ${URL}/up 沒有回應（連不到、TLS 失敗或被 nginx 直接斷線）：檢查 LU_URL 的網域與埠、nginx 是否在跑，停止（什麼都還沒動）"; exit 1 ;;
-    *) echo "!! ${URL}/up 回不認得的狀態碼 ${code}，停止（什麼都還沒動）"; exit 1 ;;
-  esac
+  # /up 和首頁都要看：/up 正常、首頁卻轉走或 404 的站（例如站台規則分開寫），也要在備份前就停（小鹿 1/2 審 2.1.1）
+  local pre code p
+  for p in /up /; do
+    # shellcheck disable=SC2086
+    pre="$(curl -s $CURL_OPTS -o /dev/null -m 20 -w '%{http_code} %{redirect_url}' "${URL}${p}" || true)"
+    code="${pre%% *}"
+    case "$code" in
+      200) echo "OK   目標站 ${URL}${p} -> 200" ;;
+      5[0-9][0-9]) echo "注意 目標站 ${URL}${p} -> ${code}（5xx：可能是上次部署壞掉或停在維護模式，照樣繼續，部署後抽查會再驗）" ;;
+      3[0-9][0-9]) echo "!! ${URL}${p} 回 ${code}，會轉址到 ${pre#* }"
+          echo "   部署目標填錯了（1/1 切換後公測站會轉到正式站：要用 LU_URL=https://loveuno.com），停止（什麼都還沒動）"; exit 1 ;;
+      404) echo "!! ${URL}${p} 回 404：那裡不是新版愛諾園（/up 或首頁不存在），停止（什麼都還沒動）"; exit 1 ;;
+      4[0-9][0-9]) echo "!! ${URL}${p} 回 ${code}：多半是網域或埠打錯、送到了別的預設站台，停止（什麼都還沒動）"; exit 1 ;;
+      000|"") echo "!! ${URL}${p} 沒有回應（連不到、TLS 失敗或被 nginx 直接斷線）：檢查 LU_URL 的網域與埠、nginx 是否在跑，停止（什麼都還沒動）"; exit 1 ;;
+      *) echo "!! ${URL}${p} 回不認得的狀態碼 ${code}，停止（什麼都還沒動）"; exit 1 ;;
+    esac
+  done
   local err_before; err_before="$(errcount)"
 
   echo ""

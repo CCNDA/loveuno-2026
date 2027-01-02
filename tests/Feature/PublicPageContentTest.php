@@ -67,5 +67,12 @@ class PublicPageContentTest extends TestCase
         $ico = file_get_contents(public_path('favicon.ico'));
         $this->assertGreaterThan(22, strlen($ico));
         $this->assertSame("\x00\x00\x01\x00", substr($ico, 0, 4)); // ICO 檔頭
+        // 第一張圖照目錄取出來真的解一次，檔頭對、內容壞掉也抓得到
+        $dir = unpack('Cw/Ch/Ccolors/Cres/vplanes/vbits/Vsize/Voffset', substr($ico, 6, 16));
+        $png = substr($ico, $dir['offset'], $dir['size']);
+        $this->assertSame($dir['size'], strlen($png), 'favicon.ico 被截斷');
+        $img = @imagecreatefromstring($png);
+        $this->assertNotFalse($img, 'favicon.ico 裡的圖解不開');
+        $this->assertSame([$dir['w'], $dir['h']], [imagesx($img), imagesy($img)]);
     }
 }
