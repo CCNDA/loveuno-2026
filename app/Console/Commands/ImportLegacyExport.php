@@ -185,28 +185,22 @@ class ImportLegacyExport extends Command
 
                 $photo = (string) ($m['photo'] ?? '');
                 // 舊站審核過的直接通過（熊叔叔 11/22 TG 選甲「舊站通過的直接通過」）；舊匯出檔沒有這欄 → 照舊待審
-                $photoStatus = ($m['photo_approved'] ?? false) === true ? 'approved' : 'pending';
+                $approved = ($m['photo_approved'] ?? false) === true;
                 if (\App\Support\PhotoStore::isLegacy($photo)) {
                     // 舊站 R2 原檔直接用（熊叔叔 11/22 選甲）：路徑要合規才收
                     $ref = \App\Support\PhotoStore::legacyRef('member_photo/image', substr($photo, strlen('legacy:member_photo/image/')));
                     // 2026-12-03：這張舊站照片如果已經縮小存成新站的檔（photos:localize-big，檔名由舊站路徑算），就不要蓋回去——
                     // 不然同步一跑就改回 20～40MB 的原圖路徑，還會把新檔刪掉。會員在舊站真的換照片（$ref 不同）才照舊覆蓋。
-                    if ($ref !== null && $ref === $photo && $profile->photo_path !== $ref
+                    if ($ref !== null && $ref === $photo && $profile->photo_path !== $ref && $profile->photo_review_path !== $ref
                         && $profile->photo_path !== \App\Support\PhotoStore::localizedName($ref)) {
-                        $old = $profile->photo_path;
-                        $profile->forceFill(['photo_path' => $ref, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
-                        \App\Support\PhotoStore::delete($old, 'import_replace', (int) $profile->user_id);
+                        self::setPhoto($profile, $ref, $approved);
                     }
                 } elseif ($photo !== '' && preg_match('#^photos/\d{7}\.img$#', $photo) && is_file("{$dir}/{$photo}")) {
                     try {
                         $jpeg = AvatarImage::fromUpload("{$dir}/{$photo}");
-                        $old = $profile->photo_path;
                         $path = Str::random(40) . '.jpg';
                         Storage::disk('avatars')->put($path, $jpeg);
-                        $profile->forceFill(['photo_path' => $path, 'photo_status' => $photoStatus, 'photo_updated_at' => now()])->save();
-                        if ($old && $old !== $path) {
-                            \App\Support\PhotoStore::delete($old, 'import_replace', (int) $profile->user_id);
-                        }
+                        self::setPhoto($profile, $path, $approved);
                     } catch (RuntimeException) {
                         $this->warn("{$id} 的照片讀不出來，略過照片");
                     }
@@ -413,6 +407,19 @@ class ImportLegacyExport extends Command
                 'points' => (int) DB::table('point_transactions')->where('user_id', $userId)->sum('amount'),
             ]);
         });
+    }
+
+    // 舊站審核過的直接換上去；沒有審核紀錄的放送審欄位，站上不顯示
+    private static function setPhoto(Profile $profile, string $path, bool $approved): void
+    {
+        $col = $approved ? 'photo_path' : 'photo_review_path';
+        $old = $profile->{$col};
+        $profile->forceFill($approved
+            ? ['photo_path' => $path, 'photo_status' => 'approved', 'photo_updated_at' => now()]
+            : ['photo_review_path' => $path, 'photo_review_status' => 'pending', 'photo_review_reason' => '', 'photo_review_at' => now()])->save();
+        if ($old && $old !== $path) {
+            \App\Support\PhotoStore::delete($old, 'import_replace', (int) $profile->user_id);
+        }
     }
 
     // 舊站 profile 其他欄位 → 新版（熊叔叔 11/22：「直接切換，舊資料都要在」「規則改變很小，只是改變名稱」）

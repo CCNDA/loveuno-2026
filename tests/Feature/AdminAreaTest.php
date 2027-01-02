@@ -67,7 +67,7 @@ class AdminAreaTest extends TestCase
         $this->assertSame(6, substr_count($page->getContent(), 'class="admin-card-todo"'), '會員管理、公告這種沒有要處理的不寫數字');
 
         foreach ([1, 2] as $i) {
-            $this->member("等審照片{$i}")->profile()->updateOrCreate([], [])->forceFill(['photo_path' => "x{$i}.jpg", 'photo_status' => 'pending'])->save();
+            $this->member("等審照片{$i}")->profile()->updateOrCreate([], [])->forceFill(['photo_review_path' => "x{$i}.jpg", 'photo_review_status' => 'pending'])->save();
         }
         $m = new \App\Models\ContactMessage();
         $m->forceFill(['name' => '訪客', 'subject' => '問題', 'email' => 'a@example.invalid', 'body' => '請問'])->save();
@@ -94,7 +94,7 @@ class AdminAreaTest extends TestCase
         $this->assertSame(['總覽', '會員管理', '回報', '審核照片', '來信', '公告', '約會紀錄', '愛的見證審核', '審核認證', '內容管理', '現況統計', '檢舉'], $menu());
 
         foreach (['a.jpg', 'b.jpg'] as $f) {
-            Profile::create(['user_id' => User::factory()->create()->id, 'gender' => '男'])->forceFill(['photo_status' => 'pending', 'photo_path' => $f])->save();
+            Profile::create(['user_id' => User::factory()->create()->id, 'gender' => '男'])->forceFill(['photo_review_status' => 'pending', 'photo_review_path' => $f])->save();
         }
         $now = $menu();
         $this->assertSame('審核照片（2 張待審核）', $now[3]);

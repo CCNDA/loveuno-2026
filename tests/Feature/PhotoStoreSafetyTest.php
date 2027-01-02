@@ -95,13 +95,12 @@ class PhotoStoreSafetyTest extends TestCase
             $this->actingAs($u)->from('/me/photo')->post('/me/photo', ['photo' => UploadedFile::fake()->image('a.jpg', 500, 500)])
                 ->assertRedirect()->assertSessionHasErrors(['photo' => '照片沒有存好，原本的照片沒有變。請過一會兒再試一次。'], null, 'photo');
             $p = $u->profile->fresh();
-            $this->assertSame(['old.jpg', 'approved'], [$p->photo_path, $p->photo_status], $why);
+            $this->assertSame(['old.jpg', 'approved', null, ''], [$p->photo_path, $p->photo_status, $p->photo_review_path, $p->photo_review_status], $why);
             Storage::disk('avatars')->assertExists('old.jpg');
         }
-        $this->hookDisk(null, null); // 恢復正常就存得進去、舊的才刪
+        $this->hookDisk(null, null); // 恢復正常就存得進去
         $this->actingAs($u)->post('/me/photo', ['photo' => UploadedFile::fake()->image('a.jpg', 500, 500)])->assertSessionHasNoErrors();
-        $this->assertNotSame('old.jpg', $new = $u->profile->fresh()->photo_path);
-        Storage::disk('avatars')->assertExists($new)->assertMissing('old.jpg');
+        Storage::disk('avatars')->assertExists([$u->profile->fresh()->photo_review_path, 'old.jpg']);
     }
 
     public function test_diary_not_published_or_changed_when_photo_cannot_be_saved(): void

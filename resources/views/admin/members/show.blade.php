@@ -61,7 +61,7 @@
         @foreach ($member->profile->detailRows() as $label => $value)
             <dt>{{ $label }}</dt><dd>{{ $value }}</dd>
         @endforeach
-        <dt>大頭照</dt><dd>{{ ['approved' => '通過', 'pending' => '待審核', 'rejected' => '沒通過'][$member->profile->photo_status] ?? '沒有' }}</dd>
+        <dt>大頭照</dt><dd>{{ $member->profile->photo_status === 'approved' ? '有' : '沒有' }}{{ ['pending' => '，新的一張待審核', 'rejected' => '，最近一張沒通過' . ($member->profile->photo_review_reason !== '' ? '：' . $member->profile->photo_review_reason : '')][$member->profile->photo_review_status] ?? '' }}</dd>
     </dl>
 </section>
 @endif

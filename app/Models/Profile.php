@@ -107,6 +107,7 @@ class Profile extends Model
             'sports' => 'array',
             'love_history' => 'array',
             'photo_updated_at' => 'datetime',
+            'photo_review_at' => 'datetime',
             'cover_updated_at' => 'datetime',
             'content_updated_at' => 'datetime',
         ];
@@ -197,7 +198,17 @@ class Profile extends Model
         return $this->belongsTo(User::class);
     }
 
-    // 大頭照誰看得到：通過審核的，登入會員都看得到；審核中的只有本人和管理員
+    // 大頭照不通過的理由（會員看得到）：熊叔叔 2027-01-01 TG「甲 要加理由，會員看得到」
+    public const PHOTO_REJECT_REASONS = ['看不到本人的臉', '不是本人的照片', '照片太模糊或太暗', '照片上有電話、帳號等聯絡方式', '照片不適合公開'];
+
+    // 送審中的那張（還沒通過，站上不顯示）：只有本人和管理員看得到，而且只在設定頁、後台審核頁
+    public function photoInReviewVisibleTo(?User $viewer): bool
+    {
+        return $viewer && $this->photo_review_status === 'pending' && $this->photo_review_path
+            && ((int) $viewer->id === (int) $this->user_id || $viewer->is_admin);
+    }
+
+    // 站上的大頭照只有通過審核的。還沒審的另外放在 photo_review_*，本人和管理員在站上看到的也是原本那張（熊叔叔 2027-01-02 TG）
     public function photoVisibleTo(?User $viewer): bool
     {
         return $this->imageVisibleTo('photo', $viewer);
@@ -223,8 +234,7 @@ class Profile extends Model
             return false; // 暫停／註銷／久未登入關閉的帳號，別人看不到照片
         }
 
-        return $status === 'approved'
-            || ($status === 'pending' && ($viewer->id === $this->user_id || $viewer->is_admin));
+        return $status === 'approved';
     }
 
     // 畫面上用教會習慣的稱呼

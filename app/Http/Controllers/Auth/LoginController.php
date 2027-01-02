@@ -79,7 +79,7 @@ class LoginController extends Controller
      * 圖片、截圖、匯出這種回傳檔案的網址不算，回心情日記牆。
      */
     private const NOT_PAGES = [
-        'diaries.image', 'photos.show', 'album.show', 'love-stories.photo', 'bible.verse',
+        'diaries.image', 'photos.show', 'photos.review', 'album.show', 'love-stories.photo', 'bible.verse',
         'admin.verifications.photo', 'admin.feedback.screenshot', 'admin.reports.screenshot', 'admin.feedback.export',
     ];
 

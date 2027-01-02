@@ -94,11 +94,10 @@ class PhotoDirectUrlTest extends TestCase
         $key = PhotoStore::thumbKey('legacy:member_photo/image/2019/me.jpg', 320, true);
         $this->assertTrue(PhotoStore::pushThumbNow($key, $this->jpeg(320, 320)));
 
-        // 待審核的照片：別人拿不到 R2 網址（partial 本來就不放照片；直接問 PhotoUrl 也只給站內路由，路由會 404）
+        // 沒通過審核的照片（站上不顯示）：誰都拿不到 R2 網址（partial 本來就不放照片；直接問 PhotoUrl 也只給站內路由，路由會 404）
         $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner, $viewer));
         $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner, null));
-        // 本人看得到
-        $this->assertStringContainsString('signed.example.test', PhotoUrl::avatar($owner, $owner));
+        $this->assertStringNotContainsString('signed.example.test', PhotoUrl::avatar($owner, $owner));
 
         // 封鎖：照片已經推上 R2，被封鎖的人也拿不到網址
         $owner->profile->forceFill(['photo_status' => 'approved'])->save();

@@ -69,7 +69,8 @@ class PhotoThumbTest extends TestCase
         Storage::fake('local');
         config(['loveuno.legacy_photo_url' => self::BASE]);
         Http::fake(['*' => Http::response($this->bigJpeg(400, 400), 200)]);
-        $owner = $this->memberWithLegacyPhoto('審核中的人', 'pending');
+        $owner = $this->memberWithLegacyPhoto('暫停的人', 'approved');
+        $owner->forceFill(['is_active' => false])->save();
         $viewer = User::factory()->create();
         Profile::create(['user_id' => $viewer->id, 'gender' => '男']);
 

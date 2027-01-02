@@ -81,11 +81,11 @@ class LegacyPhotoRemovalsTest extends TestCase
     {
         $admin = $this->member(true);
         $u = $this->member();
-        Profile::whereKey($u->id)->update(['photo_path' => self::LP, 'photo_status' => 'pending']);
+        Profile::whereKey($u->id)->update(['photo_review_path' => self::LP, 'photo_review_status' => 'pending']);
 
-        $this->actingAs($admin)->post("/admin/photos/{$u->id}", ['decision' => 'reject', 'photo' => self::LP])->assertRedirect();
+        $this->actingAs($admin)->post("/admin/photos/{$u->id}", ['decision' => 'reject', 'photo' => self::LP, 'reason' => '不是本人的照片'])->assertRedirect();
 
-        $this->assertNull(Profile::find($u->id)->photo_path);
+        $this->assertNull(Profile::find($u->id)->photo_review_path);
         $rows = $this->rows();
         $this->assertCount(1, $rows);
         $this->assertSame('admin_photo_reject', $rows[0]['source']);

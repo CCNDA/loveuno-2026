@@ -477,6 +477,7 @@ final class PhotoStore
     // 照片路徑出處：個人檔案大頭照與封面、相簿、日記附圖、見證（見證目前沒做縮圖，列進來只是保險）
     public const PHOTO_PATH_COLUMNS = [
         ['profiles', 'photo_path'],
+        ['profiles', 'photo_review_path'],
         ['profiles', 'cover_path'],
         ['album_photos', 'path'],
         ['diaries', 'image_path'],

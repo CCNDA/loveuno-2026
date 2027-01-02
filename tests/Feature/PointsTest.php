@@ -96,7 +96,7 @@ class PointsTest extends TestCase
     public function test_photo_approval_awards_twenty(): void
     {
         $u = $this->member();
-        $u->profile->forceFill(['photo_path' => 'x.jpg', 'photo_status' => 'pending', 'photo_updated_at' => now()])->save(); // 不在 Fillable
+        $u->profile->forceFill(['photo_review_path' => 'x.jpg', 'photo_review_status' => 'pending', 'photo_review_at' => now()])->save(); // 不在 Fillable
         $admin = $this->member([], ['is_admin' => true]);
         $this->actingAs($admin)->post("/admin/photos/{$u->id}", ['decision' => 'approve', 'photo' => 'x.jpg', 'kind' => 'photo'])->assertRedirect();
         $this->assertSame(20, (int) DB::table('point_transactions')->where('user_id', $u->id)->where('type', 'photo')->value('amount'));
