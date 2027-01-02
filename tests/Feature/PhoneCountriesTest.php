@@ -215,7 +215,7 @@ class PhoneCountriesTest extends TestCase
 
         // 想換的號碼已經是別人的：什麼都不改
         $c = $this->member(['phone' => '0911222444', 'phone_verified_at' => now()->subMonth(), 'phone_pending' => '+34-612345678']);
-        $this->approve($admin, $c)->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過：這個號碼已經是別的帳號'));
+        $this->approve($admin, $c, '+34-612345678')->assertSessionHas('status', fn ($s) => str_contains($s, '沒有通過：這個號碼已經是別的帳號'));
         $this->assertSame(['0911222444', now()->subMonth()->toDateString()], [$c->fresh()->phone, $c->fresh()->phone_verified_at->toDateString()]);
 
         // 沒有要換的、還有效的：照舊說不用再通過
