@@ -137,9 +137,10 @@ class User extends Authenticatable implements MustVerifyEmail
             return;
         }
         $set = ['last_login_at' => now()];
-        $reverify = $this->mustReverifyEmail();
-        if ($reverify) {
-            $set += ['email_verified_at' => null, 'legacy_dormant_hidden' => true]; // 藏著的這個記號也讓驗證頁知道他是久未登入回來的
+        $away = $this->awayTooLong();
+        $reverify = $away && $this->email_verified_at !== null; // 信箱本來就沒驗證的（例如退信過）不用再寄，登入後本來就會被帶去驗證
+        if ($away) {
+            $set += ['email_verified_at' => null, 'legacy_dormant_hidden' => true]; // 不管信箱原本驗證過沒有都先藏起來，驗證好才出現；這個記號也讓驗證頁知道他是久未登入回來的
         } elseif ($this->email_verified_at !== null) {
             $set['legacy_dormant_hidden'] = false;
         }
@@ -164,9 +165,9 @@ class User extends Authenticatable implements MustVerifyEmail
     // 兩年沒登入的人回來，要重新確認信箱還是他的（熊叔叔 2027-01-02 TG「兩年未登入的要重新認證電郵」）。
     // 剛剛（一天內）用「忘記密碼」從信裡設過新密碼的，已經證明收得到信，不用再驗；更早以前換的密碼不算數。
     // 管理員、協會帳號不受影響。
-    private function mustReverifyEmail(): bool
+    private function awayTooLong(): bool
     {
-        if ($this->email_verified_at === null || $this->is_admin || \App\Support\Onboarding::isWelcomeSender($this)) {
+        if ($this->is_admin || \App\Support\Onboarding::isWelcomeSender($this)) {
             return false;
         }
         $last = $this->last_login_at;

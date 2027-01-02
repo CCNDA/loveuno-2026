@@ -12,6 +12,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // 送審的照片只有本人和管理員看得到。原檔還在舊站公開空間的不能算（知道網址就打得開），有的話先停下，由人處理。
+        // 2027-01-02 正式站只讀查過：等審核的 0 張
+        $public = DB::table('profiles')->where('photo_status', 'pending')->where(fn ($q) => $q->where('photo_path', 'like', 'legacy:%')->orWhere('photo_path', 'like', 'lg-%'))->orderBy('user_id')->pluck('user_id');
+        if ($public->isNotEmpty()) {
+            throw new RuntimeException('有 ' . $public->count() . ' 張等審核的照片，原檔在舊站公開空間（會員編號 ' . $public->implode('、') . '），先處理再跑。');
+        }
         Schema::table('profiles', function (Blueprint $table) {
             $table->string('photo_review_path')->nullable()->after('photo_updated_at');
             $table->string('photo_review_status', 16)->default('')->after('photo_review_path')->index();

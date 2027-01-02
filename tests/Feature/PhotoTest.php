@@ -286,6 +286,35 @@ class PhotoTest extends TestCase
         $mig->up();
     }
 
+    // 等審核的照片如果原檔在舊站公開空間，不能搬進「別人看不到」的欄位：先停下，一筆都不改
+    public function test_migration_stops_when_a_waiting_photo_is_still_public(): void
+    {
+        $mig = require database_path('migrations/2027_01_02_000001_add_photo_review_to_profiles.php');
+        $u = $this->member('舊');
+        $mig->down();
+        try {
+            $set = fn ($path, $st) => \DB::table('profiles')->where('user_id', $u->id)->update(['photo_path' => $path, 'photo_status' => $st]);
+            foreach (['legacy:member_photo/image/a.jpg', 'lg-' . str_repeat('a', 40) . '.jpg'] as $path) {
+                $set($path, 'pending');
+                try {
+                    $mig->up();
+                    $this->fail('應該停下：' . $path);
+                } catch (\RuntimeException $e) {
+                    $this->assertStringContainsString("會員編號 {$u->id}）", $e->getMessage());
+                }
+                $this->assertFalse(\Schema::hasColumn('profiles', 'photo_review_path'));
+                $this->assertSame($path, \DB::table('profiles')->where('user_id', $u->id)->value('photo_path'));
+            }
+            $set('legacy:member_photo/image/a.jpg', 'approved'); // 審過的照常
+        } finally {
+            if (! \Schema::hasColumn('profiles', 'photo_review_path')) {
+                \DB::table('profiles')->where('photo_status', 'pending')->update(['photo_path' => null, 'photo_status' => '']);
+                $mig->up();
+            }
+        }
+        $this->assertSame('approved', $u->profile->fresh()->photo_status);
+    }
+
     public function test_webp_is_accepted_and_huge_images_are_rejected(): void
     {
         $u = $this->member();

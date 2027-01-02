@@ -100,12 +100,15 @@ class LegacyR2PhotoTest extends TestCase
             $row(1000903, 'legacy:member_photo/image/2020/me.jpg'),
             $row(1000904, 'legacy:member_photo/image/../../h2019/.env.dev'),
             $row(1000905, 'legacy:h2019/func.php'),
+            ['photo_approved' => true] + $row(1000907, 'legacy:member_photo/image/2020/ok.jpg'),
         ]], JSON_UNESCAPED_UNICODE));
         $this->artisan('legacy:import-export', ['dir' => $this->dir])->assertSuccessful();
 
-        $this->assertSame('legacy:member_photo/image/2020/me.jpg', User::where('legacy_id', 1000903)->first()->profile->photo_review_path);
-        $this->assertNull(User::where('legacy_id', 1000904)->first()->profile->photo_review_path, '有 .. 不收');
-        $this->assertNull(User::where('legacy_id', 1000905)->first()->profile->photo_review_path, '不是照片目錄不收');
+        $this->assertSame('legacy:member_photo/image/2020/ok.jpg', User::where('legacy_id', 1000907)->first()->profile->photo_path, '審過的只存路徑');
+        $me = User::where('legacy_id', 1000903)->first()->profile;
+        $this->assertSame([null, null, ''], [$me->photo_path, $me->photo_review_path, $me->photo_review_status], '沒審過、原檔在公開空間的不收');
+        $this->assertNull(User::where('legacy_id', 1000904)->first()->profile->photo_path, '有 .. 不收');
+        $this->assertNull(User::where('legacy_id', 1000905)->first()->profile->photo_path, '不是照片目錄不收');
         $this->assertSame([], Storage::disk('avatars')->allFiles(), '沒有另存任何檔案');
         Http::assertNothingSent();
     }
@@ -129,12 +132,12 @@ class LegacyR2PhotoTest extends TestCase
             'nickname' => '舊站會員', 'gender' => '女', 'birth_year' => 1990, 'live_place' => '台北市', 'church' => '', 'church_visible' => false,
             'job' => '', 'intro' => '', 'photo' => "legacy:member_photo/image/{$lid}.jpg"] + ($approved === null ? [] : ['photo_approved' => $approved]);
         file_put_contents("{$this->dir}/export.json", json_encode(['members' => [$row(1000911, true), $row(1000912, false), $row(1000913, null)]], JSON_UNESCAPED_UNICODE));
-        $this->artisan('legacy:import-export', ['dir' => $this->dir])->assertSuccessful();
+        $this->artisan('legacy:import-export', ['dir' => $this->dir])->expectsOutputToContain('沒審過、沒有收進來的舊站照片：2 張')->assertSuccessful();
 
         $st = fn (int $lid) => ($p = User::where('legacy_id', $lid)->first()->profile)->photo_status . '/' . $p->photo_review_status;
         $this->assertSame('approved/', $st(1000911), '舊站通過 → 直接通過');
-        $this->assertSame('/pending', $st(1000912), '舊站審核中 → 待審');
-        $this->assertSame('/pending', $st(1000913), '舊匯出檔沒有這欄 → 待審');
+        $this->assertSame('/', $st(1000912), '舊站審核中：原檔在公開空間，不收（不能說別人看不到）');
+        $this->assertSame('/', $st(1000913), '舊匯出檔沒有這欄 → 當成沒審過');
 
         $viewer = $this->member(1000914);
         Http::fake(['*' => Http::response($this->png(), 200)]);

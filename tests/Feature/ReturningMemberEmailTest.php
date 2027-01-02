@@ -123,6 +123,52 @@ class ReturningMemberEmailTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    // 退過信的會員，信箱那欄本來就是空的：兩年多沒登入回來，也要先藏起來，換好信箱、驗證過才出現
+    public function test_long_away_member_whose_email_was_already_unverified_is_hidden_too(): void
+    {
+        foreach ([now()->subYears(3), null] as $last) {
+            $u = $this->member(['last_login_at' => $last, 'is_active' => true]);
+            $u->markEmailBounced('x'); // 用站上真的退信處理
+            $u->refresh();
+            $this->assertNull($u->email_verified_at);
+            $this->assertFalse((bool) $u->legacy_dormant_hidden);
+            $this->assertTrue($u->isVisibleToOthers(), '登入以前看得到（前提）');
+
+            $this->login($u);
+            $this->assertFalse($u->fresh()->isVisibleToOthers());
+            $this->get(route('verification.notice'))->assertSee('您的電子郵件收不到信')->assertSee('改用另一個信箱');
+            Auth::logout();
+            $this->login($u->fresh()); // 第二次登入（這時最後登入是剛剛）也不會自己跑出來
+            $this->assertFalse($u->fresh()->isVisibleToOthers());
+            Auth::logout();
+
+            // 別人真的打不開他的檔案
+            $v = User::factory()->create();
+            Profile::create(['user_id' => $v->id, 'gender' => '男', 'birth_year' => 1988]);
+            $this->flushSession(); // 換一個人登入，不帶剛才那位的登入紀錄
+            $this->actingAs($v)->get(route('members.show', $u))->assertNotFound();
+
+            Auth::logout();
+            $this->flushSession();
+            $this->login($u->fresh());
+            $u->forceFill(['email_pending' => $new = "new{$u->id}@example.com"])->save();
+            $this->get(URL::temporarySignedRoute('email.change.confirm', now()->addHour(), ['user' => $u->id, 'hash' => sha1($new)]))->assertRedirect();
+            $this->assertTrue($u->fresh()->isVisibleToOthers());
+            Auth::logout();
+            $this->flushSession();
+            $this->actingAs($v)->get(route('members.show', $u))->assertOk();
+            Auth::logout();
+            $this->flushSession();
+        }
+        Notification::assertNotSentTo(User::all(), VerifyEmail::class);
+
+        // 沒那麼久的（一年多）、信箱沒驗證：照舊，不會因為登入被藏起來
+        $y = $this->member(['last_login_at' => now()->subMonths(15), 'email_verified_at' => null, 'is_active' => true]);
+        $y->forceFill(['email_verified_at' => null])->save();
+        $this->login($y);
+        $this->assertTrue($y->fresh()->isVisibleToOthers());
+    }
+
     public function test_hidden_member_reappears_only_after_email_is_confirmed(): void
     {
         $u = $this->member(['last_login_at' => now()->subYears(3), 'legacy_dormant_hidden' => true]);
